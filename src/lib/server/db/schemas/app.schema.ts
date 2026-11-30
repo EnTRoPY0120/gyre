@@ -34,7 +34,6 @@ export const authProviders = sqliteTable('auth_providers', {
 	emailClaim: text('email_claim').notNull().default('email'),
 
 	// PKCE support
-	usePkce: integer('use_pkce', { mode: 'boolean' }).notNull().default(true),
 
 	// Scopes (space-separated)
 	scopes: text('scopes').notNull().default('openid profile email'),

@@ -26,6 +26,5 @@ export const authProviderSchema = z.object({
 	roleClaim: z.string().openapi({ example: 'groups' }),
 	usernameClaim: z.string().openapi({ example: 'preferred_username' }),
 	emailClaim: z.string().openapi({ example: 'email' }),
-	usePkce: z.boolean(),
 	scopes: z.string().openapi({ example: 'openid profile email' })
 });

@@ -41,28 +41,5 @@
 				<p class="mt-1 text-xs text-red-400">{roleMappingError}</p>
 			{/if}
 		</div>
-
-		<div class="flex flex-col gap-1">
-			<div class="flex items-center gap-2">
-				<input
-					id={`${idPrefix}use-pkce`}
-					type="checkbox"
-					bind:checked={formData.usePkce}
-					disabled={formData.type === 'oauth2-gitlab'}
-					class="rounded disabled:opacity-50"
-				/>
-				<label
-					for={`${idPrefix}use-pkce`}
-					class="text-sm text-slate-300 {formData.type === 'oauth2-gitlab' ? 'opacity-50' : ''}"
-				>
-					Enable PKCE (Recommended)
-				</label>
-			</div>
-			{#if formData.type === 'oauth2-gitlab'}
-				<p class="text-xs text-amber-400/80">
-					PKCE is not supported by the GitLab provider and will be ignored.
-				</p>
-			{/if}
-		</div>
 	</div>
 </details>

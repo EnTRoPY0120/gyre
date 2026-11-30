@@ -260,7 +260,6 @@ describe('admin mutation audit events', () => {
 				roleClaim: 'groups',
 				usernameClaim: 'preferred_username',
 				emailClaim: 'email',
-				usePkce: true,
 				scopes: 'openid profile email'
 			},
 			{
@@ -281,7 +280,6 @@ describe('admin mutation audit events', () => {
 				roleClaim: 'groups',
 				usernameClaim: 'preferred_username',
 				emailClaim: 'email',
-				usePkce: true,
 				scopes: 'openid profile email'
 			}
 		);

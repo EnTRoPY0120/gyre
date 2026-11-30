@@ -215,6 +215,8 @@ auth:
   #     scopes: "openid profile email groups"
   #     roleClaim: "groups"
   #     roleMapping: '{"admin":["DevOps"],"editor":["Developers"]}'
+  # PKCE is always enabled for every provider. The legacy `usePkce` key is deprecated:
+  # it is still accepted so existing values files validate, but it is ignored.
   # Provider secrets from existing Kubernetes Secret (required when providers[] is non-empty)
   # Secret key format: PROVIDER_<SANITIZED_PROVIDER_NAME>_CLIENT_SECRET
   # Examples: PROVIDER_GITHUB_CLIENT_SECRET, PROVIDER_CORPORATE_SSO_CLIENT_SECRET

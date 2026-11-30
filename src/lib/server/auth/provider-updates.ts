@@ -17,7 +17,6 @@ const DIRECT_UPDATE_FIELDS = [
 	'roleClaim',
 	'usernameClaim',
 	'emailClaim',
-	'usePkce',
 	'scopes'
 ] as const;
 

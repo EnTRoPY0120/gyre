@@ -26,12 +26,20 @@ export function initSecurityTables(db: Db, flags: MigrationFlags): void {
 			role_claim TEXT NOT NULL DEFAULT 'groups',
 			username_claim TEXT NOT NULL DEFAULT 'preferred_username',
 			email_claim TEXT NOT NULL DEFAULT 'email',
-			use_pkce INTEGER NOT NULL DEFAULT 1,
 			scopes TEXT NOT NULL DEFAULT 'openid profile email',
 			created_at INTEGER NOT NULL DEFAULT (unixepoch()),
 			updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 		)
 	`);
+
+	// Migration: drop the never-honoured use_pkce flag. PKCE is unconditionally enforced for
+	// every provider, so the column only misreported a security setting in the admin UI.
+	// Idempotent by inspection so it also upgrades restored backups that still carry it.
+	const hasUsePkceColumn =
+		db.get(sql`SELECT 1 FROM pragma_table_info('auth_providers') WHERE name = 'use_pkce'`) != null;
+	if (hasUsePkceColumn) {
+		db.run(sql`ALTER TABLE auth_providers DROP COLUMN use_pkce`);
+	}
 
 	if (hasLegacyUserProviders) {
 		addColumnsIgnoringDuplicates(

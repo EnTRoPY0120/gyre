@@ -34,7 +34,6 @@ export function buildAuthProviderUpdates(
 		roleClaim: formData.roleClaim,
 		usernameClaim: formData.usernameClaim,
 		emailClaim: formData.emailClaim,
-		usePkce: formData.usePkce,
 		scopes: formData.scopes
 	};
 

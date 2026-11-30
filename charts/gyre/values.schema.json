@@ -278,7 +278,11 @@
               "roleClaim": { "type": "string" },
               "usernameClaim": { "type": "string" },
               "emailClaim": { "type": "string" },
-              "usePkce": { "type": "boolean" },
+              "usePkce": {
+                "type": "boolean",
+                "deprecated": true,
+                "description": "Deprecated and ignored: PKCE is always enabled for every provider. Kept so existing values files keep validating."
+              },
               "scopes": { "type": "string" }
             },
             "required": ["name", "type", "clientId"]
