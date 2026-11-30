@@ -54,9 +54,18 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 	}
 
 	const codeVerifier = cookies.get(`oauth_verifier_${providerId}`);
+	// Both one-time cookies are consumed whether or not the flow continues.
 	cookies.delete(`oauth_state_${providerId}`, { path: '/' });
-	if (codeVerifier) {
-		cookies.delete(`oauth_verifier_${providerId}`, { path: '/' });
+	cookies.delete(`oauth_verifier_${providerId}`, { path: '/' });
+
+	// The login flow always issues a PKCE verifier; its absence means the flow was not
+	// started by this server, so never let the provider fall back to a verifier-less exchange.
+	if (!codeVerifier) {
+		logger.error(
+			{ err: new Error('Missing PKCE verifier cookie') },
+			'PKCE verifier validation failed'
+		);
+		throw error(400, { message: 'Missing PKCE verifier' });
 	}
 
 	const provider = await getOAuthProvider(providerId);

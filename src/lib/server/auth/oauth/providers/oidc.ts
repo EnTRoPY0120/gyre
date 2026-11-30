@@ -240,6 +240,8 @@ export class OIDCProvider implements IOAuthProvider {
 				scope: data.scope
 			};
 		} catch (error) {
+			// Preserve specific OAuth failures (e.g. INVALID_ID_TOKEN) instead of masking them
+			if (error instanceof OAuthError) throw error;
 			throw new OAuthError(
 				`Failed to exchange code for token: ${error instanceof Error ? error.message : 'Unknown error'}`,
 				'TOKEN_EXCHANGE_FAILED',

@@ -15,6 +15,14 @@ import { OAuthError } from '../types';
 import { decryptSecret } from '#lib/server/auth/crypto.js';
 import { OIDCProvider } from './oidc';
 
+/** Google flows always use PKCE; an absent or empty verifier is a caller bug, not a default. */
+function requirePkceVerifier(codeVerifier: string | undefined): string {
+	if (!codeVerifier) {
+		throw new OAuthError('PKCE code verifier required', 'PKCE_REQUIRED');
+	}
+	return codeVerifier;
+}
+
 /**
  * Google-specific implementation using Arctic's Google client
  * Falls back to OIDC provider for flexibility
@@ -86,8 +94,8 @@ export class GoogleProvider implements IOAuthProvider {
 			}
 		}
 
-		// Google requires a code verifier for PKCE (always enabled)
-		const verifier = codeVerifier || '';
+		// PKCE is mandatory — never fall back to an empty verifier
+		const verifier = requirePkceVerifier(codeVerifier);
 
 		return client.createAuthorizationURL(state, verifier, scopes);
 	}
@@ -96,8 +104,9 @@ export class GoogleProvider implements IOAuthProvider {
 	 * Exchange authorization code for tokens using Arctic
 	 */
 	async validateCallback(code: string, codeVerifier?: string): Promise<OAuthTokens> {
+		// PKCE is mandatory — reject before any token exchange is attempted
+		const verifier = requirePkceVerifier(codeVerifier);
 		const client = this.getClient();
-		const verifier = codeVerifier || '';
 
 		try {
 			const tokens = await client.validateAuthorizationCode(code, verifier);

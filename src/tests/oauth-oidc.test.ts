@@ -18,6 +18,10 @@ let OIDCProvider: OIDCProviderModule['OIDCProvider'];
 let validateProviderConfig: OAuthIndexModule['validateProviderConfig'];
 let OAuthError: OAuthTypesModule['OAuthError'];
 
+type JwtVerifyImpl = (...args: unknown[]) => Promise<unknown>;
+const defaultJwtVerify: JwtVerifyImpl = async () => ({ payload: {}, protectedHeader: {} });
+let jwtVerifyImpl: JwtVerifyImpl = defaultJwtVerify;
+
 beforeEach(() => {
 	consoleSpies = suppressOAuthProviderConsole();
 });
@@ -37,8 +41,10 @@ beforeEach(async () => {
 
 	vi.doMock('arctic', () => createArcticProviderMocks());
 
+	jwtVerifyImpl = defaultJwtVerify;
 	vi.doMock('jose', () =>
 		createJoseMocks({
+			jwtVerify: (...args: unknown[]) => jwtVerifyImpl(...args),
 			decodeJwt: () => ({
 				sub: 'user-123',
 				email: 'user@example.com',
@@ -473,6 +479,203 @@ describe('OIDCProvider.validateCallback()', () => {
 			await expectOAuthErrorCode(
 				provider.validateCallback('bad-code', 'verifier'),
 				'TOKEN_EXCHANGE_FAILED'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
+
+// ---------------------------------------------------------------------------
+// ID token validation (GH #411): negative cases against real jose verification
+// ---------------------------------------------------------------------------
+
+describe('OIDCProvider.validateCallback() — ID token validation', () => {
+	type Jose = typeof import('jose');
+	const CLIENT_ID = 'test-client-id';
+	let realJose: Jose;
+	let signingKey: CryptoKey;
+	let localJwks: ReturnType<Jose['createLocalJWKSet']>;
+
+	beforeEach(async () => {
+		realJose = await vi.importActual<Jose>('jose');
+		const { privateKey, publicKey } = await realJose.generateKeyPair('RS256');
+		signingKey = privateKey;
+		const jwk = { ...(await realJose.exportJWK(publicKey)), kid: 'test-key', alg: 'RS256' };
+		localJwks = realJose.createLocalJWKSet({ keys: [jwk] });
+		// Route the provider's jwtVerify through real jose, swapping only the remote
+		// JWKS for a local one so signature, issuer, audience and expiry are all enforced.
+		jwtVerifyImpl = (token, _jwks, options) =>
+			realJose.jwtVerify(token as string, localJwks, options as never);
+	});
+
+	function setupIssuer(label: string) {
+		const issuer = `https://idtoken-${label}-${Date.now()}-${Math.random().toString(36).slice(2)}.example.com`;
+		const provider = makeProvider({ issuerUrl: issuer, clientId: CLIENT_ID });
+		return { issuer, provider };
+	}
+
+	function mockTokenEndpoint(issuer: string, idToken: string) {
+		const discovery = {
+			...MOCK_DISCOVERY,
+			issuer,
+			authorization_endpoint: `${issuer}/auth`,
+			token_endpoint: `${issuer}/token`,
+			jwks_uri: `${issuer}/.well-known/jwks`,
+			userinfo_endpoint: `${issuer}/userinfo`
+		};
+		return vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+			const urlStr = url.toString();
+			if (urlStr.includes('.well-known/openid-configuration')) {
+				return new Response(JSON.stringify(discovery), { status: 200 });
+			}
+			if (urlStr.includes('/token')) {
+				return new Response(
+					JSON.stringify({ access_token: 'access-abc', id_token: idToken, token_type: 'Bearer' }),
+					{ status: 200 }
+				);
+			}
+			return new Response('not found', { status: 404 });
+		});
+	}
+
+	async function signIdToken(
+		claims: { iss: string; aud: string; exp?: number | string; sub?: string },
+		key: CryptoKey = signingKey
+	) {
+		return new realJose.SignJWT({ email: 'user@example.com' })
+			.setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+			.setSubject(claims.sub ?? 'user-123')
+			.setIssuer(claims.iss)
+			.setAudience(claims.aud)
+			.setIssuedAt()
+			.setExpirationTime(claims.exp ?? '5m')
+			.sign(key);
+	}
+
+	test('accepts a correctly signed token with matching issuer and audience', async () => {
+		const { issuer, provider } = setupIssuer('valid');
+		const idToken = await signIdToken({ iss: issuer, aud: CLIENT_ID });
+		const spy = mockTokenEndpoint(issuer, idToken);
+		try {
+			const tokens = await provider.validateCallback('auth-code', 'verifier');
+			expect(tokens.idToken).toBe(idToken);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('passes the normalized issuer and client ID to jwtVerify', async () => {
+		const { issuer } = setupIssuer('options');
+		const provider = makeProvider({ issuerUrl: `${issuer}/`, clientId: CLIENT_ID });
+		const calls: unknown[][] = [];
+		jwtVerifyImpl = async (...args) => {
+			calls.push(args);
+			return { payload: {}, protectedHeader: {} };
+		};
+		const spy = mockTokenEndpoint(issuer, 'opaque-id-token');
+		try {
+			await provider.validateCallback('auth-code', 'verifier');
+			expect(calls).toHaveLength(1);
+			expect(calls[0][0]).toBe('opaque-id-token');
+			expect(calls[0][2]).toMatchObject({ issuer, audience: CLIENT_ID });
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects a token from a different issuer with INVALID_ID_TOKEN', async () => {
+		const { issuer, provider } = setupIssuer('wrong-iss');
+		const idToken = await signIdToken({ iss: 'https://evil.example.com', aud: CLIENT_ID });
+		const spy = mockTokenEndpoint(issuer, idToken);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects a token issued for a different audience with INVALID_ID_TOKEN', async () => {
+		const { issuer, provider } = setupIssuer('wrong-aud');
+		const idToken = await signIdToken({ iss: issuer, aud: 'some-other-client' });
+		const spy = mockTokenEndpoint(issuer, idToken);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects a token signed by an untrusted key with INVALID_ID_TOKEN', async () => {
+		const { issuer, provider } = setupIssuer('bad-sig');
+		const { privateKey: attackerKey } = await realJose.generateKeyPair('RS256');
+		const idToken = await signIdToken({ iss: issuer, aud: CLIENT_ID }, attackerKey);
+		const spy = mockTokenEndpoint(issuer, idToken);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects a token whose payload was tampered with after signing', async () => {
+		const { issuer, provider } = setupIssuer('tampered');
+		const idToken = await signIdToken({ iss: issuer, aud: CLIENT_ID });
+		const [header, , signature] = idToken.split('.');
+		const forgedPayload = Buffer.from(
+			JSON.stringify({ sub: 'admin', iss: issuer, aud: CLIENT_ID, exp: 4102444800 })
+		).toString('base64url');
+		const spy = mockTokenEndpoint(issuer, `${header}.${forgedPayload}.${signature}`);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects an expired token beyond the clock-skew tolerance', async () => {
+		const { issuer, provider } = setupIssuer('expired');
+		const idToken = await signIdToken({
+			iss: issuer,
+			aud: CLIENT_ID,
+			exp: Math.floor(Date.now() / 1000) - 120
+		});
+		const spy = mockTokenEndpoint(issuer, idToken);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
+			);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	test('rejects an unsigned (alg: none) token', async () => {
+		const { issuer, provider } = setupIssuer('alg-none');
+		const unsigned = new realJose.UnsecuredJWT({ sub: 'admin' })
+			.setIssuer(issuer)
+			.setAudience(CLIENT_ID)
+			.setIssuedAt()
+			.setExpirationTime('5m')
+			.encode();
+		const spy = mockTokenEndpoint(issuer, unsigned);
+		try {
+			await expectOAuthErrorCode(
+				provider.validateCallback('auth-code', 'verifier'),
+				'INVALID_ID_TOKEN'
 			);
 		} finally {
 			spy.mockRestore();

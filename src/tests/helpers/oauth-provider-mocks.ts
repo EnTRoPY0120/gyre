@@ -3,11 +3,13 @@ import { vi } from 'vitest';
 type ArcticMockOptions = {
 	google?: {
 		shouldThrow?: () => boolean;
+		onValidateAuthorizationCode?: (code: string, verifier: string) => void;
 	};
 };
 
 type JoseMockOptions = {
 	decodeJwt?: () => Record<string, unknown>;
+	jwtVerify?: (...args: unknown[]) => Promise<unknown>;
 };
 
 export function suppressOAuthProviderConsole() {
@@ -59,7 +61,8 @@ export function createArcticProviderMocks(options: ArcticMockOptions = {}) {
 					`https://accounts.google.com/o/oauth2/auth?state=${state}&verifier=${encodeURIComponent(verifier)}&scope=${scopes.join(',')}`
 				);
 			}
-			async validateAuthorizationCode() {
+			async validateAuthorizationCode(code: string, verifier: string) {
+				options.google?.onValidateAuthorizationCode?.(code, verifier);
 				if (options.google?.shouldThrow?.()) throw new Error('invalid_grant');
 				return {
 					accessToken: () => 'google-access-token',
@@ -109,7 +112,7 @@ export function createArcticProviderMocks(options: ArcticMockOptions = {}) {
 export function createJoseMocks(options: JoseMockOptions = {}) {
 	return {
 		createRemoteJWKSet: () => 'mock-jwks',
-		jwtVerify: async () => ({ payload: {}, protectedHeader: {} }),
+		jwtVerify: options.jwtVerify ?? (async () => ({ payload: {}, protectedHeader: {} })),
 		decodeJwt:
 			options.decodeJwt ??
 			(() => ({

@@ -63,4 +63,44 @@ describe('validateClusterCreateInput', () => {
 			'Invalid kubeconfig format: could not parse as YAML or JSON'
 		);
 	});
+
+	// GH #286 / #411: kubeconfig structure checks, exercised against the real validator
+	// (previously duplicated as an inline helper in file-upload-security.test.ts).
+	test.each([
+		['missing kind', 'apiVersion: v1\nclusters: []\ncontexts: []'],
+		['missing apiVersion', 'kind: Config\nclusters: []\ncontexts: []'],
+		['wrong kind', 'kind: Pod\napiVersion: v1\nclusters: []\ncontexts: []'],
+		['wrong apiVersion', 'kind: Config\napiVersion: v2\nclusters: []\ncontexts: []'],
+		['JSON with clusters/contexts but no kind/apiVersion', '{"clusters": [], "contexts": []}']
+	])('rejects kubeconfig with %s', (_label, kubeconfig) => {
+		expect(validateClusterCreateInput(input({ kubeconfig }))?.error).toBe(
+			'Invalid kubeconfig: must have kind: Config and apiVersion: v1'
+		);
+	});
+
+	test.each([
+		['clusters as a non-array value', 'kind: Config\napiVersion: v1\nclusters: one\ncontexts: []'],
+		['contexts as a non-array value', 'kind: Config\napiVersion: v1\nclusters: []\ncontexts: one'],
+		['contexts as an object', 'kind: Config\napiVersion: v1\nclusters: []\ncontexts: {a: 1}']
+	])('rejects kubeconfig with %s', (_label, kubeconfig) => {
+		expect(validateClusterCreateInput(input({ kubeconfig }))?.error).toBe(
+			'Invalid kubeconfig: clusters and contexts must be arrays'
+		);
+	});
+
+	test.each([
+		['YAML null', 'null'],
+		['a plain string', 'just-a-string'],
+		['a number', '42'],
+		['an empty document', '---']
+	])('rejects %s as a kubeconfig', (_label, kubeconfig) => {
+		expect(validateClusterCreateInput(input({ kubeconfig }))?.error).toBe(
+			'Invalid kubeconfig: missing clusters or contexts'
+		);
+	});
+
+	test('accepts an equivalent JSON kubeconfig', () => {
+		const json = JSON.stringify({ apiVersion: 'v1', kind: 'Config', clusters: [], contexts: [] });
+		expect(validateClusterCreateInput(input({ kubeconfig: json }))).toBeNull();
+	});
 });

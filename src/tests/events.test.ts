@@ -510,6 +510,44 @@ describe('Poll change detection', () => {
 		}
 	});
 
+	test('resource seen during settling is announced exactly once after the period elapses (GH #411)', async () => {
+		vi.resetModules();
+		applyEventMocks({ settlingPeriodMs: 300 });
+		const eventsModule = await importFresh<EventsModule>('../lib/server/events.js');
+		const subscribeWithSettling = eventsModule.subscribe;
+
+		const events: SSEEvent[] = [];
+		const clusterId = uniqueClusterId('settling-boundary');
+		const isGitRepo = (e: SSEEvent) => e.resourceType === 'GitRepository';
+		mockResources = [makeResource('settling-app', 'flux-system', 'v1', 'True', 'rev-1')];
+		const unsub = subscribeWithSettling((e) => events.push(e), clusterId);
+
+		try {
+			// Inside the settling window: nothing is announced, even when the resource changes.
+			await wait(120);
+			mockResources = [makeResource('settling-app', 'flux-system', 'v2', 'True', 'rev-2')];
+			await wait(120);
+			expect(events.filter((e) => isGitRepo(e) && e.type === 'ADDED')).toHaveLength(0);
+			expect(events.filter((e) => isGitRepo(e) && e.type === 'MODIFIED')).toHaveLength(0);
+
+			// Past the settling window: announced exactly once, not on every subsequent poll.
+			await wait(350);
+			expect(events.filter((e) => isGitRepo(e) && e.type === 'ADDED')).toHaveLength(1);
+
+			// Once settled, normal change notifications resume.
+			const eventsAfterSettle = events.length;
+			mockResources = [makeResource('settling-app', 'flux-system', 'v3', 'True', 'rev-3')];
+			await wait(150);
+			const modified = events
+				.slice(eventsAfterSettle)
+				.filter((e) => isGitRepo(e) && e.type === 'MODIFIED');
+			expect(modified.length).toBeGreaterThan(0);
+			expect(events.filter((e) => isGitRepo(e) && e.type === 'ADDED')).toHaveLength(1);
+		} finally {
+			unsub();
+		}
+	});
+
 	test('captureReconciliation failure does not block ADDED event broadcast', async () => {
 		const events: SSEEvent[] = [];
 		const clusterId = uniqueClusterId('reconciliation-failure');
