@@ -136,6 +136,9 @@ importers:
       '@vitest/coverage-istanbul':
         specifier: 5.1.2
         version: 5.1.2(vitest@5.1.2)
+      devalue:
+        specifier: 5.9.3
+        version: 5.9.3
       drizzle-kit:
         specifier: ^0.31.8
         version: 0.31.10

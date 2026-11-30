@@ -1,0 +1,64 @@
+name: Integration Tests
+
+# Resource creation against real kind clusters running Flux (issue #47).
+# Not a required check yet; promote it once it has proven stable.
+on:
+  push:
+    branches: [main, develop]
+    paths-ignore: ['documentation/**', '**.md']
+  pull_request:
+    paths-ignore: ['documentation/**', '**.md']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Set integration kubeconfig path
+        run: echo "GYRE_INTEGRATION_KUBECONFIG=$RUNNER_TEMP/gyre-integration.kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, and pnpm cache
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@26.10.0
+          install: false
+          cache: true
+
+      - name: Install pinned Kubernetes tools
+        uses: ./.github/actions/install-k8s-tools
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Create kind clusters with Flux
+        run: pnpm integration:clusters up
+
+      - name: Build application
+        run: pnpm build
+
+      - name: Run integration tests
+        env:
+          GYRE_TEST_REUSE_BUILD: '1'
+        run: pnpm test:integration
+
+      - name: Dump Flux state on failure
+        if: failure()
+        run: |
+          kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a get all,gitrepositories,kustomizations,helmreleases,receivers -A || true
+          kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a -n flux-system logs deploy/notification-controller --tail=100 || true
+
+      - name: Delete kind clusters
+        if: always()
+        run: pnpm integration:clusters down
