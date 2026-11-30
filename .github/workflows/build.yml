@@ -290,7 +290,7 @@ jobs:
           fi
 
       - name: Set up Node.js, pnpm, and Playwright
-        uses: pnpm/setup@a0881977cd8ea73b1ed212236c99ca10dcc80cf4 # v3.1.1
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@26.10.0
           install: false
@@ -401,7 +401,7 @@ jobs:
           test "$digest" = "$EXPECTED_DIGEST"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -483,7 +483,7 @@ jobs:
         id: upload-arm64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-arm64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sarif/trivy-arm64.sarif
           category: container-scan
@@ -492,7 +492,7 @@ jobs:
         id: upload-amd64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-amd64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: sarif/trivy-amd64.sarif
           category: container-scan/amd64
