@@ -34,8 +34,8 @@ importers:
         specifier: ^2.0.0
         version: 2.0.0
       '@lucide/svelte':
-        specifier: ^1.39.0
-        version: 1.39.0(svelte@5.57.1)
+        specifier: ^1.82.0
+        version: 1.82.0(svelte@5.57.1)
       '@sveltejs/kit':
         specifier: ^3.1.1
         version: 3.1.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.57.1)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.57.1)(typescript@6.0.3)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0))
@@ -2277,8 +2277,8 @@ packages:
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
 
-  '@lucide/svelte@1.39.0':
-    resolution: {integrity: sha512-jCgA/RqDv9uWHs4DiIUef4kpf5TfLl9y8OMGrh+W4aQTCOscT4X2BX14ta65J+5ooslrN1bXXiO9AaeAOHAcPA==}
+  '@lucide/svelte@1.82.0':
+    resolution: {integrity: sha512-IpYZspXMi5EsdxQyad9hSg90FZOCQyQhfIyHUWFZJei8OY0uS82rnBDpIo76765lEaMa3rtjAtv/+If8tlpXaQ==}
     peerDependencies:
       svelte: ^5
 
@@ -10848,7 +10848,7 @@ snapshots:
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 
-  '@lucide/svelte@1.39.0(svelte@5.57.1)':
+  '@lucide/svelte@1.82.0(svelte@5.57.1)':
     dependencies:
       svelte: 5.57.1
 
@@ -16869,7 +16869,6 @@ time:
   '@docusaurus/types@3.10.2': '2026-07-10T18:20:25.857Z'
   '@internationalized/date@3.12.4': '2026-09-01T14:27:23.965Z'
   '@kubernetes/client-node@2.0.0': '2026-08-12T19:00:18.461Z'
-  '@lucide/svelte@1.39.0': '2026-09-01T13:35:40.647Z'
   '@mdx-js/react@3.1.1': '2025-08-29T18:02:56.462Z'
   '@opentelemetry/api@1.9.1': '2026-03-25T15:53:54.092Z'
   '@sveltejs/adapter-node@6.0.5': '2026-11-18T22:49:37.526Z'
