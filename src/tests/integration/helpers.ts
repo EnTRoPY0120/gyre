@@ -13,6 +13,18 @@ export const FLUX_CONTEXT = 'kind-gyre-int-a';
 export const PARTIAL_FLUX_CONTEXT = 'kind-gyre-int-b';
 export const UNREACHABLE_CONTEXT = 'gyre-int-unreachable';
 
+/** In-cluster reconcile fixtures on FLUX_CONTEXT (keep in sync with scripts/integration-clusters.mjs). */
+export const FIXTURES = {
+	/** Plain-HTTP OCI registry: gyre-it/manifests:v1.0.0 and gyre-it/app:{1.0.0,1.1.0}. */
+	registry: 'registry.gyre-fixtures.svc.cluster.local:5000',
+	helmRepositoryUrl: 'http://charts.gyre-fixtures.svc.cluster.local',
+	chart: { name: 'gyre-it-chart', version: '1.0.0' },
+	/** ConfigMap inside the manifests artifact. */
+	kustomizedConfigMap: 'gyre-it-kustomized',
+	/** The chart renders `<release name>-chart`. */
+	chartConfigMap: (releaseName: string) => `${releaseName}-chart`
+} as const;
+
 export type RuntimeApp = Awaited<ReturnType<typeof getRuntimeApp>>;
 
 /** Start the built app against the integration kubeconfig. */
@@ -269,12 +281,29 @@ export async function createSecret(
 		.createNamespacedSecret({ namespace, body: { metadata: { name }, stringData } });
 }
 
+export async function getConfigMap(
+	context: string,
+	namespace: string,
+	name: string
+): Promise<k8s.V1ConfigMap | null> {
+	try {
+		return await kubeConfigFor(context)
+			.makeApiClient(k8s.CoreV1Api)
+			.readNamespacedConfigMap({ namespace, name });
+	} catch (error) {
+		if (isNotFound(error)) return null;
+		throw error;
+	}
+}
+
 export type ClusterObject = {
 	metadata: { name: string; namespace: string; generation?: number };
 	spec?: Record<string, unknown>;
 	status?: {
 		observedGeneration?: number;
 		conditions?: Array<{ type: string; status: string; reason?: string; message?: string }>;
+		artifact?: { revision?: string };
+		latestRef?: { name?: string; tag?: string };
 	};
 };
 
