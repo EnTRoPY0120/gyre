@@ -45,12 +45,7 @@ jobs:
 
       - name: Select platforms
         id: platforms
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "${{ inputs.verification_only }}" != true ]; then
-            echo 'value=linux/amd64' >> "$GITHUB_OUTPUT"
-          else
-            echo 'value=linux/amd64,linux/arm64' >> "$GITHUB_OUTPUT"
-          fi
+        run: echo "value=$PLATFORMS" >> "$GITHUB_OUTPUT"
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
@@ -100,9 +95,7 @@ jobs:
           tags: gyre:verified
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
-          cache-from: |
-            type=gha
-            type=gha,scope=arm64
+          cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
           sbom: true
@@ -242,9 +235,24 @@ jobs:
             test "$PUBLISH_RESULT" = success
           fi
 
+      - name: Verification summary
+        if: github.event_name == 'workflow_dispatch' && inputs.verification_only == true
+        run: |
+          echo '## Verification completed successfully' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Both architectures passed blocking vulnerability scans, digest-preserving OCI transport verification, and packaged-image smoke tests. No image was published.' >> "$GITHUB_STEP_SUMMARY"
+
   smoke:
     needs: build-image
-    runs-on: ubuntu-24.04-arm
+    # Smoke-test each architecture on a native runner.
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    name: smoke (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -278,16 +286,10 @@ jobs:
           digest="sha256:$(skopeo inspect --raw "oci-archive:${{ runner.temp }}/image/gyre-image.tar" | sha256sum | cut -d' ' -f1)"
           test "$digest" = "$EXPECTED_DIGEST"
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
-
-      - name: Load smoke images
-        run: |
-          set -euo pipefail
-          skopeo copy --override-os linux --override-arch amd64 "oci-archive:${{ runner.temp }}/image/gyre-image.tar" docker-daemon:gyre:scan-amd64
-          if [[ "${{ needs.build-image.outputs.platforms }}" == *arm64* ]]; then
-            skopeo copy --override-os linux --override-arch arm64 "oci-archive:${{ runner.temp }}/image/gyre-image.tar" docker-daemon:gyre:scan-arm64
-          fi
+      - name: Load smoke image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: skopeo copy --override-os linux --override-arch "$ARCH" "oci-archive:${{ runner.temp }}/image/gyre-image.tar" "docker-daemon:gyre:scan-$ARCH"
 
       - name: Set up Node.js, pnpm, and Playwright
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -336,7 +338,7 @@ jobs:
           flux --version
 
       - name: Verify digest-preserving OCI transport locally
-        if: github.event_name == 'workflow_dispatch' && inputs.verification_only == true
+        if: github.event_name == 'workflow_dispatch' && inputs.verification_only == true && matrix.arch == 'amd64'
         run: |
           set -euo pipefail
           docker run --detach --rm --name gyre-verification-registry --publish 127.0.0.1:5000:5000 registry:2
@@ -353,18 +355,10 @@ jobs:
             test "$digest" = "${{ needs.build-image.outputs.digest }}"
           done
 
-      - name: Smoke-test scanned amd64 image
-        run: pnpm smoke:image --image gyre:scan-amd64 --platform linux/amd64
-
-      - name: Smoke-test scanned arm64 image
-        if: contains(needs.build-image.outputs.platforms, 'arm64')
-        run: pnpm smoke:image --image gyre:scan-arm64 --platform linux/arm64
-
-      - name: Verification summary
-        if: github.event_name == 'workflow_dispatch' && inputs.verification_only == true
-        run: |
-          echo '## Verification completed successfully' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Both architectures passed blocking vulnerability scans, digest-preserving OCI transport verification, and packaged-image smoke tests. No image was published.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke-test scanned ${{ matrix.arch }} image
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: pnpm smoke:image --image "gyre:scan-$ARCH" --platform "linux/$ARCH"
 
   publish:
     if: github.event_name != 'pull_request' && inputs.verification_only != true
