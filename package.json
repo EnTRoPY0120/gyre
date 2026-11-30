@@ -70,7 +70,7 @@
 		"@types/better-sqlite3": "^9.6.0",
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^26.6.5",
-		"@vitest/coverage-istanbul": "5.0.5",
+		"@vitest/coverage-istanbul": "5.1.2",
 		"drizzle-kit": "^0.31.8",
 		"fallow": "3.22.0",
 		"jsdom": "^27.0.1",
@@ -80,7 +80,7 @@
 		"svelte-check": "^4.7.6",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.5",
-		"vitest": "5.0.5"
+		"vitest": "5.1.2"
 	},
 	"engines": {
 		"node": "^22.19.0 || ^24.11.0 || >=26.0.0"
