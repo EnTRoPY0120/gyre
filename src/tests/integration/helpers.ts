@@ -28,11 +28,19 @@ export function uniqueName(prefix: string): string {
 
 type RequestOptions = Omit<RequestInit, 'body'> & { json?: unknown; csrf?: boolean };
 
+// Production cookies are Secure, so Better Auth prefixes the session cookie.
+const SESSION_COOKIES = ['__Secure-gyre_session', 'gyre_session'];
+
 /** Cookie-jar client that behaves like a signed-in browser session. */
 export class GyreSession {
 	private readonly cookies = new Map<string, string>();
 
-	private constructor(private readonly app: RuntimeApp) {}
+	/** adapter-node assumes https without ORIGIN; SvelteKit's form-action origin check compares against it. */
+	private readonly origin: string;
+
+	private constructor(private readonly app: RuntimeApp) {
+		this.origin = app.baseUrl.replace(/^http:/, 'https:');
+	}
 
 	static async login(app: RuntimeApp, username: string, password: string): Promise<GyreSession> {
 		const session = new GyreSession(app);
@@ -65,9 +73,9 @@ export class GyreSession {
 		const { json, csrf = true, headers: extraHeaders, ...init } = options;
 		const method = (init.method ?? 'GET').toUpperCase();
 		const headers = new Headers(extraHeaders);
-		headers.set('Origin', this.app.baseUrl);
+		headers.set('Origin', this.origin);
 		if (json !== undefined) headers.set('Content-Type', 'application/json');
-		if (csrf && method !== 'GET' && this.cookies.has('gyre_session')) {
+		if (csrf && method !== 'GET' && this.isSignedIn()) {
 			headers.set('X-CSRF-Token', await this.csrfToken());
 		}
 		if (this.cookies.size > 0) headers.set('Cookie', this.cookieHeader());
@@ -95,7 +103,7 @@ export class GyreSession {
 		const form = new FormData();
 		for (const [key, value] of Object.entries(fields)) form.set(key, value);
 		const headers = new Headers({
-			Origin: this.app.baseUrl,
+			Origin: this.origin,
 			Accept: 'application/json',
 			'x-sveltekit-action': 'true',
 			'X-CSRF-Token': await this.csrfToken(),
@@ -111,10 +119,14 @@ export class GyreSession {
 		};
 	}
 
+	private isSignedIn(): boolean {
+		return SESSION_COOKIES.some((name) => this.cookies.has(name));
+	}
+
 	private async csrfToken(): Promise<string> {
 		if (!this.cookies.has('gyre_csrf')) {
-			// Any authenticated request issues the per-session CSRF cookie.
-			await this.request('/api/v1/user');
+			// Any request with a session issues the per-session CSRF cookie.
+			await this.request('/api/v1/health');
 		}
 		const token = this.cookies.get('gyre_csrf');
 		if (!token) throw new Error('Session did not receive a gyre_csrf cookie');
