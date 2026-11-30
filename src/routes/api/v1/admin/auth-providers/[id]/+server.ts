@@ -73,7 +73,10 @@ export const _metadata = {
 							roleClaim: z.string().optional(),
 							usernameClaim: z.string().optional(),
 							emailClaim: z.string().optional(),
-							usePkce: z.boolean().optional(),
+							usePkce: z.boolean().optional().openapi({
+								deprecated: true,
+								description: 'Ignored. PKCE is always enabled for every provider.'
+							}),
 							scopes: z.string().optional()
 						})
 					}

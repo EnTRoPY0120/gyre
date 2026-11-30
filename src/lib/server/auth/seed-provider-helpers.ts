@@ -29,6 +29,7 @@ const ProviderSeedConfigSchema = z
 		roleClaim: z.string().optional(),
 		usernameClaim: z.string().optional(),
 		emailClaim: z.string().optional(),
+		/** @deprecated PKCE is always enabled; accepted so existing seed/Helm configs keep validating. */
 		usePkce: z.boolean().optional(),
 		scopes: z.string().optional()
 	})
@@ -151,7 +152,6 @@ export function prepareSeedProvider(
 		roleClaim: validatedConfig.roleClaim || 'groups',
 		usernameClaim: validatedConfig.usernameClaim || 'preferred_username',
 		emailClaim: validatedConfig.emailClaim || 'email',
-		usePkce: validatedConfig.usePkce ?? true,
 		scopes: validatedConfig.scopes || 'openid profile email',
 		createdAt: now,
 		updatedAt: now

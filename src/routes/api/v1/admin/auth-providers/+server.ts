@@ -58,7 +58,10 @@ export const _metadata = {
 							roleClaim: z.string().optional(),
 							usernameClaim: z.string().optional(),
 							emailClaim: z.string().optional(),
-							usePkce: z.boolean().optional(),
+							usePkce: z.boolean().optional().openapi({
+								deprecated: true,
+								description: 'Ignored. PKCE is always enabled for every provider.'
+							}),
 							scopes: z.string().optional()
 						})
 					}
@@ -118,7 +121,6 @@ type ProviderRequestBody = {
 	roleClaim?: string;
 	usernameClaim?: string;
 	emailClaim?: string;
-	usePkce?: boolean;
 	scopes?: string;
 };
 
@@ -139,7 +141,6 @@ type ProviderInput = {
 	roleClaim: string;
 	usernameClaim: string;
 	emailClaim: string;
-	usePkce: boolean;
 	scopes: string;
 };
 
@@ -174,7 +175,6 @@ function parseProviderInput(body: unknown): ProviderInput {
 		roleClaim = 'groups',
 		usernameClaim = 'preferred_username',
 		emailClaim = 'email',
-		usePkce = true,
 		scopes = 'openid profile email'
 	} = body as ProviderRequestBody;
 
@@ -199,7 +199,6 @@ function parseProviderInput(body: unknown): ProviderInput {
 		roleClaim,
 		usernameClaim,
 		emailClaim,
-		usePkce,
 		scopes
 	};
 }
@@ -223,7 +222,6 @@ function buildProvider(input: ProviderInput): NewAuthProvider {
 		roleClaim: input.roleClaim,
 		usernameClaim: input.usernameClaim,
 		emailClaim: input.emailClaim,
-		usePkce: input.usePkce,
 		scopes: input.scopes
 	};
 }

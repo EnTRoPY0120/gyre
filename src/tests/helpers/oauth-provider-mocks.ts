@@ -45,7 +45,6 @@ export function createOAuthProviderConfig(overrides: Record<string, unknown> = {
 		roleClaim: 'groups',
 		usernameClaim: 'preferred_username',
 		emailClaim: 'email',
-		usePkce: true,
 		scopes: 'openid profile email',
 		createdAt: new Date(),
 		updatedAt: new Date(),

@@ -20,7 +20,6 @@ export interface AuthProviderFormData {
 	roleClaim: string;
 	usernameClaim: string;
 	emailClaim: string;
-	usePkce: boolean;
 	scopes: string;
 }
 
@@ -33,7 +32,6 @@ export interface AuthProviderSummary {
 	issuerUrl: string | null;
 	autoProvision: boolean;
 	defaultRole: AuthProviderRole;
-	usePkce: boolean;
 	scopes: string;
 }
 
@@ -51,7 +49,6 @@ export function createEmptyAuthProviderFormData(): AuthProviderFormData {
 		roleClaim: 'groups',
 		usernameClaim: 'preferred_username',
 		emailClaim: 'email',
-		usePkce: true,
 		scopes: 'openid profile email'
 	};
 }

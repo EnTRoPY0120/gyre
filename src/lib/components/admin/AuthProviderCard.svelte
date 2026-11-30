@@ -54,7 +54,7 @@
 				</div>
 				<div>
 					<span class="text-slate-400">PKCE:</span>
-					<span class="ml-2 text-slate-300">{provider.usePkce ? 'Enabled' : 'Disabled'}</span>
+					<span class="ml-2 text-slate-300">Always enabled</span>
 				</div>
 				<div>
 					<span class="text-slate-400">Scopes:</span>

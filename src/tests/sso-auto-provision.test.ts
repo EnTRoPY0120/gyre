@@ -73,7 +73,6 @@ function createProviderConfig(emailClaim = 'email') {
 		roleClaim: 'groups',
 		usernameClaim: 'preferred_username',
 		emailClaim,
-		usePkce: true,
 		scopes: 'openid profile email',
 		createdAt: new Date(),
 		updatedAt: new Date()

@@ -68,7 +68,6 @@ import {
 			roleClaim: provider.roleClaim,
 			usernameClaim: provider.usernameClaim,
 			emailClaim: provider.emailClaim,
-			usePkce: provider.usePkce,
 			scopes: provider.scopes
 		};
 		roleMappingError = '';
