@@ -91,8 +91,8 @@ importers:
         specifier: ^5.57.1
         version: 5.57.1
       svelte-sonner:
-        specifier: ^1.2.1
-        version: 1.2.1(svelte@5.57.1)
+        specifier: ^1.2.3
+        version: 1.2.3(svelte@5.57.1)
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
@@ -6908,11 +6908,6 @@ packages:
   run-parallel@1.2.0:
     resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
 
-  runed@0.28.0:
-    resolution: {integrity: sha512-k2xx7RuO9hWcdd9f+8JoBeqWtYrm5CALfgpkg2YDB80ds/QE4w0qqu34A7fqiAwiBBSBQOid7TLxwxVC27ymWQ==}
-    peerDependencies:
-      svelte: ^5.7.0
-
   runed@0.35.1:
     resolution: {integrity: sha512-2F4Q/FZzbeJTFdIS/PuOoPRSm92sA2LhzTnv6FXhCoENb3huf5+fDuNOg1LNvGOouy3u/225qxmuJvcV3IZK5Q==}
     peerDependencies:
@@ -7243,8 +7238,8 @@ packages:
       svelte: ^4.0.0 || ^5.0.0-next.0
       typescript: ^5.0.0 || ^6.0.0
 
-  svelte-sonner@1.2.1:
-    resolution: {integrity: sha512-N00LOWb60fjKXULbpngku+7E9Krb16KpNq4/Eax5Vu7o1Dpbca55QpaLPsB+yp82JIEdFhfJuv5cVXLoe0ZtVA==}
+  svelte-sonner@1.2.3:
+    resolution: {integrity: sha512-SjQaDI/k6L/ordD2w84XOkGv3kaZwyGRsJzR+lHW097/aJCaydvp63VblMTFsrakm58BxRjUSySK/BWH9jdY1Q==}
     peerDependencies:
       svelte: ^5.0.0
 
@@ -15768,11 +15763,6 @@ snapshots:
     dependencies:
       queue-microtask: 1.2.3
 
-  runed@0.28.0(svelte@5.57.1):
-    dependencies:
-      esm-env: 1.2.2
-      svelte: 5.57.1
-
   runed@0.35.1(@sveltejs/kit@3.1.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.57.1)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.57.1)(typescript@6.0.3)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.57.1):
     dependencies:
       dequal: 2.0.3
@@ -16153,9 +16143,8 @@ snapshots:
     transitivePeerDependencies:
       - picomatch
 
-  svelte-sonner@1.2.1(svelte@5.57.1):
+  svelte-sonner@1.2.3(svelte@5.57.1):
     dependencies:
-      runed: 0.28.0(svelte@5.57.1)
       svelte: 5.57.1
 
   svelte-toolbelt@0.10.6(@sveltejs/kit@3.1.1(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.1(svelte@5.57.1)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.57.1)(typescript@6.0.3)(vite@8.3.5(@types/node@26.6.5)(esbuild@0.27.7)(jiti@2.7.0)(terser@5.49.0)(tsx@4.21.0)(yaml@2.9.0)))(svelte@5.57.1):
@@ -16908,7 +16897,6 @@ time:
   react@19.3.1: '2026-10-14T16:47:15.290Z'
   safe-regex2@5.1.1: '2026-04-19T04:35:59.467Z'
   svelte-check@4.7.6: '2026-08-13T05:47:23.067Z'
-  svelte-sonner@1.2.1: '2026-08-14T16:49:00.163Z'
   svelte@5.57.1: '2026-09-18T23:52:47.113Z'
   tailwind-merge@3.7.0: '2026-09-12T20:10:15.257Z'
   tailwind-variants@3.3.1: '2026-08-03T14:07:09.933Z'
