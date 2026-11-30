@@ -56,8 +56,10 @@ jobs:
       - name: Dump Flux state on failure
         if: failure()
         run: |
-          kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a get all,gitrepositories,kustomizations,helmreleases,receivers -A || true
-          kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a -n flux-system logs deploy/notification-controller --tail=100 || true
+          kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a get all,gitrepositories,ocirepositories,helmrepositories,helmcharts,kustomizations,helmreleases,imagerepositories,imagepolicies,receivers -A || true
+          for controller in source-controller kustomize-controller helm-controller image-reflector-controller notification-controller; do
+            kubectl --kubeconfig "$GYRE_INTEGRATION_KUBECONFIG" --context kind-gyre-int-a -n flux-system logs "deploy/$controller" --tail=60 || true
+          done
 
       - name: Delete kind clusters
         if: always()
