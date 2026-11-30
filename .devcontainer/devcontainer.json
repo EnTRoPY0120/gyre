@@ -4,12 +4,13 @@
 		"dockerfile": "Dockerfile"
 	},
 	"remoteUser": "node",
-	"forwardPorts": [3000],
+	"forwardPorts": [5173],
 	"portsAttributes": {
-		"3000": {
+		"5173": {
 			"label": "Gyre dev server"
 		}
 	},
+	"initializeCommand": "mkdir -p \"${localEnv:HOME}/.kube\"",
 	"mounts": ["source=${localEnv:HOME}/.kube,target=/home/node/.kube,type=bind,readonly"],
 	"postCreateCommand": "bash .devcontainer/post-create.sh",
 	"customizations": {

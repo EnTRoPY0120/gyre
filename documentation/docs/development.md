@@ -23,7 +23,9 @@ pnpm install
 pnpm dev
 ```
 
-The app listens on port 3000. The Dev Container mounts the host kubeconfig read-only; use an existing Flux cluster or create a local one with `kind` and `flux`.
+`pnpm dev` serves the app on port 5173, which the Dev Container forwards. A production build (`pnpm build && node build`) listens on port 3000.
+
+The Dev Container mounts the host `~/.kube` read-only and creates an empty folder first if it does not exist; use an existing Flux cluster or create a local one with `kind` and `flux`. On Windows, open the repository from WSL so the host `~/.kube` path resolves.
 
 Gyre polls all 13 supported Flux resource types sequentially for live updates, with up to 13 Kubernetes list requests per polling cycle. A resource type that returns HTTP 403 or 404 is retried on the first polling cycle after a 60-second cooldown. Newly discovered resources then wait through the configured settling period before Gyre emits an `ADDED` event.
 
