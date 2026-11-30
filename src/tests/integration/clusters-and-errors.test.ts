@@ -68,7 +68,10 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 
 			const response = await admin.createFluxResource(KUSTOMIZATION_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(404);
-			expect(await response.json()).toMatchObject({ message: expect.any(String) });
+			expect(await response.json()).toMatchObject({
+				message: expect.stringContaining('resource type is not installed on the cluster'),
+				code: 'NotFound'
+			});
 		}, 60_000);
 
 		test('returns 503 when the selected cluster is unreachable', async () => {
@@ -105,7 +108,10 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 
 			const duplicate = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(duplicate.status).toBe(409);
-			expect(await duplicate.json()).toMatchObject({ message: expect.any(String) });
+			expect(await duplicate.json()).toMatchObject({
+				message: expect.stringContaining(`"${manifest.metadata.name as string}" already exists`),
+				code: 'AlreadyExists'
+			});
 		}, 60_000);
 
 		test('returns 422 when the API server rejects the spec', async () => {
@@ -115,6 +121,10 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 
 			const response = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(422);
+			expect(await response.json()).toMatchObject({
+				message: expect.stringMatching(/is invalid: .*spec\.interval/),
+				code: 'Invalid'
+			});
 			expect(
 				await getClusterObject(
 					FLUX_CONTEXT,
@@ -126,15 +136,19 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 		}, 60_000);
 
 		test('returns 404 when the namespace does not exist', async () => {
+			const missingNamespace = uniqueName('gyre-it-missing');
 			const manifest = templateManifest(
 				GIT_REPOSITORY_TEMPLATE,
-				uniqueName('gyre-it-missing'),
+				missingNamespace,
 				uniqueName('gitrepo')
 			);
 
 			const response = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(404);
-			expect(await response.json()).toMatchObject({ message: expect.any(String) });
+			expect(await response.json()).toMatchObject({
+				message: `Namespace "${missingNamespace}" not found`,
+				code: 'NotFound'
+			});
 		}, 60_000);
 	});
 

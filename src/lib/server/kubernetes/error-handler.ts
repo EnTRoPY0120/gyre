@@ -15,13 +15,13 @@ function classifyKubernetesError(error: Error, operation: string, timeoutMs: num
 		return new KubernetesTimeoutError(operation, timeoutMs);
 	}
 
-	const { errorCode, status } = getKubernetesErrorDetails(error);
+	const { errorCode, status, statusBody } = getKubernetesErrorDetails(error);
 	if (isConnectionErrorCode(errorCode)) {
 		return new ClusterUnavailableError(`Kubernetes cluster is unavailable: ${errorCode}`);
 	}
 
 	if (status !== undefined) {
-		return mapKubernetesStatus(status, operation);
+		return mapKubernetesStatus(status, operation, statusBody);
 	}
 
 	return new KubernetesError(`Failed to ${operation}: Internal Error`, 500, 'InternalError');
