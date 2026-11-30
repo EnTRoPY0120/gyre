@@ -1,8 +1,9 @@
 /**
  * Security-focused tests for file upload validation.
  *
- * Covers sanitizeFilename, isAllowedBackupExtension, and the kubeconfig
- * kind/apiVersion check added in GH #286.
+ * Covers sanitizeFilename, isAllowedBackupExtension and isAllowedBackupMimeType.
+ * The kubeconfig kind/apiVersion check (GH #286) is tested against the real
+ * validator in cluster-create-validation.test.ts.
  */
 import { describe, test, expect } from 'vitest';
 import {
@@ -145,114 +146,5 @@ describe('isAllowedBackupMimeType', () => {
 
 	test('accepts mixed-case MIME type (case-insensitive per RFC 2045)', () => {
 		expect(isAllowedBackupMimeType('Application/Octet-Stream')).toBe(true);
-	});
-});
-
-// ---------------------------------------------------------------------------
-// Kubeconfig kind/apiVersion validation logic (mirrors +page.server.ts check)
-// ---------------------------------------------------------------------------
-
-describe('kubeconfig kind/apiVersion validation', () => {
-	// Inline the check from the route so we can test it without SvelteKit infra
-	function isValidKubeconfigStructure(parsed: unknown): boolean {
-		if (parsed === null || parsed === undefined || typeof parsed !== 'object') return false;
-		const config = parsed as Record<string, unknown>;
-		if (!config.clusters || !config.contexts) return false;
-		if (config.kind !== 'Config' || config.apiVersion !== 'v1') return false;
-		if (!Array.isArray(config.clusters) || !Array.isArray(config.contexts)) return false;
-		return true;
-	}
-
-	test('accepts a valid kubeconfig object', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'v1',
-				kind: 'Config',
-				clusters: [{}],
-				contexts: [{}]
-			})
-		).toBe(true);
-	});
-
-	test('rejects missing kind', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'v1',
-				clusters: [{}],
-				contexts: [{}]
-			})
-		).toBe(false);
-	});
-
-	test('rejects missing apiVersion', () => {
-		expect(
-			isValidKubeconfigStructure({
-				kind: 'Config',
-				clusters: [{}],
-				contexts: [{}]
-			})
-		).toBe(false);
-	});
-
-	test('rejects wrong kind', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'v1',
-				kind: 'Secret',
-				clusters: [{}],
-				contexts: [{}]
-			})
-		).toBe(false);
-	});
-
-	test('rejects wrong apiVersion', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'apps/v1',
-				kind: 'Config',
-				clusters: [{}],
-				contexts: [{}]
-			})
-		).toBe(false);
-	});
-
-	test('rejects arbitrary JSON with clusters and contexts keys but no kind/apiVersion', () => {
-		expect(
-			isValidKubeconfigStructure({
-				clusters: ['a', 'b'],
-				contexts: ['c'],
-				data: 'anything goes'
-			})
-		).toBe(false);
-	});
-
-	test('rejects clusters as a non-array truthy value', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'v1',
-				kind: 'Config',
-				clusters: 'not-an-array',
-				contexts: [{}]
-			})
-		).toBe(false);
-	});
-
-	test('rejects contexts as a non-array truthy value', () => {
-		expect(
-			isValidKubeconfigStructure({
-				apiVersion: 'v1',
-				kind: 'Config',
-				clusters: [{}],
-				contexts: { 0: {} }
-			})
-		).toBe(false);
-	});
-
-	test('rejects null', () => {
-		expect(isValidKubeconfigStructure(null)).toBe(false);
-	});
-
-	test('rejects a plain string', () => {
-		expect(isValidKubeconfigStructure('not an object')).toBe(false);
 	});
 });

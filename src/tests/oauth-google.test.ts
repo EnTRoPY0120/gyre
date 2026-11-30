@@ -12,6 +12,7 @@ import {
 type GoogleProviderModule = typeof import('../lib/server/auth/oauth/providers/google.js');
 
 let arcticShouldThrow = false;
+let arcticValidateCalls: Array<{ code: string; verifier: string }> = [];
 
 let mockJwtClaims: Record<string, unknown> = {
 	sub: '123',
@@ -28,6 +29,7 @@ beforeEach(async () => {
 	consoleSpies = suppressOAuthProviderConsole();
 
 	arcticShouldThrow = false;
+	arcticValidateCalls = [];
 	mockJwtClaims = {
 		sub: '123',
 		email: 'user@google.com',
@@ -39,7 +41,13 @@ beforeEach(async () => {
 	vi.doMock('#lib/server/auth/crypto.js', () => createAuthCryptoModuleStub());
 
 	vi.doMock('arctic', () =>
-		createArcticProviderMocks({ google: { shouldThrow: () => arcticShouldThrow } })
+		createArcticProviderMocks({
+			google: {
+				shouldThrow: () => arcticShouldThrow,
+				onValidateAuthorizationCode: (code, verifier) =>
+					arcticValidateCalls.push({ code, verifier })
+			}
+		})
 	);
 
 	vi.doMock('jose', () => createJoseMocks({ decodeJwt: () => mockJwtClaims }));
@@ -78,15 +86,18 @@ function makeProvider(overrides: Record<string, unknown> = {}) {
 describe('GoogleProvider.getAuthorizationUrl()', () => {
 	test('includes state param in returned URL', async () => {
 		const provider = makeProvider();
-		const url = await provider.getAuthorizationUrl('test-state-xyz');
+		const url = await provider.getAuthorizationUrl('test-state-xyz', 'verifier');
 		expect(url.searchParams.get('state')).toBe('test-state-xyz');
 	});
 
-	test('uses empty string verifier when no codeVerifier provided (PKCE always enabled)', async () => {
+	test('rejects a missing codeVerifier instead of sending an empty PKCE verifier', async () => {
 		const provider = makeProvider();
-		const url = await provider.getAuthorizationUrl('state-1');
-		// verifier is '' (encoded as empty string in URL)
-		expect(url.searchParams.get('verifier')).toBe('');
+		await expectOAuthErrorCode(provider.getAuthorizationUrl('state-1'), 'PKCE_REQUIRED');
+	});
+
+	test('rejects an empty-string codeVerifier', async () => {
+		const provider = makeProvider();
+		await expectOAuthErrorCode(provider.getAuthorizationUrl('state-1', ''), 'PKCE_REQUIRED');
 	});
 
 	test('uses provided codeVerifier in PKCE verifier param', async () => {
@@ -97,7 +108,7 @@ describe('GoogleProvider.getAuthorizationUrl()', () => {
 
 	test('injects required scopes (openid, profile, email) even if missing from config.scopes', async () => {
 		const provider = makeProvider({ scopes: '' });
-		const url = await provider.getAuthorizationUrl('state-3');
+		const url = await provider.getAuthorizationUrl('state-3', 'verifier');
 		const scope = url.searchParams.get('scope') ?? '';
 		expect(scope).toContain('openid');
 		expect(scope).toContain('profile');
@@ -106,7 +117,7 @@ describe('GoogleProvider.getAuthorizationUrl()', () => {
 
 	test('does not duplicate required scopes already present in config.scopes', async () => {
 		const provider = makeProvider({ scopes: 'openid profile email' });
-		const url = await provider.getAuthorizationUrl('state-4');
+		const url = await provider.getAuthorizationUrl('state-4', 'verifier');
 		const scope = url.searchParams.get('scope') ?? '';
 		const parts = scope.split(',');
 		expect(parts.filter((s) => s === 'openid').length).toBe(1);
@@ -127,10 +138,22 @@ describe('GoogleProvider.validateCallback()', () => {
 		expect(tokens.idToken).toBe('google-id-token');
 	});
 
-	test('uses empty string verifier when codeVerifier not provided', async () => {
+	test('passes the PKCE verifier through to the token exchange', async () => {
 		const provider = makeProvider();
-		const tokens = await provider.validateCallback('auth-code');
-		expect(tokens.accessToken).toBe('google-access-token');
+		await provider.validateCallback('auth-code', 'my-verifier');
+		expect(arcticValidateCalls).toEqual([{ code: 'auth-code', verifier: 'my-verifier' }]);
+	});
+
+	test('rejects a missing codeVerifier without attempting the token exchange', async () => {
+		const provider = makeProvider();
+		await expectOAuthErrorCode(provider.validateCallback('auth-code'), 'PKCE_REQUIRED');
+		expect(arcticValidateCalls).toEqual([]);
+	});
+
+	test('rejects an empty-string codeVerifier without attempting the token exchange', async () => {
+		const provider = makeProvider();
+		await expectOAuthErrorCode(provider.validateCallback('auth-code', ''), 'PKCE_REQUIRED');
+		expect(arcticValidateCalls).toEqual([]);
 	});
 
 	test('throws OAuthError with TOKEN_EXCHANGE_FAILED when Arctic throws', async () => {
@@ -138,7 +161,10 @@ describe('GoogleProvider.validateCallback()', () => {
 		try {
 			// Create a fresh provider so the Arctic client is initialized fresh
 			const provider = makeProvider();
-			await expectOAuthErrorCode(provider.validateCallback('bad-code'), 'TOKEN_EXCHANGE_FAILED');
+			await expectOAuthErrorCode(
+				provider.validateCallback('bad-code', 'verifier'),
+				'TOKEN_EXCHANGE_FAILED'
+			);
 		} finally {
 			arcticShouldThrow = false;
 		}

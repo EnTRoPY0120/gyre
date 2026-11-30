@@ -39,7 +39,7 @@ export const _metadata = {
 		responses: {
 			302: { description: 'Redirect to home page on success, or login page with error on failure' },
 			400: {
-				description: 'Missing or invalid state/code parameters',
+				description: 'Missing or invalid state/code parameters, or missing PKCE verifier',
 				content: { 'application/json': { schema: z.object({ message: z.string() }) } }
 			},
 			500: {

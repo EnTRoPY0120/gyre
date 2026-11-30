@@ -24,7 +24,8 @@ export function getOAuthCallbackErrorMessage(error: unknown): string {
 		PROVIDER_DISABLED: 'Authentication provider is disabled',
 		TOKEN_EXCHANGE_FAILED: 'Failed to exchange authorization code for token',
 		USERINFO_FAILED: 'Failed to fetch user information from provider',
-		INVALID_ID_TOKEN: 'Invalid ID token from provider'
+		INVALID_ID_TOKEN: 'Invalid ID token from provider',
+		PKCE_REQUIRED: 'Login session is missing or expired. Please try signing in again.'
 	};
 	return messages[error.code] ?? `OAuth error: ${error.message}`;
 }
