@@ -30,6 +30,8 @@
 		"verify:repo:ci": "pnpm verify:ci && pnpm docs:check && pnpm helm:check && pnpm scripts:check",
 		"test": "vitest run --exclude src/tests/k8s-timeout.test.ts && vitest run src/tests/k8s-timeout.test.ts",
 		"test:watch": "vitest",
+		"test:integration": "vitest run --project integration",
+		"integration:clusters": "node scripts/integration-clusters.mjs",
 		"smoke:image": "node scripts/smoke-image.mjs"
 	},
 	"dependencies": {
@@ -71,6 +73,7 @@
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^26.6.5",
 		"@vitest/coverage-istanbul": "5.1.2",
+		"devalue": "5.9.3",
 		"drizzle-kit": "^0.31.8",
 		"fallow": "3.22.0",
 		"jsdom": "^31.0.1",

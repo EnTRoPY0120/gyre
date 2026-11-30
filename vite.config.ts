@@ -74,7 +74,18 @@ export default defineConfig(({ mode }) => {
 						name: 'node',
 						environment: 'node',
 						include: ['src/tests/**/*.test.ts'],
-						exclude: DOM_TEST_FILES
+						exclude: [...DOM_TEST_FILES, 'src/tests/integration/**']
+					}
+				},
+				{
+					extends: true,
+					test: {
+						// kind + Flux integration tests; they skip unless GYRE_INTEGRATION_KUBECONFIG is set.
+						name: 'integration',
+						environment: 'node',
+						include: ['src/tests/integration/**/*.test.ts'],
+						testTimeout: 120_000,
+						hookTimeout: 300_000
 					}
 				},
 				{
