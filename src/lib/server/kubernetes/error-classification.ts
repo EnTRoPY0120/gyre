@@ -31,6 +31,8 @@ export interface KubernetesStatusBody {
 
 const MAX_API_MESSAGE_LENGTH = 1000;
 const MISSING_API_RESOURCE_MESSAGE = 'the server could not find the requested resource';
+// An API group the server does not serve at all gets Go's plain-text 404, not a Status object.
+const UNKNOWN_API_GROUP_BODY = '404 page not found';
 
 /**
  * Parse the `Status` object the API server returns with an error. client-node v2 exposes it as
@@ -39,6 +41,7 @@ const MISSING_API_RESOURCE_MESSAGE = 'the server could not find the requested re
 export function parseKubernetesStatusBody(body: unknown): KubernetesStatusBody | undefined {
 	let parsed = body;
 	if (typeof body === 'string') {
+		if (body.trim() === UNKNOWN_API_GROUP_BODY) return { message: MISSING_API_RESOURCE_MESSAGE };
 		try {
 			parsed = JSON.parse(body);
 		} catch {

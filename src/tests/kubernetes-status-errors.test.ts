@@ -114,6 +114,17 @@ describe('handleK8sError with Kubernetes Status bodies', () => {
 		);
 	});
 
+	test('plain-text 404 for an API group the server does not serve says the type is not installed', () => {
+		const err = handleK8sError(
+			new ApiException(404, 'Unknown API Status Code!', '404 page not found\n', {}),
+			'create Kustomization in apps'
+		);
+		expect(err).toBeInstanceOf(ResourceNotFoundError);
+		expect(err.message).toBe(
+			'Failed to create Kustomization in apps: this resource type is not installed on the cluster'
+		);
+	});
+
 	test('404 for a missing object uses the API server message', () => {
 		const err = handleK8sError(
 			apiException(404, {

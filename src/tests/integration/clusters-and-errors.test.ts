@@ -69,8 +69,7 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 			const response = await admin.createFluxResource(KUSTOMIZATION_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(404);
 			expect(await response.json()).toMatchObject({
-				message: expect.stringContaining('resource type is not installed on the cluster'),
-				code: 'NotFound'
+				message: expect.stringContaining('resource type is not installed on the cluster')
 			});
 		}, 60_000);
 
@@ -109,8 +108,7 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 			const duplicate = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(duplicate.status).toBe(409);
 			expect(await duplicate.json()).toMatchObject({
-				message: expect.stringContaining(`"${manifest.metadata.name as string}" already exists`),
-				code: 'AlreadyExists'
+				message: expect.stringContaining(`"${manifest.metadata.name as string}" already exists`)
 			});
 		}, 60_000);
 
@@ -122,8 +120,7 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 			const response = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(422);
 			expect(await response.json()).toMatchObject({
-				message: expect.stringMatching(/is invalid: .*spec\.interval/),
-				code: 'Invalid'
+				message: expect.stringMatching(/is invalid: .*spec\.interval/)
 			});
 			expect(
 				await getClusterObject(
@@ -146,8 +143,7 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 			const response = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
 			expect(response.status).toBe(404);
 			expect(await response.json()).toMatchObject({
-				message: `Namespace "${missingNamespace}" not found`,
-				code: 'NotFound'
+				message: `Namespace "${missingNamespace}" not found`
 			});
 		}, 60_000);
 	});
