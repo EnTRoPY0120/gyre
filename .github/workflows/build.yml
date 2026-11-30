@@ -401,7 +401,7 @@ jobs:
           test "$digest" = "$EXPECTED_DIGEST"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -483,7 +483,7 @@ jobs:
         id: upload-arm64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-arm64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           sarif_file: sarif/trivy-arm64.sarif
           category: container-scan
@@ -492,7 +492,7 @@ jobs:
         id: upload-amd64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-amd64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           sarif_file: sarif/trivy-amd64.sarif
           category: container-scan/amd64
