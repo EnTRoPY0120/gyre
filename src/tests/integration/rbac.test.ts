@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { GIT_REPOSITORY_TEMPLATE } from '#lib/templates/index.js';
 import {
+	EDITOR_WRITE_ALL_POLICY_ID,
 	FLUX_CONTEXT,
 	GyreSession,
 	createNamespace,
@@ -9,6 +10,7 @@ import {
 	getClusterObject,
 	grantPolicy,
 	integrationEnabled,
+	revokePolicy,
 	startIntegrationApp,
 	templateManifest,
 	uniqueName,
@@ -72,14 +74,22 @@ describe.skipIf(!integrationEnabled)('RBAC enforcement during resource creation'
 		await expectCreate(viewer, allowedNamespace, 403);
 	}, 60_000);
 
-	test('denies an editor until a write policy is bound', async () => {
-		await createUser(admin, 'it-editor-unbound', PASSWORD, 'editor');
-		const editor = await GyreSession.login(app, 'it-editor-unbound', PASSWORD);
+	test('lets a new editor write anywhere through the default editor policy', async () => {
+		await createUser(admin, 'it-editor-default', PASSWORD, 'editor');
+		const editor = await GyreSession.login(app, 'it-editor-default', PASSWORD);
+		await expectCreate(editor, otherNamespace, 201);
+	}, 60_000);
+
+	test('denies an editor whose default write policy was removed', async () => {
+		const userId = await createUser(admin, 'it-editor-revoked', PASSWORD, 'editor');
+		await revokePolicy(admin, userId, EDITOR_WRITE_ALL_POLICY_ID);
+		const editor = await GyreSession.login(app, 'it-editor-revoked', PASSWORD);
 		await expectCreate(editor, allowedNamespace, 403);
 	}, 60_000);
 
 	test('limits a namespace-scoped editor to the namespaces its policy matches', async () => {
 		const userId = await createUser(admin, 'it-editor-scoped', PASSWORD, 'editor');
+		await revokePolicy(admin, userId, EDITOR_WRITE_ALL_POLICY_ID);
 		await grantPolicy(admin, userId, {
 			name: 'it-write-allowed-namespace',
 			role: 'editor',

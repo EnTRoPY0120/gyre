@@ -201,6 +201,24 @@ export async function grantPolicy(
 	}
 }
 
+/** "Editor: Write All Resources", bound to every new editor (src/lib/server/rbac-defaults.ts). */
+export const EDITOR_WRITE_ALL_POLICY_ID = '00000000-0000-0000-0000-000000000003';
+
+export async function revokePolicy(
+	admin: GyreSession,
+	userId: string,
+	policyId: string
+): Promise<void> {
+	const result = await admin.formAction('/admin/policies?/unbind', {
+		userId,
+		policyId,
+		policyName: policyId
+	});
+	if (result.type !== 'success') {
+		throw new Error(`Unbinding policy ${policyId} failed: ${JSON.stringify(result)}`);
+	}
+}
+
 /** Wizard payload: the template's default YAML with a test name and namespace. */
 export function templateManifest(
 	template: ResourceTemplate,
