@@ -5,8 +5,9 @@ on:
     branches: [main, develop]
     tags: ['v*']
     paths-ignore: ['documentation/**', '**.md']
+  # No paths-ignore for pull requests: build-and-push is a required check, so it
+  # must always report. The changes job skips the image jobs for docs-only PRs.
   pull_request:
-    paths-ignore: ['documentation/**', '**.md']
   workflow_dispatch:
     inputs:
       verification_only:
@@ -25,7 +26,37 @@ env:
   PLATFORMS: linux/amd64,linux/arm64
 
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    outputs:
+      image: ${{ steps.filter.outputs.image }}
+    steps:
+      - name: Detect changes that affect the image
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo 'image=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[].filename')
+          # Same filter as the push paths-ignore: documentation/** and **.md.
+          image_files=$(printf '%s\n' "$files" | grep -Ev '^documentation/|\.md$' || true)
+          if [ -z "$files" ] || [ -n "$image_files" ]; then
+            echo 'image=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'image=false' >> "$GITHUB_OUTPUT"
+            echo 'Documentation-only change: image build, scan and smoke test skipped.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   build-image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     permissions:
@@ -217,16 +248,23 @@ jobs:
   build-and-push:
     # Keep this required check green only when both untrusted-code jobs succeeded.
     if: always()
-    needs: [build-image, smoke, publish]
+    needs: [changes, build-image, smoke, publish]
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
       - name: Require image build and smoke success
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          IMAGE_CHANGED: ${{ needs.changes.outputs.image }}
           BUILD_RESULT: ${{ needs.build-image.result }}
           SMOKE_RESULT: ${{ needs.smoke.result }}
           PUBLISH_RESULT: ${{ needs.publish.result }}
         run: |
+          test "$CHANGES_RESULT" = success
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$IMAGE_CHANGED" = false ]; then
+            echo 'Documentation-only pull request; no image checks required.'
+            exit 0
+          fi
           test "$BUILD_RESULT" = success
           test "$SMOKE_RESULT" = success
           if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "${{ inputs.verification_only }}" = true ]; then
