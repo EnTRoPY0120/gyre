@@ -114,9 +114,10 @@
 		<div class="flex flex-wrap gap-2" aria-label="Query filters">
 			{#each chips as tag (tag.key)}
 				<button type="button" onclick={() => removeTag(tag.key)}
-					class="inline-flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
+					class="inline-flex max-w-full min-w-0 items-center gap-1 rounded-lg border border-border bg-muted px-2 py-1 text-xs hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary"
 					aria-label={`Remove ${tag.key === 'ns' ? 'namespace' : 'status'} filter: ${tag.value || '(empty)'}`}>
-					{tag.key === 'ns' ? 'namespace' : 'status'}:{tag.value}<X size={12} />
+					<span class="min-w-0 break-all">{tag.key === 'ns' ? 'namespace' : 'status'}:{tag.value}</span>
+					<X size={12} class="shrink-0" />
 				</button>
 			{/each}
 		</div>
