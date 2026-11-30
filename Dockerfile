@@ -17,15 +17,11 @@ RUN mkdir -p /out /tmp/kustomize && \
 # =============================================================================
 # Stage 1: Builder - Build the SvelteKit application
 # =============================================================================
-# Use the same Alpine Node.js base for build and runtime so better-sqlite3 is
-# compiled against the runtime's ABI and C library (avoids ERR_DLOPEN_FAILED at
-# startup).
-FROM node:26-alpine3.23 AS builder
+# The build output is platform-independent JavaScript, so build it natively once.
+FROM --platform=$BUILDPLATFORM node:26-alpine3.23 AS builder
 
 WORKDIR /build
 
-# Install native module build tools (better-sqlite3 has no prebuilt musl
-# binaries for every supported architecture).
 RUN apk add --no-cache python3 make g++
 
 RUN npm install -g pnpm@11.1.0
@@ -39,11 +35,6 @@ COPY documentation/package.json ./documentation/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
   pnpm install --frozen-lockfile
 
-# Deploy production dependencies from metadata before source changes can invalidate this layer.
-# Reuse the pnpm store mount so the deploy step does not download packages again.
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-  pnpm deploy --filter gyre --prod /prod
-
 # Copy source code
 COPY . .
 
@@ -51,7 +42,34 @@ COPY . .
 RUN pnpm build
 
 # =============================================================================
-# Stage 2: Runtime - Production image with security hardening
+# Stage 2: Production dependencies for the target platform
+# =============================================================================
+# Use the same Alpine Node.js base for build and runtime so better-sqlite3 is
+# compiled against the runtime's ABI and C library (avoids ERR_DLOPEN_FAILED at
+# startup).
+FROM node:26-alpine3.23 AS prod-deps
+
+WORKDIR /build
+
+# Install native module build tools (better-sqlite3 has no prebuilt musl
+# binaries for every supported architecture).
+RUN apk add --no-cache python3 make g++
+
+RUN npm install -g pnpm@11.1.0
+
+# Copy package manager metadata
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY documentation/package.json ./documentation/package.json
+
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+  pnpm install --frozen-lockfile
+
+# Reuse the pnpm store mount so the deploy step does not download packages again.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+  pnpm deploy --filter gyre --prod /prod
+
+# =============================================================================
+# Stage 3: Runtime - Production image with security hardening
 # =============================================================================
 FROM node:26-alpine3.23 AS runtime
 
@@ -74,11 +92,11 @@ RUN addgroup -S -g 1001 gyre && \
 
 WORKDIR /app
 
-# Copy built application and the isolated production dependency tree from builder
+# Copy the built application and the isolated production dependency tree
 COPY --from=builder --chown=gyre:gyre /build/build ./build
-COPY --from=builder --chown=gyre:gyre /prod/package.json ./package.json
+COPY --from=prod-deps --chown=gyre:gyre /prod/package.json ./package.json
 COPY --from=builder --chown=gyre:gyre /build/drizzle ./drizzle
-COPY --from=builder --chown=gyre:gyre /prod/node_modules ./node_modules
+COPY --from=prod-deps --chown=gyre:gyre /prod/node_modules ./node_modules
 
 # Remove build-tool binaries that are not needed at runtime.
 # @esbuild-kit is a transitive dependency of drizzle-kit (dev-only) that leaks
