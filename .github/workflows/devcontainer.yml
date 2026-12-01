@@ -1,0 +1,48 @@
+name: Dev Container
+
+# Build the contributor Dev Container and run its post-create setup when it changes.
+on:
+  push:
+    branches: [main, develop]
+    paths: ['.devcontainer/**', '.github/workflows/devcontainer.yml']
+  pull_request:
+    paths: ['.devcontainer/**', '.github/workflows/devcontainer.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devcontainer:
+    name: devcontainer (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t gyre-devcontainer -f .devcontainer/Dockerfile .devcontainer
+
+      - name: Run post-create setup
+        # Run as the runner user so the dependency install can write to the checkout.
+        run: |
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            gyre-devcontainer bash .devcontainer/post-create.sh
