@@ -3,6 +3,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { generateCodeVerifier, generateState } from '#lib/server/auth/pkce.js';
 import { DEFAULT_COOKIE_OPTIONS } from '#lib/server/config.js';
 import { getOAuthProvider, OAuthError } from '#lib/server/auth/oauth/index.js';
+import { getOAuthRedirectUri } from '#lib/server/auth/oauth/redirect-uri.js';
 import { logger } from '#lib/server/logger.js';
 
 const STATE_COOKIE_MAX_AGE = 60 * 10;
@@ -22,10 +23,14 @@ const defaultDependencies: OAuthLoginDependencies = {
 /** Generate the provider authorization URL and persist the one-time PKCE state. */
 export async function createOAuthLoginUrl(
 	providerId: string,
+	origin: string,
 	cookies: Pick<Cookies, 'set'>,
 	dependencies: OAuthLoginDependencies = defaultDependencies
 ): Promise<string> {
-	const provider = await dependencies.getProvider(providerId);
+	const provider = await dependencies.getProvider(
+		providerId,
+		getOAuthRedirectUri(origin, providerId)
+	);
 	const state = dependencies.generateState();
 	const codeVerifier = dependencies.generateCodeVerifier();
 

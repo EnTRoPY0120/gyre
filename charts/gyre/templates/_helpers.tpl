@@ -72,3 +72,28 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Public URL of Gyre: `origin`, else the first ingress or Gateway API hostname, else the
+http://localhost:3000 address used by the documented `kubectl port-forward svc/<name> 3000:80`.
+*/}}
+{{- define "gyre.origin" -}}
+{{- if .Values.origin -}}
+{{- .Values.origin -}}
+{{- else if and .Values.ingress.enabled (gt (len .Values.ingress.hosts) 0) -}}
+{{- printf "%s://%s" (ternary "https" "http" (gt (len .Values.ingress.tls) 0)) (index .Values.ingress.hosts 0).host -}}
+{{- else if and .Values.gatewayApi.enabled (gt (len .Values.gatewayApi.hostnames) 0) -}}
+{{- printf "%s://%s" (ternary "https" "http" .Values.gatewayApi.tls) (index .Values.gatewayApi.hostnames 0) -}}
+{{- else -}}
+http://localhost:3000
+{{- end -}}
+{{- end }}
+
+{{/*
+True when no public hostname is configured and users reach Gyre through port-forward.
+*/}}
+{{- define "gyre.portForwardOrigin" -}}
+{{- if not (or .Values.origin (and .Values.ingress.enabled (gt (len .Values.ingress.hosts) 0)) (and .Values.gatewayApi.enabled (gt (len .Values.gatewayApi.hostnames) 0))) -}}
+true
+{{- end -}}
+{{- end }}

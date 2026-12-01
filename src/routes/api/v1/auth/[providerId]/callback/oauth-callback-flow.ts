@@ -5,6 +5,7 @@ import {
 	ensureBetterAuthOAuthAccount
 } from '#lib/server/auth/better-auth.js';
 import { getOAuthProvider } from '#lib/server/auth/oauth/index.js';
+import { getOAuthRedirectUri } from '#lib/server/auth/oauth/redirect-uri.js';
 import { createOrUpdateSSOUser } from '#lib/server/auth/sso.js';
 import { tryCheckRateLimit } from '#lib/server/rate-limiter.js';
 import { logger } from '#lib/server/logger.js';
@@ -69,7 +70,7 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 	}
 
 	const provider = await getOAuthProvider(providerId);
-	const redirectUri = `${url.origin}/api/v1/auth/${providerId}/callback`;
+	const redirectUri = getOAuthRedirectUri(url.origin, providerId);
 	const tokens = await provider.validateCallback(code, codeVerifier, redirectUri);
 	const userInfo = await provider.getUserInfo(tokens);
 	const result = await createOrUpdateSSOUser(providerId, userInfo, provider.config, tokens);

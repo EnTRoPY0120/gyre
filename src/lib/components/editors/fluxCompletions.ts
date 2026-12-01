@@ -846,7 +846,7 @@ const SCHEMA: Schema = {
 		'': [
 			{
 				label: 'apiVersion',
-				insertText: 'apiVersion: source.toolkit.fluxcd.io/v1beta2',
+				insertText: 'apiVersion: source.toolkit.fluxcd.io/v1',
 				detail: 'API version',
 				documentation: 'The API version for this FluxCD resource.'
 			},
@@ -993,7 +993,7 @@ const SCHEMA: Schema = {
 		'': [
 			{
 				label: 'apiVersion',
-				insertText: 'apiVersion: source.toolkit.fluxcd.io/v1beta2',
+				insertText: 'apiVersion: source.toolkit.fluxcd.io/v1',
 				detail: 'API version',
 				documentation: 'The API version for this FluxCD resource.'
 			},

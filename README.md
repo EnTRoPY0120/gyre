@@ -14,7 +14,7 @@ Install Gyre in the `flux-system` namespace (the command uses the current exampl
 
 ```sh
 helm install gyre oci://ghcr.io/entropy0120/charts/gyre \
-  --version 0.7.1 \
+  --version 0.8.0 \
   --namespace flux-system \
   --create-namespace
 ```
@@ -29,7 +29,9 @@ kubectl get secret "${GYRE_ADMIN_SECRET_NAME:-gyre-initial-admin-secret}" -n flu
 kubectl port-forward -n flux-system svc/gyre 3000:80
 ```
 
-Then visit [http://localhost:3000](http://localhost:3000) and sign in as `admin`.
+Then visit [http://localhost:3000](http://localhost:3000) and sign in as `admin`. Keep local port 3000; it matches the chart's default `ORIGIN`.
+
+The chart's ClusterRole is read-only by default (`rbac.clusterRole.readOnly: true`), so creating, editing, reconciling, or suspending resources from the UI returns `403` until you set it to `false`. To reach Gyre through an ingress, gateway, or load balancer, set `origin`, serve it over HTTPS, and allow the traffic in the chart's NetworkPolicy; see [production access](https://entropy0120.github.io/gyre/installation/production-access).
 
 If you set a custom `admin.secretName`, set `GYRE_ADMIN_SECRET_NAME` in your shell to the same name before running the password command.
 
