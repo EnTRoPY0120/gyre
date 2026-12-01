@@ -12,6 +12,7 @@ import {
 import type { DiffError } from '../lib/components/resources/tabs/DiffTab.svelte';
 import type { TabId } from '../lib/config/tabs.js';
 import type { FluxResource } from '../lib/types/flux.js';
+import type { ManagedObjectsResponse } from '../lib/types/managed-objects.js';
 import type { DiffResponse, K8sEvent, ReconciliationEntry } from '../lib/types/resource.js';
 
 type RequestError = { message: string };
@@ -104,6 +105,38 @@ function createLoaders(
 			() => ({ diffs: [] }),
 			async () => ({ error: { code: 'DIFF_FAILED', message: 'dry-run rejected the manifest' } }),
 			slot
+		),
+		managed: loader<ManagedObjectsResponse, RequestError>(
+			() => ({
+				resource: { kind: '', namespace: '', name: '' },
+				inventoryAvailable: true,
+				totalCount: 0,
+				truncated: false,
+				items: [],
+				timestamp: 0
+			}),
+			async () => ({
+				response: {
+					resource: { kind: 'Kustomization', namespace: 'flux-system', name: 'apps' },
+					inventoryAvailable: true,
+					totalCount: 1,
+					truncated: false,
+					items: [
+						{
+							id: 'apps_podinfo_apps_Deployment',
+							apiVersion: 'apps/v1',
+							group: 'apps',
+							kind: 'Deployment',
+							namespace: 'apps',
+							name: 'podinfo',
+							health: 'progressing',
+							message: '1 of 2 replicas ready'
+						}
+					],
+					timestamp: Date.now()
+				}
+			}),
+			slot
 		)
 	};
 }
@@ -134,7 +167,8 @@ describe('resource detail tab panel', () => {
 		['events', 'kustomize build failed: missing base'],
 		['logs', 'apply failed for apps'],
 		['history', 'ReconciliationSucceeded: Applied revision'],
-		['diff', 'dry-run rejected the manifest']
+		['diff', 'dry-run rejected the manifest'],
+		['managed', '1 of 2 replicas ready']
 	] as const)('renders what the %s loader returned', async (tab, expected) => {
 		const loaders = createLoaders();
 		await loaders[tab].load();

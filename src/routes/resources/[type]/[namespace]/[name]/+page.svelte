@@ -7,7 +7,7 @@
 	import { resourceCache } from '#lib/stores/resourceCache.svelte.js';
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
-	import { BASE_TABS, DIFF_TAB, type TabId } from '#lib/config/tabs.js';
+	import { getResourceTabs, type TabId } from '#lib/config/tabs.js';
 	import ConfirmDialog from '#lib/components/flux/ConfirmDialog.svelte';
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { requestResourceRollback } from './resource-requests';
@@ -56,10 +56,7 @@
 	});
 
 	function getAvailableTabIds(resourceType = data.resourceType): TabId[] {
-		return [
-			...BASE_TABS.map((tab) => tab.id),
-			...(resourceType === 'kustomizations' ? [DIFF_TAB.id] : [])
-		];
+		return getResourceTabs(resourceType).map((tab) => tab.id);
 	}
 
 	function getValidTab(tab: string | null, resourceType = data.resourceType): TabId {
@@ -85,13 +82,8 @@
 	let rollbackConfirmOpen = $state(false);
 	let pendingRollback = $state<{ historyId: string; revision: string | null } | null>(null);
 
-	const isKustomization = $derived(data.resourceType === 'kustomizations');
 	const resourceKey = $derived(JSON.stringify([data.resourceType, data.namespace, data.name]));
-	const tabs = $derived.by(() => {
-		const base = [...BASE_TABS];
-		if (isKustomization) base.push(DIFF_TAB);
-		return base;
-	});
+	const tabs = $derived(getResourceTabs(data.resourceType));
 
 	$effect(() => {
 		const validTab = getValidTab(page.url.searchParams.get('tab'));
@@ -163,10 +155,10 @@
 		void copyToClipboard(command);
 	}
 
+	// Keyed on the identity string, not on fields of `data`: every invalidate (auto-refresh, a
+	// Flux event) hands over a new `data` object, which would otherwise reset the loaded tabs.
 	$effect(() => {
-		void data.name;
-		void data.namespace;
-		void data.resourceType;
+		void resourceKey;
 		loaders.reset();
 		showRawLogs = false;
 		rollbackConfirmOpen = false;
@@ -175,9 +167,7 @@
 
 	$effect(() => {
 		const tab = activeTab;
-		void data.name;
-		void data.namespace;
-		void data.resourceType;
+		void resourceKey;
 		untrack(() => loaders.loadTab(tab));
 	});
 </script>
@@ -209,6 +199,7 @@
 			logs={loaders.logs}
 			history={loaders.history}
 			diff={loaders.diff}
+			managed={loaders.managed}
 			bind:showRawLogs
 			onRollback={handleRollback}
 		/>

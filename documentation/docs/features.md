@@ -69,6 +69,7 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 - Live status and conditions
 - Related resources
 - Event history
+- Managed objects (Kustomizations and HelmReleases): every object in the inventory with its live health, Deployments down to their ReplicaSets and Pods, refreshed every 15 seconds while the tab is open. Kinds outside Gyre's ClusterRole show as "No access"; see [Managed objects](./installation/helm-reference.md#managed-objects) to grant read access. Secrets are listed by name and never read.
 - Action buttons (suspend, resume, reconcile)
 
 ### Actions
