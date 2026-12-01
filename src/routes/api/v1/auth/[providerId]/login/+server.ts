@@ -51,7 +51,7 @@ import { tryCheckRateLimit } from '#lib/server/rate-limiter.js';
  * Initiates OAuth login flow
  */
 export const GET: RequestHandler = async (event) => {
-	const { params, cookies, getClientAddress, setHeaders } = event;
+	const { params, cookies, getClientAddress, setHeaders, url } = event;
 	const { providerId } = params;
 
 	try {
@@ -66,7 +66,9 @@ export const GET: RequestHandler = async (event) => {
 			);
 		}
 
-		throw redirect(302, await createOAuthLoginUrl(providerId, cookies), { external: true });
+		throw redirect(302, await createOAuthLoginUrl(providerId, url.origin, cookies), {
+			external: true
+		});
 	} catch (err) {
 		handleOAuthLoginError(err);
 	}

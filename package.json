@@ -32,7 +32,8 @@
 		"test:watch": "vitest",
 		"test:integration": "vitest run --project integration",
 		"integration:clusters": "node scripts/integration-clusters.mjs",
-		"smoke:image": "node scripts/smoke-image.mjs"
+		"smoke:image": "node scripts/smoke-image.mjs",
+		"smoke:chart": "node scripts/smoke-chart.mjs"
 	},
 	"dependencies": {
 		"@asteasolutions/zod-to-openapi": "^9.1.0",

@@ -13,15 +13,14 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Allow ingress from pods with matching labels (e.g., ingress controller)
-    {{- if .Values.networkPolicy.ingress.podSelector }}
+    # Allow ingress from matching pods and/or namespaces (e.g., ingress controller)
+    {{- $ingress := .Values.networkPolicy.ingress }}
+    {{- if or $ingress.podSelector $ingress.namespaceSelector }}
+    {{- $peer := dict }}
+    {{- with $ingress.podSelector }}{{ $_ := set $peer "podSelector" . }}{{ end }}
+    {{- with $ingress.namespaceSelector }}{{ $_ := set $peer "namespaceSelector" . }}{{ end }}
     - from:
-      - podSelector:
-          {{- toYaml .Values.networkPolicy.ingress.podSelector | nindent 10 }}
-        {{- if .Values.networkPolicy.ingress.namespaceSelector }}
-        namespaceSelector:
-          {{- toYaml .Values.networkPolicy.ingress.namespaceSelector | nindent 10 }}
-        {{- end }}
+      - {{ toYaml $peer | nindent 8 | trim }}
       ports:
       - protocol: TCP
         port: {{ .Values.service.targetPort }}
@@ -29,9 +28,9 @@ spec:
     {{- if .Values.networkPolicy.ingress.additionalRules }}
     {{- toYaml .Values.networkPolicy.ingress.additionalRules | nindent 4 }}
     {{- end }}
-    {{- if and (not .Values.networkPolicy.ingress.podSelector) (not .Values.networkPolicy.ingress.additionalRules) }}
+    {{- if not (or $ingress.podSelector $ingress.namespaceSelector $ingress.additionalRules) }}
     # No ingress selectors configured: all ingress is denied by default.
-    # Set networkPolicy.ingress.podSelector or networkPolicy.ingress.additionalRules
+    # Set networkPolicy.ingress.podSelector, namespaceSelector or additionalRules
     # to allow traffic from specific sources.
     {{- end }}
   egress:
@@ -50,6 +49,15 @@ spec:
         port: 53
     {{- $apiServer := .Values.networkPolicy.egress.apiServer }}
     {{- $apiServerHasTargets := or $apiServer.namespaceSelector $apiServer.podSelector (gt (len ($apiServer.ipBlocks | default (list))) 0) }}
+    {{- $apiServerIPs := list }}
+    {{- if not $apiServerHasTargets }}
+    {{- $endpoints := lookup "v1" "Endpoints" "default" "kubernetes" }}
+    {{- range $subset := ($endpoints.subsets | default (list)) }}
+    {{- range $address := ($subset.addresses | default (list)) }}
+    {{- $apiServerIPs = append $apiServerIPs $address.ip }}
+    {{- end }}
+    {{- end }}
+    {{- end }}
     # Allow outbound traffic to the Kubernetes API server. Configure
     # networkPolicy.egress.apiServer for managed control plane IPs or selector-based targeting.
     # networkPolicy.apiServerNamespace remains as a deprecated fallback for older installs.
@@ -69,6 +77,11 @@ spec:
       - ipBlock:
           cidr: {{ $cidr | quote }}
       {{- end }}
+      {{- else if $apiServerIPs }}
+      {{- range $ip := $apiServerIPs }}
+      - ipBlock:
+          cidr: {{ printf "%s/%s" $ip (ternary "128" "32" (contains ":" $ip)) | quote }}
+      {{- end }}
       {{- else }}
       - namespaceSelector:
           matchLabels:
@@ -79,6 +92,21 @@ spec:
       - protocol: TCP
         port: {{ $port }}
       {{- end }}
+    {{- with .Values.networkPolicy.egress.fluxSourceController }}
+    {{- if .enabled }}
+    # Allow fetching source artifacts from the Flux source-controller
+    - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: {{ .namespace }}
+        podSelector:
+          matchLabels:
+            app: source-controller
+      ports:
+      - protocol: TCP
+        port: {{ .port }}
+    {{- end }}
+    {{- end }}
     {{- if .Values.networkPolicy.egress.additionalRules }}
     {{- toYaml .Values.networkPolicy.egress.additionalRules | nindent 4 }}
     {{- end }}

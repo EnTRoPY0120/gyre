@@ -160,6 +160,7 @@ helm upgrade --install "${HELM_RELEASE}" ./charts/gyre \
 	--set encryption.existingSecret="${ENCRYPTION_SECRET_NAME}" \
 	--set metrics.existingSecret="${METRICS_SECRET_NAME}" \
 	--set admin.secretName="${ADMIN_SECRET_NAME}" \
+	--set origin="${GYRE_ORIGIN:-http://localhost:${PORT}}" \
 	--set-string podAnnotations.gyre\\.redeployTimestamp="${REDEPLOY_MARKER}"
 
 echo ""

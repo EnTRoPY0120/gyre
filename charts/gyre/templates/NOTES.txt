@@ -1,78 +1,55 @@
-Thank you for installing {{ .Chart.Name }}!
+Gyre {{ .Chart.AppVersion }} is installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
 
-Your release is named {{ .Release.Name }}.
+1. Wait for the pod to become ready:
 
-To learn more about this chart, visit: https://github.com/username/gyre
+  kubectl rollout status deployment/{{ include "gyre.fullname" . }} -n {{ .Release.Namespace }}
 
-==============================================================================
+2. Get the initial password for the "admin" user:
 
-🚀 Gyre is starting up in namespace: {{ .Release.Namespace }}
-
-To access Gyre:
-
-{{- if .Values.ingress.enabled }}
-  Visit:
-{{- range $host := .Values.ingress.hosts }}
-  - http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ (index $host.paths 0).path }}
-{{- end }}
-{{- else }}
-  Run these commands:
-
-  export POD_NAME=$(kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "gyre.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" -o jsonpath="{.items[0].metadata.name}")
-
-  kubectl port-forward --namespace {{ .Release.Namespace }} $POD_NAME 3000:3000
-
-  Then visit http://localhost:3000
-{{- end }}
-
-==============================================================================
-
-🔐 Initial Admin Credentials:
-
-{{- if .Values.admin.autoGenerate }}
-Username: admin
-
-Password: Retrieve with this command:
   kubectl get secret {{ .Values.admin.secretName }} -n {{ .Release.Namespace }} -o jsonpath='{.data.password}' | base64 -d && echo
 
-⚠️  IMPORTANT:
-- Please change this password after your first login!
-- The secret will be marked as "consumed" after first successful login
-- This initial password is only for bootstrapping
+  Kubernetes owns this password; it cannot be changed in the UI. To rotate it, update the
+  Secret's "password" key and restart the deployment.
+
+3. Open Gyre:
+{{- if include "gyre.portForwardOrigin" . }}
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "gyre.fullname" . }} 3000:{{ .Values.service.port }}
+
+  Then visit http://localhost:3000
+
+  Gyre is configured for http://localhost:3000. To reach it any other way (a LoadBalancer,
+  NodePort or a different local port), set `origin` to that URL. Browsers only keep the
+  session cookie over HTTPS or on localhost.
 {{- else }}
-Please configure admin credentials according to your setup.
+
+  {{ include "gyre.origin" . }}
 {{- end }}
-
-==============================================================================
-
-📊 Check status:
-
-  kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "gyre.name" . }}"
-
-  kubectl logs --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "gyre.name" . }}" --follow
-
-📚 For more information, visit:
-  - Documentation: https://github.com/username/gyre/blob/main/README.md
-  - Issues: https://github.com/username/gyre/issues
-
-==============================================================================
-
-⚠️  SECURITY NOTES:
-{{- $warnings := list }}
-{{- if not .Values.networkPolicy.enabled }}
-{{- $warnings = append $warnings "  - NetworkPolicy is DISABLED. The pod has unrestricted egress/ingress. Enable networkPolicy.enabled=true in production." }}
+{{- $notes := list }}
+{{- if .Values.rbac.clusterRole.readOnly }}
+{{- $notes = append $notes "Read-only mode (rbac.clusterRole.readOnly=true, the default): creating, editing, reconciling,\n  suspending and deleting Flux resources returns \"Permission denied\". Set it to false to allow writes." }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+{{- $ingress := .Values.networkPolicy.ingress }}
+{{- $exposed := or .Values.ingress.enabled .Values.gatewayApi.enabled (ne .Values.service.type "ClusterIP") .Values.metrics.serviceMonitor.enabled }}
+{{- if and $exposed (not (or $ingress.podSelector $ingress.namespaceSelector $ingress.additionalRules)) }}
+{{- $notes = append $notes "The NetworkPolicy denies all inbound traffic, so your ingress controller, gateway, load balancer\n  or Prometheus cannot reach Gyre. Allow them with networkPolicy.ingress.podSelector,\n  namespaceSelector or additionalRules." }}
+{{- end }}
+{{- if and .Values.auth.providers (not .Values.networkPolicy.egress.additionalRules) }}
+{{- $notes = append $notes "SSO providers are configured, but the NetworkPolicy only allows egress to DNS, the Kubernetes API\n  and the Flux source-controller. Add networkPolicy.egress.additionalRules for your identity providers." }}
+{{- end }}
+{{- else }}
+{{- $notes = append $notes "NetworkPolicy is disabled: the pod has unrestricted ingress and egress." }}
 {{- end }}
 {{- if .Values.auth.allowSignup }}
-{{- $warnings = append $warnings "  - Open registration is ENABLED (auth.allowSignup=true). Any visitor can create an account. Set allowSignup=false to restrict access." }}
+{{- $notes = append $notes "Open registration is enabled (auth.allowSignup=true): any SSO user can create an account." }}
 {{- end }}
-{{- if not .Values.rbac.clusterRole.readOnly }}
-{{- $warnings = append $warnings "  - Write access to FluxCD resources is GRANTED (rbac.clusterRole.readOnly=false). Set readOnly=true if Gyre should only monitor resources." }}
-{{- end }}
-{{- if $warnings }}
-{{- range $warnings }}
-{{ . }}
-{{- end }}
-{{- else }}
+{{- if $notes }}
 
-  No security warnings. Good to go!
+Notes:
+{{- range $notes }}
+- {{ . }}
 {{- end }}
+{{- end }}
+
+Documentation: https://entropy0120.github.io/gyre/installation
