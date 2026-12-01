@@ -11,7 +11,7 @@ spec:
   {{- $encryptionSecretName := include "gyre.encryptionSecretName" . }}
   {{- $metricsSecretName := include "gyre.metricsSecretName" . }}
   {{- $inlineEncryptionConfigured := and (not .Values.encryption.existingSecret) .Values.encryption.allowInline (and .Values.encryption.gyreKey .Values.encryption.authKey .Values.encryption.backupKey .Values.encryption.betterAuthSecret) }}
-  {{- $reservedAdditionalConfig := list "DATABASE_URL" "NODE_ENV" "ORIGIN" "BETTER_AUTH_URL" "BODY_SIZE_LIMIT" "GYRE_POLL_INTERVAL_MS" "GYRE_HEARTBEAT_INTERVAL_MS" "GYRE_DASHBOARD_CACHE_TTL_MS" "GYRE_SETTLING_PERIOD_MS" "GYRE_ADMIN_SECRET_NAME" "GYRE_ENCRYPTION_KEY" "AUTH_ENCRYPTION_KEY" "BACKUP_ENCRYPTION_KEY" "BETTER_AUTH_SECRET" "GYRE_METRICS_TOKEN" "GYRE_AUTH_LOCAL_LOGIN_ENABLED" "GYRE_AUTH_ALLOW_SIGNUP" "GYRE_AUTH_DOMAIN_ALLOWLIST" "GYRE_AUTH_PROVIDERS" }}
+  {{- $reservedAdditionalConfig := list "DATABASE_URL" "NODE_ENV" "PORT" "ORIGIN" "BETTER_AUTH_URL" "BODY_SIZE_LIMIT" "GYRE_POLL_INTERVAL_MS" "GYRE_HEARTBEAT_INTERVAL_MS" "GYRE_DASHBOARD_CACHE_TTL_MS" "GYRE_SETTLING_PERIOD_MS" "GYRE_ADMIN_SECRET_NAME" "GYRE_ENCRYPTION_KEY" "AUTH_ENCRYPTION_KEY" "BACKUP_ENCRYPTION_KEY" "BETTER_AUTH_SECRET" "GYRE_METRICS_TOKEN" "GYRE_AUTH_LOCAL_LOGIN_ENABLED" "GYRE_AUTH_ALLOW_SIGNUP" "GYRE_AUTH_DOMAIN_ALLOWLIST" "GYRE_AUTH_PROVIDERS" }}
   {{- range $key, $_ := .Values.config.additionalConfig }}
   {{- if or (has $key $reservedAdditionalConfig) (regexMatch "^GYRE_AUTH_PROVIDER_.*_CLIENT_SECRET$" $key) }}
   {{- fail (printf "config.additionalConfig.%s is reserved; use the matching chart value or secret setting to avoid duplicate ownership." $key) }}
@@ -82,6 +82,8 @@ spec:
           value: /data/gyre.db
         - name: NODE_ENV
           value: production
+        - name: PORT
+          value: {{ .Values.service.targetPort | quote }}
         - name: GYRE_ADMIN_SECRET_NAME
           value: {{ .Values.admin.secretName | quote }}
         {{- if .Values.config.create }}
@@ -114,26 +116,14 @@ spec:
         - name: {{ $key }}
           valueFrom:
             configMapKeyRef:
-              name: {{ include "gyre.fullname" . }}-config
+              name: {{ include "gyre.fullname" $ }}-config
               key: {{ $key }}
         {{- end }}
         {{- end }}
-        {{- $originState := dict "value" (printf "http://%s.%s.svc.cluster.local" (include "gyre.fullname" .) .Release.Namespace) }}
-        {{- if .Values.origin }}
-        {{- $_ := set $originState "value" .Values.origin }}
-        {{- else if and .Values.ingress.enabled (gt (len .Values.ingress.hosts) 0) }}
-        {{- $host := (index .Values.ingress.hosts 0).host }}
-        {{- $protocol := ternary "https" "http" (gt (len .Values.ingress.tls) 0) }}
-        {{- $_ := set $originState "value" (printf "%s://%s" $protocol $host) }}
-        {{- else if and .Values.gatewayApi.enabled (gt (len .Values.gatewayApi.hostnames) 0) }}
-        {{- $host := index .Values.gatewayApi.hostnames 0 }}
-        {{- $protocol := ternary "https" "http" .Values.gatewayApi.tls }}
-        {{- $_ := set $originState "value" (printf "%s://%s" $protocol $host) }}
-        {{- end }}
         - name: ORIGIN
-          value: {{ get $originState "value" | quote }}
+          value: {{ include "gyre.origin" . | quote }}
         - name: BETTER_AUTH_URL
-          value: {{ get $originState "value" | quote }}
+          value: {{ include "gyre.origin" . | quote }}
         - name: GYRE_ENCRYPTION_KEY
           valueFrom:
             secretKeyRef:

@@ -135,6 +135,7 @@ ENV NODE_ENV=production \
   PORT=3000 \
   BODY_SIZE_LIMIT=500M \
   DATABASE_URL=/data/gyre.db \
+  BACKUP_DIR=/data/backups \
   KUBECONFIG=/app/.kube/config
 
 # Health check

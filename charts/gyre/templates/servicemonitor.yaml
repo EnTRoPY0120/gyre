@@ -16,4 +16,9 @@ spec:
     - port: http
       path: {{ .Values.metrics.serviceMonitor.path }}
       interval: {{ .Values.metrics.serviceMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "gyre.metricsSecretName" . }}
+          key: GYRE_METRICS_TOKEN
 {{- end }}

@@ -13,6 +13,8 @@ image:
 imagePullSecrets: []
 nameOverride: ''
 fullnameOverride: ''
+# Public URL users open in the browser (scheme://host[:port]). Derived from the first ingress or
+# Gateway API hostname when unset; otherwise http://localhost:3000 to match `kubectl port-forward`.
 origin: ''
 
 serviceAccount:
@@ -50,7 +52,9 @@ securityContext:
 service:
   type: ClusterIP
   port: 80
+  # Port the app listens on; also passed to the container as PORT.
   targetPort: 3000
+  annotations: {}
   # nodePort: 30000  # Only used when type is NodePort
 
 ingress:
@@ -102,7 +106,7 @@ resources:
 livenessProbe:
   httpGet:
     path: /api/v1/health
-    port: 3000
+    port: http
   initialDelaySeconds: 30
   periodSeconds: 30
   timeoutSeconds: 10
@@ -111,7 +115,7 @@ livenessProbe:
 readinessProbe:
   httpGet:
     path: /api/v1/ready
-    port: 3000
+    port: http
   initialDelaySeconds: 10
   periodSeconds: 10
   timeoutSeconds: 5
@@ -223,12 +227,15 @@ auth:
   providersExistingSecret: ""
 # Metrics and Monitoring
 metrics:
+  # DEPRECATED and ignored: /metrics is always served and requires the bearer token below.
   enabled: true
   # Existing secret containing GYRE_METRICS_TOKEN
   existingSecret: "gyre-metrics"
   # Generate the Secret automatically when existingSecret is not present.
   # Existing Secrets are never overwritten and generated Secrets are retained on uninstall.
   autoGenerate: true
+  # The ServiceMonitor authenticates with the token from the metrics Secret. With the
+  # NetworkPolicy enabled, also allow Prometheus in networkPolicy.ingress.
   serviceMonitor:
     enabled: false
     interval: 30s
@@ -248,10 +255,9 @@ networkPolicy:
   # structured API server egress config is left unset.
   apiServerNamespace: default
   ingress:
-    # Restrict ingress to pods matching these labels (e.g. your ingress controller).
-    # When both podSelector and additionalRules are empty (default), no ingress rules
-    # are emitted and all ingress is denied by default. Set networkPolicy.ingress.podSelector
-    # or networkPolicy.ingress.additionalRules to allow traffic from specific sources.
+    # Allow traffic from your ingress controller, gateway or load balancer. podSelector and
+    # namespaceSelector can be used alone or together. When podSelector, namespaceSelector and
+    # additionalRules are all empty (default), all ingress is denied; kubectl port-forward still works.
     podSelector: {}
       # Example: Allow from ingress-nginx
       # matchLabels:
@@ -270,6 +276,10 @@ networkPolicy:
       #   - protocol: TCP
       #     port: 3000
   egress:
+    # Kubernetes API server. When no target is set, the chart allows the IPs of the
+    # default/kubernetes Endpoints looked up at install time (falling back to
+    # apiServerNamespace when the lookup is unavailable, e.g. `helm template`).
+    # Set ipBlocks for managed control planes whose endpoint IPs can change.
     apiServer:
       namespaceSelector: {}
       podSelector: {}
@@ -277,6 +287,18 @@ networkPolicy:
       ports:
         - 443
         - 6443
+    # Flux source-controller, used to fetch source artifacts for diffs.
+    fluxSourceController:
+      enabled: true
+      namespace: flux-system
+      port: 9090
+    # Add rules for SSO providers and remote cluster API servers, e.g.
+    # - to:
+    #   - ipBlock:
+    #       cidr: 0.0.0.0/0
+    #   ports:
+    #   - protocol: TCP
+    #     port: 443
     additionalRules: []
       # Example additional egress rules:
       # - to:

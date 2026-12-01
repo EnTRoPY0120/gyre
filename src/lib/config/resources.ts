@@ -37,7 +37,7 @@ export const resourceGroups: ResourceGroup[] = [
 				type: FluxResourceType.Bucket,
 				displayName: 'Buckets',
 				singularName: 'Bucket',
-				apiVersion: 'source.toolkit.fluxcd.io/v1beta2',
+				apiVersion: 'source.toolkit.fluxcd.io/v1',
 				kind: 'Bucket',
 				description: 'S3-compatible bucket sources'
 			},

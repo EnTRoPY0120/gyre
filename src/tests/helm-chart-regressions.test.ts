@@ -255,3 +255,101 @@ describe('Helm chart rendered regressions', () => {
 		);
 	});
 });
+
+describe('Helm chart install-path regressions', () => {
+	type Container = {
+		env?: EnvironmentVariable[];
+		ports?: Array<{ name: string; containerPort: number }>;
+		livenessProbe?: { httpGet?: { port?: string | number } };
+		readinessProbe?: { httpGet?: { port?: string | number } };
+	};
+	type Policy = { spec?: { ingress?: unknown[]; egress?: unknown[] } };
+
+	function getContainer(manifests: RenderedManifest[]): Container {
+		const deployment = findManifest(manifests, 'Deployment', 'gyre');
+		return (deployment.spec?.template?.spec?.containers?.[0] ?? {}) as Container;
+	}
+
+	test('config.additionalConfig renders as ConfigMap-backed environment variables', () => {
+		const env = getContainerEnv(renderChart(['config.additionalConfig.GYRE_MAX_LOCAL_BACKUPS=10']));
+		expect(env.find((entry) => entry.name === 'GYRE_MAX_LOCAL_BACKUPS')?.valueFrom).toEqual({
+			configMapKeyRef: { name: 'gyre-config', key: 'GYRE_MAX_LOCAL_BACKUPS' }
+		});
+		expectTemplateFailure(
+			['config.additionalConfig.PORT=8080'],
+			'config.additionalConfig.PORT is reserved'
+		);
+	});
+
+	test('without a public hostname the origin matches the documented port-forward', () => {
+		const env = getContainerEnv(renderChart());
+		expect(env.find((entry) => entry.name === 'ORIGIN')?.value).toBe('http://localhost:3000');
+		expect(env.find((entry) => entry.name === 'BETTER_AUTH_URL')?.value).toBe(
+			'http://localhost:3000'
+		);
+	});
+
+	test('service.targetPort drives the container port, PORT and the probes', () => {
+		const container = getContainer(renderChart(['service.targetPort=8080']));
+		expect(container.ports).toEqual([
+			expect.objectContaining({ name: 'http', containerPort: 8080 })
+		]);
+		expect(container.env?.find((entry) => entry.name === 'PORT')?.value).toBe('8080');
+		expect(container.livenessProbe?.httpGet?.port).toBe('http');
+		expect(container.readinessProbe?.httpGet?.port).toBe('http');
+	});
+
+	test('service annotations and the authenticated ServiceMonitor render', () => {
+		const manifests = renderChart([
+			'service.annotations.example\\.com/lb=internal',
+			'metrics.serviceMonitor.enabled=true'
+		]);
+		expect(findManifest(manifests, 'Service', 'gyre').metadata?.annotations).toEqual({
+			'example.com/lb': 'internal'
+		});
+		const monitor = findManifest(manifests, 'ServiceMonitor', 'gyre') as {
+			spec?: { endpoints?: Array<Record<string, unknown>> };
+		};
+		expect(monitor.spec?.endpoints?.[0]?.authorization).toEqual({
+			type: 'Bearer',
+			credentials: { name: 'gyre-metrics', key: 'GYRE_METRICS_TOKEN' }
+		});
+	});
+
+	test('NetworkPolicy allows namespace-only ingress and Flux source-controller egress', () => {
+		const defaults = findManifest(renderChart(), 'NetworkPolicy', 'gyre') as Policy;
+		expect(defaults.spec?.ingress ?? []).toEqual([]);
+		expect(defaults.spec?.egress).toContainEqual({
+			to: [
+				{
+					namespaceSelector: { matchLabels: { 'kubernetes.io/metadata.name': 'flux-system' } },
+					podSelector: { matchLabels: { app: 'source-controller' } }
+				}
+			],
+			ports: [{ protocol: 'TCP', port: 9090 }]
+		});
+
+		const namespaceOnly = findManifest(
+			renderChart(['networkPolicy.ingress.namespaceSelector.matchLabels.team=ingress']),
+			'NetworkPolicy',
+			'gyre'
+		) as Policy;
+		expect(namespaceOnly.spec?.ingress).toEqual([
+			{
+				from: [{ namespaceSelector: { matchLabels: { team: 'ingress' } } }],
+				ports: [{ protocol: 'TCP', port: 3000 }]
+			}
+		]);
+	});
+
+	test('inline encryption values are validated before they seed a generated Secret', () => {
+		expectTemplateFailure(
+			['encryption.gyreKey=not-hex'],
+			'encryption.gyreKey must be 64 hexadecimal characters'
+		);
+		expectTemplateFailure(
+			['encryption.betterAuthSecret=too-short'],
+			'encryption.betterAuthSecret must be at least 32 characters'
+		);
+	});
+});

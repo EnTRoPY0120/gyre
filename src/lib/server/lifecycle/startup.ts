@@ -85,8 +85,9 @@ function logInitialAdminDetails(mode: string, tokenFile: string | null): void {
 		logger.info(
 			`   kubectl get secret ${ADMIN_SECRET_NAME} -n ${namespace} -o jsonpath='{.data.password}' | base64 -d`
 		);
-		logger.info('\n   ⚠️  Please change this password after first login!');
-		logger.info('   After first login, the secret will be marked as consumed.');
+		logger.info(
+			'\n   Kubernetes owns this password: rotate it by updating the secret and restarting Gyre.'
+		);
 		return;
 	}
 
