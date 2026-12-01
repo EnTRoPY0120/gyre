@@ -163,6 +163,47 @@ async function checkIngressIsDenied() {
 	);
 }
 
+/** Ask the API server what Gyre's ServiceAccount may do, cluster-wide. */
+async function gyreCan(verb, resource) {
+	const { stdout } = await kubectl(
+		[
+			'auth',
+			'can-i',
+			verb,
+			resource,
+			'--all-namespaces',
+			`--as=system:serviceaccount:${NAMESPACE}:gyre`
+		],
+		{ allowFailure: true }
+	);
+	return stdout.trim() === 'yes';
+}
+
+async function checkManagedObjectsAccess() {
+	assert(await gyreCan('list', 'pods'), 'Default ClusterRole cannot list Pods');
+	assert(!(await gyreCan('list', 'jobs.batch')), 'Default ClusterRole can list Jobs');
+	assert(!(await gyreCan('get', 'secrets')), 'Default ClusterRole can read Secrets');
+
+	console.log('Enabling rbac.clusterRole.managedObjects and checking the ClusterRole.');
+	await run('helm', [
+		'upgrade',
+		'gyre',
+		'charts/gyre',
+		'--namespace',
+		NAMESPACE,
+		'--reuse-values',
+		'--set',
+		'rbac.clusterRole.managedObjects.enabled=true'
+	]);
+	await waitFor(() => gyreCan('list', 'jobs.batch'), 'managedObjects did not grant Jobs', 30_000);
+	assert(
+		await gyreCan('get', 'ingresses.networking.k8s.io'),
+		'managedObjects did not grant Ingresses'
+	);
+	assert(!(await gyreCan('get', 'secrets')), 'managedObjects granted Secrets');
+	assert(!(await gyreCan('delete', 'jobs.batch')), 'managedObjects granted writes');
+}
+
 async function readAdminPassword() {
 	const { stdout } = await kubectl([
 		'get',
@@ -265,8 +306,9 @@ try {
 	const password = await readAdminPassword();
 	portForward = startPortForward();
 	await useGyreLikeANewUser(password);
+	await checkManagedObjectsAccess();
 	console.log(
-		'Chart quick start passed: install, admin Secret, port-forward, sign-in, API and form action.'
+		'Chart quick start passed: install, admin Secret, port-forward, sign-in, API, form action and managed-objects RBAC.'
 	);
 } catch (error) {
 	exitCode = 1;

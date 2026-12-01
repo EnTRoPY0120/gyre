@@ -353,3 +353,74 @@ describe('Helm chart install-path regressions', () => {
 		);
 	});
 });
+
+describe('Helm chart managed-objects read access', () => {
+	const MANAGED_KINDS = ['jobs', 'ingresses', 'customresourcedefinitions', 'serviceaccounts'];
+	const extra = 'rbac.clusterRole.managedObjects.extraResources[0]';
+
+	function clusterRoleRules(overrides: string[] = []) {
+		return findManifest(renderChart(overrides), 'ClusterRole', 'gyre').rules ?? [];
+	}
+
+	function grantedResources(rules: NonNullable<RenderedManifest['rules']>): string[] {
+		return rules.flatMap((rule) => rule.resources ?? []);
+	}
+
+	test('is off by default', () => {
+		const resources = grantedResources(clusterRoleRules());
+		for (const kind of MANAGED_KINDS) expect(resources).not.toContain(kind);
+		// Always readable, so the endpoint can expand workloads without the opt-in.
+		expect(resources).toEqual(
+			expect.arrayContaining(['pods', 'services', 'configmaps', 'deployments', 'replicasets'])
+		);
+	});
+
+	test('enabled adds read-only rules for the managed kinds and never Secrets', () => {
+		const defaults = clusterRoleRules();
+		const rules = clusterRoleRules(['rbac.clusterRole.managedObjects.enabled=true']);
+		expect(grantedResources(rules)).toEqual(expect.arrayContaining(MANAGED_KINDS));
+
+		const added = rules.slice(defaults.length);
+		expect(added.length).toBeGreaterThan(0);
+		for (const rule of added) expect(rule.verbs).toEqual(['get', 'list', 'watch']);
+		for (const rule of rules) {
+			expect(rule.resources).not.toContain('secrets');
+			expect(rule.resources).not.toContain('*');
+			expect(rule.apiGroups).not.toContain('*');
+		}
+	});
+
+	test('enabled with readOnly=false still grants the managed kinds read-only', () => {
+		const rules = clusterRoleRules([
+			'rbac.clusterRole.managedObjects.enabled=true',
+			'rbac.clusterRole.readOnly=false'
+		]);
+		const jobs = rules.find((rule) => rule.resources?.includes('jobs'));
+		expect(jobs?.verbs).toEqual(['get', 'list', 'watch']);
+	});
+
+	test('extraResources add read-only rules, and only when enabled', () => {
+		const extraValues = [
+			`${extra}.apiGroups[0]=cert-manager.io`,
+			`${extra}.resources[0]=certificates`,
+			`${extra}.resources[1]=issuers`
+		];
+		expect(grantedResources(clusterRoleRules(extraValues))).not.toContain('certificates');
+		expect(
+			clusterRoleRules(['rbac.clusterRole.managedObjects.enabled=true', ...extraValues])
+		).toContainEqual({
+			apiGroups: ['cert-manager.io'],
+			resources: ['certificates', 'issuers'],
+			verbs: ['get', 'list', 'watch']
+		});
+	});
+
+	test('the schema rejects Secrets, wildcards and unknown keys', () => {
+		const schemaError = "values don't meet the specifications of the schema";
+		expectTemplateFailure([`${extra}.apiGroups[0]=`, `${extra}.resources[0]=secrets`], schemaError);
+		expectTemplateFailure([`${extra}.apiGroups[0]=`, `${extra}.resources[0]=*`], schemaError);
+		expectTemplateFailure([`${extra}.apiGroups[0]=*`, `${extra}.resources[0]=jobs`], schemaError);
+		expectTemplateFailure([`${extra}.apiGroups[0]=batch`], schemaError);
+		expectTemplateFailure(['rbac.clusterRole.managedObjects.everything=true'], schemaError);
+	});
+});
