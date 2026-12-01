@@ -32,6 +32,20 @@ const CHART = { name: 'gyre-it-chart', version: '1.0.0' };
 const APP_IMAGE_TAGS = ['1.0.0', '1.1.0'];
 const CONFIGMAP_YAML = (name) =>
 	`apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: ${name}\ndata:\n  source: gyre-integration\n`;
+// Applied by the managed-objects test: a workload whose ReplicaSet and Pods Gyre should find.
+// It reuses the chart server image, which the cluster has already pulled.
+const WORKLOAD_MANIFESTS = [
+	CONFIGMAP_YAML('gyre-it-workload'),
+	`apiVersion: v1
+kind: Secret
+metadata:
+  name: gyre-it-workload
+stringData:
+  token: not-for-gyre-to-read
+`,
+	// The Kustomization's targetNamespace replaces the fixture namespace.
+	...fixtureWorkload('gyre-it-workload', CHART_SERVER_IMAGE, 80).map((item) => stringify(item))
+];
 
 function run(command, args, { env = process.env, input, capture = false, timeout = 600_000 } = {}) {
 	return new Promise((resolve, reject) => {
@@ -193,18 +207,22 @@ async function deployFixtures(env, workDir) {
 	const manifests = join(workDir, 'manifests');
 	mkdirSync(manifests);
 	writeFileSync(join(manifests, 'configmap.yaml'), CONFIGMAP_YAML('gyre-it-kustomized'));
+	const workload = join(workDir, 'workload');
+	mkdirSync(workload);
+	writeFileSync(join(workload, 'workload.yaml'), WORKLOAD_MANIFESTS.join('---\n'));
 	await withPortForward(env, 'registry', 5000, async (port) => {
-		const push = (repository, tag) =>
+		const push = (repository, tag, path = manifests) =>
 			run('flux', [
 				'push',
 				'artifact',
 				`oci://127.0.0.1:${port}/gyre-it/${repository}:${tag}`,
-				`--path=${manifests}`,
+				`--path=${path}`,
 				'--source=gyre-integration',
 				`--revision=${tag}`,
 				'--insecure-registry'
 			]);
 		await push('manifests', 'v1.0.0');
+		await push('workload', 'v1.0.0', workload);
 		for (const tag of APP_IMAGE_TAGS) await push('app', tag);
 	});
 }

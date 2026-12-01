@@ -19,6 +19,8 @@ export const FIXTURES = {
 	registry: 'registry.gyre-fixtures.svc.cluster.local:5000',
 	helmRepositoryUrl: 'http://charts.gyre-fixtures.svc.cluster.local',
 	chart: { name: 'gyre-it-chart', version: '1.0.0' },
+	/** ConfigMap, Secret, Deployment and Service named `gyre-it-workload`, at gyre-it/workload:v1.0.0. */
+	workload: 'gyre-it-workload',
 	/** ConfigMap inside the manifests artifact. */
 	kustomizedConfigMap: 'gyre-it-kustomized',
 	/** The chart renders `<release name>-chart`. */
@@ -213,6 +215,9 @@ export async function grantPolicy(
 	}
 }
 
+/** "Viewer: Read All Resources", bound to every new viewer (src/lib/server/rbac-defaults.ts). */
+export const VIEWER_READ_ALL_POLICY_ID = '00000000-0000-0000-0000-000000000001';
+
 /** "Editor: Write All Resources", bound to every new editor (src/lib/server/rbac-defaults.ts). */
 export const EDITOR_WRITE_ALL_POLICY_ID = '00000000-0000-0000-0000-000000000003';
 
@@ -281,6 +286,16 @@ export async function createSecret(
 		.createNamespacedSecret({ namespace, body: { metadata: { name }, stringData } });
 }
 
+export async function deleteConfigMap(
+	context: string,
+	namespace: string,
+	name: string
+): Promise<void> {
+	await kubeConfigFor(context)
+		.makeApiClient(k8s.CoreV1Api)
+		.deleteNamespacedConfigMap({ namespace, name });
+}
+
 export async function getConfigMap(
 	context: string,
 	namespace: string,
@@ -347,4 +362,41 @@ export async function waitFor<T>(
 		await new Promise((resolve) => setTimeout(resolve, intervalMs));
 	}
 	throw new Error(`Timed out waiting for ${description}`, { cause: lastError });
+}
+
+/** Create through Gyre from the wizard template, then wait for Ready=True on this generation. */
+export async function createReadyFluxResource(
+	session: GyreSession,
+	template: ResourceTemplate,
+	namespace: string,
+	name: string,
+	spec: Record<string, unknown>,
+	{ context = FLUX_CONTEXT, timeoutMs = 180_000 } = {}
+): Promise<ClusterObject> {
+	const manifest = templateManifest(template, namespace, name);
+	manifest.spec = spec;
+	const response = await session.createFluxResource(template.plural, manifest);
+	if (response.status !== 201) {
+		throw new Error(
+			`Creating ${template.kind} ${name} failed: ${response.status} ${await response.text()}`
+		);
+	}
+
+	let last: ClusterObject | null = null;
+	try {
+		return await waitFor(
+			`${template.kind} ${name} to become Ready`,
+			async () => {
+				last = await getClusterObject(context, template, namespace, name);
+				const ready = last?.status?.conditions?.find((condition) => condition.type === 'Ready');
+				const current = last?.status?.observedGeneration === last?.metadata.generation;
+				return ready?.status === 'True' && current ? last : null;
+			},
+			{ timeoutMs }
+		);
+	} catch (error) {
+		throw new Error(`${(error as Error).message}; last status: ${JSON.stringify(last?.status)}`, {
+			cause: error
+		});
+	}
 }

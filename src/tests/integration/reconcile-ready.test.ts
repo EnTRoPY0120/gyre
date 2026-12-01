@@ -14,14 +14,12 @@ import {
 	FLUX_CONTEXT,
 	GyreSession,
 	createNamespace,
+	createReadyFluxResource,
 	deleteNamespace,
-	getClusterObject,
 	getConfigMap,
 	integrationEnabled,
 	startIntegrationApp,
-	templateManifest,
 	uniqueName,
-	waitFor,
 	type ClusterObject,
 	type RuntimeApp
 } from './helpers';
@@ -49,35 +47,11 @@ describe.skipIf(!integrationEnabled)('reconcile to Ready against in-cluster sour
 		await app?.cleanup();
 	});
 
-	/** Create through Gyre from the wizard template, then wait for Ready=True on this generation. */
-	async function createReady(
+	const createReady = (
 		template: ResourceTemplate,
 		name: string,
 		spec: Record<string, unknown>
-	): Promise<ClusterObject> {
-		const manifest = templateManifest(template, namespace, name);
-		manifest.spec = spec;
-		const response = await admin.createFluxResource(template.plural, manifest);
-		expect(response.status, await response.clone().text()).toBe(201);
-
-		let last: ClusterObject | null = null;
-		try {
-			return await waitFor(
-				`${template.kind} ${name} to become Ready`,
-				async () => {
-					last = await getClusterObject(FLUX_CONTEXT, template, namespace, name);
-					const ready = last?.status?.conditions?.find((condition) => condition.type === 'Ready');
-					const current = last?.status?.observedGeneration === last?.metadata.generation;
-					return ready?.status === 'True' && current ? last : null;
-				},
-				{ timeoutMs: 180_000 }
-			);
-		} catch (error) {
-			throw new Error(`${(error as Error).message}; last status: ${JSON.stringify(last?.status)}`, {
-				cause: error
-			});
-		}
-	}
+	): Promise<ClusterObject> => createReadyFluxResource(admin, template, namespace, name, spec);
 
 	describe('OCI artifacts', () => {
 		test('an OCIRepository pulls the manifests artifact', async () => {

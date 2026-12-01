@@ -34,7 +34,8 @@ export const _metadata = {
 										poolSizes: z.object({
 											customObjects: z.number(),
 											coreV1: z.number(),
-											appsV1: z.number()
+											appsV1: z.number(),
+											objectApi: z.number()
 										})
 									})
 								})

@@ -139,7 +139,13 @@ GET /api/v1/flux/{resourceType}/{namespace}/{name}/events
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/history
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/logs
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/diff
+GET /api/v1/flux/{resourceType}/{namespace}/{name}/managed
 ```
+
+`managed` is for `kustomizations` and `helmreleases`. It lists the objects in the resource's
+`status.inventory` (at most 500) with their live health, and expands Deployments, StatefulSets,
+DaemonSets and Jobs down to their Pods. Secrets are listed by name only and never read. Objects
+that Gyre's Kubernetes identity may not read come back with health `no-access`.
 
 ### Overview / Health / Version
 

@@ -29,6 +29,7 @@ interface PoolEntry<T> {
 const customObjectsPool = new Map<string, PoolEntry<k8s.CustomObjectsApi>>();
 const coreV1Pool = new Map<string, PoolEntry<k8s.CoreV1Api>>();
 const appsV1Pool = new Map<string, PoolEntry<k8s.AppsV1Api>>();
+const objectApiPool = new Map<string, PoolEntry<k8s.KubernetesObjectApi>>();
 
 const poolMetricsState = { hits: 0, misses: 0, evictions: 0 };
 
@@ -83,7 +84,8 @@ export function getPoolMetrics() {
 		poolSizes: {
 			customObjects: customObjectsPool.size,
 			coreV1: coreV1Pool.size,
-			appsV1: appsV1Pool.size
+			appsV1: appsV1Pool.size,
+			objectApi: objectApiPool.size
 		}
 	};
 }
@@ -108,6 +110,7 @@ export function clearClientPool(clusterId?: string) {
 		clearPoolByPrefix(customObjectsPool, '');
 		clearPoolByPrefix(coreV1Pool, '');
 		clearPoolByPrefix(appsV1Pool, '');
+		clearPoolByPrefix(objectApiPool, '');
 		poolMetricsState.hits = 0;
 		poolMetricsState.misses = 0;
 		poolMetricsState.evictions = 0;
@@ -117,6 +120,7 @@ export function clearClientPool(clusterId?: string) {
 	clearPoolByPrefix(customObjectsPool, prefix);
 	clearPoolByPrefix(coreV1Pool, prefix);
 	clearPoolByPrefix(appsV1Pool, prefix);
+	clearPoolByPrefix(objectApiPool, prefix);
 }
 
 /**
@@ -244,5 +248,22 @@ export async function getCoreV1Api(
 	return getOrCreate(coreV1Pool, `${key}:${timeoutMs}`, async () => {
 		const config = await getKubeConfig(key, reqCache);
 		return makeApiClientWithTimeout(config, k8s.CoreV1Api, timeoutMs);
+	});
+}
+
+/**
+ * Create a KubernetesObjectApi client (any kind, plural found by discovery), reusing a pooled
+ * instance so its per-client discovery cache survives across requests.
+ * @param context - Optional canonical cluster ID
+ */
+export async function getKubernetesObjectApi(
+	context?: string,
+	reqCache?: ReqCache,
+	timeoutMs = OPERATION_TIMEOUTS.get
+): Promise<k8s.KubernetesObjectApi> {
+	const key = normalizeClusterId(context);
+	return getOrCreate(objectApiPool, `${key}:${timeoutMs}`, async () => {
+		const config = await getKubeConfig(key, reqCache);
+		return makeApiClientWithTimeout(config, k8s.KubernetesObjectApi, timeoutMs);
 	});
 }
