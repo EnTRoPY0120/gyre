@@ -19,26 +19,25 @@ export interface ResourceIdentity {
 	name: string;
 }
 
-type Endpoint = 'events' | 'logs' | 'history' | 'diff' | 'rollback';
+const ENDPOINTS = {
+	events: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/events', params),
+	logs: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/logs', params),
+	history: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/history', params),
+	diff: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/diff', params),
+	rollback: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/rollback', params)
+};
 
-export function resourceEndpoint(resource: ResourceIdentity, endpoint: Endpoint): string {
-	const params = {
-		resourceType: resource.resourceType,
-		namespace: resource.namespace,
-		name: resource.name
-	};
-	switch (endpoint) {
-		case 'events':
-			return resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/events', params);
-		case 'logs':
-			return resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/logs', params);
-		case 'history':
-			return resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/history', params);
-		case 'diff':
-			return resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/diff', params);
-		case 'rollback':
-			return resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/rollback', params);
-	}
+export function resourceEndpoint(
+	resource: ResourceIdentity,
+	endpoint: keyof typeof ENDPOINTS
+): string {
+	const { resourceType, namespace, name } = resource;
+	return ENDPOINTS[endpoint]({ resourceType, namespace, name });
 }
 
 export interface ResourceTabLoaders {

@@ -23,6 +23,7 @@
 		"fallow:health": "fallow health --report-only",
 		"fallow:health:coverage": "pnpm test:coverage && fallow health --coverage coverage/coverage-final.json --report-only",
 		"fallow:health:baseline": "fallow health --baseline health/fallow-baseline.json --report-only",
+		"fallow:health:save-baseline": "fallow health --save-baseline health/fallow-baseline.json --report-only",
 		"docs:check": "pnpm --dir documentation typecheck && pnpm --dir documentation build",
 		"helm:check": "helm lint charts/gyre",
 		"scripts:check": "find scripts -type f -name '*.sh' -exec bash -n {} +",
