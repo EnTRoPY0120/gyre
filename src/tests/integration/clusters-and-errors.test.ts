@@ -84,18 +84,26 @@ describe.skipIf(!integrationEnabled)('multi-cluster creation and error handling'
 			expect(await response.json()).toMatchObject({ message: expect.any(String) });
 		}, 60_000);
 
-		test('falls back to the default cluster when the selected context does not exist', async () => {
-			// Current behaviour: an unknown gyre_cluster value is cleared and the request goes
-			// to the default (current) kubeconfig context instead of failing.
+		test('blocks writes but still serves reads when the selected context no longer exists', async () => {
+			// A create meant for a missing cluster must never land on the default cluster.
 			admin.selectCluster('gyre-int-does-not-exist');
 			const manifest = gitRepository();
 			const name = manifest.metadata.name as string;
 
 			const response = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
-			expect(response.status, await response.clone().text()).toBe(201);
+			expect(response.status, await response.clone().text()).toBe(409);
+			expect(await response.json()).toMatchObject({
+				message: expect.stringContaining('selected cluster is no longer available')
+			});
 			expect(
 				await getClusterObject(FLUX_CONTEXT, GIT_REPOSITORY_TEMPLATE, namespace, name)
-			).not.toBeNull();
+			).toBeNull();
+
+			// Reads fall back to the default cluster, and the stale selection is kept.
+			const list = await admin.request(`/api/v1/flux/${GIT_REPOSITORY_TEMPLATE.plural}`);
+			expect(list.status, await list.clone().text()).toBe(200);
+			const retry = await admin.createFluxResource(GIT_REPOSITORY_TEMPLATE.plural, manifest);
+			expect(retry.status).toBe(409);
 		}, 60_000);
 	});
 

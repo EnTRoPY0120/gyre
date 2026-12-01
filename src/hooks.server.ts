@@ -3,6 +3,7 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import {
 	enforceAdminRouteGate,
 	enforceAuthenticationGate,
+	enforceStaleClusterWriteGate,
 	resolveClusterContext
 } from '#lib/server/request/access.js';
 import { assignRequestContext, finalizeResponse } from '#lib/server/request/context.js';
@@ -87,6 +88,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 			}
 
 			await resolveClusterContext(requestEvent);
+
+			const staleClusterResponse = enforceStaleClusterWriteGate(requestEvent);
+			if (staleClusterResponse) {
+				return staleClusterResponse;
+			}
 
 			const adminGateResponse = enforceAdminRouteGate(requestEvent);
 			if (adminGateResponse) {

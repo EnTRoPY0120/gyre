@@ -40,7 +40,36 @@ export function enforceAuthenticationGate(
 export async function resolveClusterContext(
 	event: Pick<RequestEvent, 'cookies' | 'locals'>
 ): Promise<void> {
-	event.locals.cluster = await resolveClusterSelectionFromCookie(event.cookies);
+	const { clusterId, staleSelection } = await resolveClusterSelectionFromCookie(event.cookies);
+	event.locals.cluster = clusterId;
+	event.locals.staleClusterSelection = staleSelection;
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Block Kubernetes writes while the user's selected cluster no longer exists. Reads fall back
+ * to the default cluster, but a change meant for the missing cluster must never land there.
+ */
+export function enforceStaleClusterWriteGate(
+	event: Pick<RequestEvent, 'locals' | 'request' | 'url'>
+): Response | null {
+	if (
+		!event.locals.staleClusterSelection ||
+		SAFE_METHODS.has(event.request.method) ||
+		!event.url.pathname.startsWith('/api/v1/flux/')
+	) {
+		return null;
+	}
+
+	return new Response(
+		JSON.stringify({
+			error: 'Conflict',
+			message:
+				'The selected cluster is no longer available. Choose a cluster from the cluster menu and try again.'
+		}),
+		{ status: 409, headers: { 'Content-Type': 'application/json' } }
+	);
 }
 
 export function enforceAdminRouteGate(
