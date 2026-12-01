@@ -20,6 +20,7 @@
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { SORT_FIELDS, type SortBy } from '#lib/config/sorting.js';
 	import { getResourceStats } from './resource-stats';
+	import { getResourceCreateAction } from './resource-create-action';
 	import ResourceListContent from './ResourceListContent.svelte';
 	import ResourceListFilters from './ResourceListFilters.svelte';
 	import ResourceListHeader from './ResourceListHeader.svelte';
@@ -41,6 +42,8 @@
 	}
 
 	let { data }: Props = $props();
+
+	const createAction = $derived(getResourceCreateAction(data.resourceType, page.data.user?.role));
 
 	const viewMode = $derived(preferences.viewMode);
 	const showNamespace = $derived(preferences.showNamespace);
@@ -179,6 +182,7 @@
 	<ResourceListHeader
 		displayName={data.resourceInfo.displayName}
 		description={data.resourceInfo.description}
+		{createAction}
 		isRefreshing={autoRefresh.isRefreshing}
 		lastRefreshTime={autoRefresh.lastRefreshTime}
 		onRefresh={autoRefresh.refresh}

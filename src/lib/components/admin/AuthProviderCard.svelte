@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { toast } from 'svelte-sonner';
+	import { copyToClipboard } from '#lib/utils/format.js';
 	import type { AuthProviderSummary } from './auth-provider';
 
 	let {
@@ -14,6 +16,11 @@
 		onEdit: (provider: AuthProviderSummary) => void;
 		onDelete: (provider: AuthProviderSummary) => void;
 	} = $props();
+
+	async function copyCallbackUrl() {
+		if (await copyToClipboard(provider.callbackUrl)) toast.success('Callback URL copied');
+		else toast.error('Failed to copy to clipboard');
+	}
 </script>
 
 <div class="rounded-lg border border-slate-700 bg-slate-800/50 p-6 transition-colors hover:border-slate-600">
@@ -59,6 +66,20 @@
 				<div>
 					<span class="text-slate-400">Scopes:</span>
 					<span class="ml-2 font-mono text-xs text-slate-300">{provider.scopes}</span>
+				</div>
+				<div class="flex min-w-0 items-center gap-2 sm:col-span-2">
+					<span class="shrink-0 text-slate-400">Callback URL:</span>
+					<code class="truncate font-mono text-xs text-slate-300" title={provider.callbackUrl}
+						>{provider.callbackUrl}</code
+					>
+					<button
+						type="button"
+						onclick={copyCallbackUrl}
+						class="shrink-0 rounded-md px-2 py-0.5 text-xs text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-200"
+						aria-label={`Copy callback URL for ${provider.name}`}
+					>
+						Copy
+					</button>
 				</div>
 			</div>
 		</div>

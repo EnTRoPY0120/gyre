@@ -123,7 +123,7 @@ For local deployments, `ADMIN_PASSWORD` is used only when the first local admin 
      -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
    ```
 
-2. Check the redirect URI registered at the provider. It must be exactly `<ORIGIN>/api/v1/auth/<providerId>/callback`. Find the provider ID as an admin at `<ORIGIN>/api/v1/admin/auth-providers` (field `id`).
+2. Check the redirect URI registered at the provider. It must be exactly `<ORIGIN>/api/v1/auth/<providerId>/callback`. **Admin → Auth Providers** shows the exact URL on each provider's card.
 
 3. Verify `ORIGIN` matches the URL users open (see [Cannot Access Web UI](#cannot-access-web-ui)).
 
