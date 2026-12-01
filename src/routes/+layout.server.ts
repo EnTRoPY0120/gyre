@@ -121,6 +121,10 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 
 	return {
 		health,
+		// Shown in a banner while reads fall back to the default cluster and writes are blocked.
+		staleClusterSelection: locals.user
+			? (locals.staleClusterSelection?.slice(0, 100) ?? null)
+			: null,
 		fluxVersion,
 		gyreVersion: pkg.version,
 		user: serializeUser(locals.user)

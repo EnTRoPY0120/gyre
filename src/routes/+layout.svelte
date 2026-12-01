@@ -23,6 +23,7 @@
 				availableClusters: ClusterOption[];
 				error?: string;
 			};
+			staleClusterSelection?: string | null;
 			fluxVersion: string;
 			gyreVersion: string;
 			user: {
@@ -36,6 +37,23 @@
 	}
 
 	let { children, data }: Props = $props();
+
+	let confirmingFallbackCluster = $state(false);
+	let fallbackClusterError = $state<string | null>(null);
+
+	// Picking a cluster replaces the stale selection, which lifts the write block.
+	async function useFallbackCluster() {
+		confirmingFallbackCluster = true;
+		fallbackClusterError = null;
+		try {
+			await clusterStore.setCluster(data.health.currentClusterId);
+		} catch (error) {
+			fallbackClusterError =
+				error instanceof Error ? error.message : 'Failed to switch cluster. Try again.';
+		} finally {
+			confirmingFallbackCluster = false;
+		}
+	}
 
 	// Check if current route is an auth page (login or change password)
 	let isAuthPage = $derived(
@@ -114,6 +132,34 @@
 					Degraded Mode
 					<span class="opacity-40">&bull;</span>
 					{data.health.error || 'Connection Failed'}
+				</div>
+			{/if}
+
+			{#if data.staleClusterSelection}
+				<div
+					role="alert"
+					aria-live="polite"
+					class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-amber-500/10 px-6 py-2.5 text-xs text-amber-600 ring-1 ring-amber-500/20 dark:text-amber-400"
+				>
+					<span>
+						The selected cluster <strong class="font-semibold">{data.staleClusterSelection}</strong>
+						is no longer available. Showing <strong class="font-semibold"
+							>{data.health.currentClusterName}</strong
+						>; changes are blocked until you choose a cluster.
+					</span>
+					<button
+						type="button"
+						class="rounded-md px-2 py-0.5 font-semibold underline underline-offset-2 hover:bg-amber-500/10 disabled:opacity-50"
+						disabled={confirmingFallbackCluster}
+						onclick={useFallbackCluster}
+					>
+						Use {data.health.currentClusterName}
+					</button>
+					{#if fallbackClusterError}
+						<span class="basis-full text-center font-semibold text-destructive"
+							>{fallbackClusterError}</span
+						>
+					{/if}
 				</div>
 			{/if}
 

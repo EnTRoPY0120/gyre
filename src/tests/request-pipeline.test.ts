@@ -357,10 +357,87 @@ describe('request pipeline', () => {
 
 		expect(response.status).toBe(200);
 		expect(event.locals.cluster).toBe(IN_CLUSTER_ID);
-		expect(cookies.deleted).toContainEqual({
-			name: 'gyre_cluster',
-			options: { path: '/' }
+		expect(event.locals.staleClusterSelection).toBe('stale-cluster');
+		// The selection is kept so writes stay blocked until the user picks a cluster.
+		expect(cookies.deleted).toEqual([]);
+	});
+
+	test.each([
+		'/api/v1/flux/gitrepositories',
+		// The router decodes the path, and src/hooks.ts reroutes unversioned /api/ paths.
+		'/api/v1/%66lux/gitrepositories',
+		'/api/flux/gitrepositories',
+		'/api/%66lux/gitrepositories',
+		// Undecodable, so it cannot be routed safely.
+		'/api/v1/flux/%E0%A4%A'
+	])('blocks Flux writes to %s while the selected cluster is stale', async (path) => {
+		sessionData = {
+			session: { id: 'session-1' },
+			user: createUser()
+		};
+		clusterRecord = null;
+		let resolved = false;
+		const { handle } = await importHooks();
+
+		const response = await handle({
+			event: {
+				cookies: createCookies({
+					gyre_cluster: 'stale-cluster',
+					gyre_session: 'session-cookie'
+				}),
+				getClientAddress: () => '127.0.0.1',
+				locals: {} as App.Locals,
+				request: new Request(`http://localhost${path}`, {
+					body: '{}',
+					headers: { 'content-type': 'application/json', 'x-csrf-token': 'csrf:session-1' },
+					method: 'POST'
+				}),
+				url: new URL(`http://localhost${path}`)
+			},
+			resolve: async () => {
+				resolved = true;
+				return new Response('unreachable');
+			}
 		});
+
+		expect(response.status).toBe(409);
+		expect(resolved).toBe(false);
+		expect(await response.json()).toMatchObject({
+			message: expect.stringContaining('selected cluster is no longer available')
+		});
+	});
+
+	test('still allows reads and cluster changes while the selected cluster is stale', async () => {
+		sessionData = {
+			session: { id: 'session-1' },
+			user: createUser()
+		};
+		clusterRecord = null;
+		const { handle } = await importHooks();
+
+		for (const [path, method] of [
+			['/api/v1/flux/gitrepositories', 'GET'],
+			['/api/v1/user/cluster', 'PUT'],
+			['/api/v1/fluxish', 'POST']
+		] as const) {
+			const response = await handle({
+				event: {
+					cookies: createCookies({
+						gyre_cluster: 'stale-cluster',
+						gyre_session: 'session-cookie'
+					}),
+					getClientAddress: () => '127.0.0.1',
+					locals: {} as App.Locals,
+					request: new Request(`http://localhost${path}`, {
+						method,
+						headers: { 'x-csrf-token': 'csrf:session-1' }
+					}),
+					url: new URL(`http://localhost${path}`)
+				},
+				resolve: async () => new Response('ok', { status: 200 })
+			});
+			expect(response.status, `${method} ${path}`).toBe(200);
+		}
 	});
 
 	test('defaults to in-cluster when the cluster cookie is missing', async () => {
@@ -443,10 +520,8 @@ describe('request pipeline', () => {
 		expect(response.status).toBe(200);
 		expect(getClusterByIdCalls).toEqual(['kind-kind']);
 		expect(event.locals.cluster).toBe(IN_CLUSTER_ID);
-		expect(cookies.deleted).toContainEqual({
-			name: 'gyre_cluster',
-			options: { path: '/' }
-		});
+		expect(event.locals.staleClusterSelection).toBe('kind-kind');
+		expect(cookies.deleted).toEqual([]);
 	});
 
 	test('maps unhandled API errors through the shared HTTP response formatter', async () => {
