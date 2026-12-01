@@ -183,6 +183,10 @@ describe.skipIf(!integrationEnabled)('managed objects of a Kustomization and a H
 	test('other Flux kinds and unknown objects are rejected', async () => {
 		const source = await admin.request(managedPath('ocirepositories', names.ociRepository));
 		expect(source.status).toBe(400);
+		expect(await source.json()).toMatchObject({
+			message: 'Only Kustomizations and HelmReleases manage objects',
+			code: 'INVALID_INPUT'
+		});
 
 		const missing = await admin.request(managedPath('kustomizations', 'does-not-exist'));
 		expect(missing.status).toBe(404);

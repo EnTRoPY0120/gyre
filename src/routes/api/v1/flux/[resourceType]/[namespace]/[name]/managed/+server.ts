@@ -122,7 +122,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		params
 	);
 	if (!isManagedObjectSource(resourceType)) {
-		throw error(400, { message: 'Only Kustomizations and HelmReleases manage objects' });
+		throw error(400, {
+			message: 'Only Kustomizations and HelmReleases manage objects',
+			code: 'INVALID_INPUT'
+		});
 	}
 
 	try {
