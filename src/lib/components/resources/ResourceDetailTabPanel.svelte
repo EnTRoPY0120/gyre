@@ -67,13 +67,16 @@
 			</div>
 		{:else if activeTab === 'managed' && managed}
 			<div id="managed-panel" role="tabpanel" aria-labelledby="managed-tab">
-				<ManagedObjectsTab
-					data={managed.data}
-					loading={managed.loading}
-					fetched={managed.fetched}
-					error={managed.error?.message ?? null}
-					onRefresh={() => managed.refresh()}
-				/>
+				<!-- Filters and expanded rows belong to one resource. -->
+				{#key resourceKey}
+					<ManagedObjectsTab
+						data={managed.data}
+						loading={managed.loading}
+						fetched={managed.fetched}
+						error={managed.error?.message ?? null}
+						onRefresh={() => managed.refresh()}
+					/>
+				{/key}
 			</div>
 		{:else if activeTab === 'spec'}
 			<div id="spec-panel" role="tabpanel" aria-labelledby="spec-tab">

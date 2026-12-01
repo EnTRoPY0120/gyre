@@ -141,7 +141,7 @@
 					{/if}
 					{#if item.conditions?.length}
 						<ul class="mb-2 space-y-1" aria-label="Conditions">
-							{#each item.conditions as condition (condition.type)}
+							{#each item.conditions as condition, index (`${condition.type}-${index}`)}
 								<li>
 									<span class="font-medium text-gray-800 dark:text-gray-200"
 										>{condition.type}={condition.status}</span

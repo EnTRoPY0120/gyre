@@ -142,7 +142,10 @@ export async function loadManagedObjects(
 			};
 		}
 
-		const body = (await response.json()) as Partial<ManagedObjectsResponse>;
+		const body = (await response.json()) as Partial<ManagedObjectsResponse> | null;
+		if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+			return { error: { message: 'Failed to fetch managed objects: unexpected response' } };
+		}
 		return {
 			response: {
 				...emptyManagedObjects(),

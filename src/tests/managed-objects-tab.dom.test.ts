@@ -165,6 +165,23 @@ describe('ManagedObjectsTab', () => {
 		expect(podRow?.textContent).toContain('4 restarts · app: CrashLoopBackOff');
 	});
 
+	test('expands an object whose status repeats a condition type', async () => {
+		const widget = object({
+			kind: 'Widget',
+			group: 'example.com',
+			name: 'w',
+			conditions: [
+				{ type: 'Ready', status: 'False', message: 'first' },
+				{ type: 'Ready', status: 'True', message: 'second' }
+			]
+		});
+		const target = await render({ data: response({ items: [widget], totalCount: 1 }) });
+		target.querySelector<HTMLButtonElement>('button[aria-label="Expand Widget w"]')?.click();
+		flushSync();
+		expect(target.textContent).toContain('first');
+		expect(target.textContent).toContain('second');
+	});
+
 	test('filters by text and by problems', async () => {
 		const target = await render();
 		const search = target.querySelector<HTMLInputElement>('input[type="search"]');

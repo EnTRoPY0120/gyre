@@ -64,15 +64,34 @@ describe('managed objects view helpers', () => {
 		]);
 	});
 
-	test('sort puts objects with a problem first, including a workload with a failing Pod', () => {
+	test('sort puts the worst problem first, counting a failing Pod of a workload', () => {
 		expect(sortManagedObjects(items).map((item) => `${item.kind}/${item.name}`)).toEqual([
-			'ConfigMap/gone',
 			'Deployment/web',
+			'ConfigMap/gone',
 			'ClusterRole/reader',
 			'ConfigMap/settings',
 			'Secret/token',
 			'Service/web'
 		]);
+	});
+
+	test('a failed object sorts above many progressing ones whose kinds come first', () => {
+		const progressing = Array.from({ length: 3 }, (_, index) =>
+			object({ kind: 'AConfig', name: `p-${index}`, health: 'progressing' })
+		);
+		const failed = object({ kind: 'StatefulSet', group: 'apps', name: 'db', health: 'failed' });
+		const suspendedWithUnknownChild = object({
+			kind: 'Job',
+			group: 'batch',
+			name: 'nightly',
+			health: 'suspended',
+			children: [object({ kind: 'Pod', name: 'nightly-1', health: 'unknown' })]
+		});
+		expect(
+			sortManagedObjects([...progressing, suspendedWithUnknownChild, failed]).map(
+				(item) => item.name
+			)
+		).toEqual(['db', 'p-0', 'p-1', 'p-2', 'nightly']);
 	});
 
 	test('problems only keeps problem objects and workloads with problem Pods', () => {

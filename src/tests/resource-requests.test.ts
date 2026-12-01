@@ -160,6 +160,15 @@ describe('loadManagedObjects', () => {
 		});
 	});
 
+	test('rejects a 200 response whose body is not an object', async () => {
+		const fetcher = vi.fn().mockResolvedValue(new Response('null', { status: 200 }));
+		await expect(
+			loadManagedObjects('/managed', new AbortController().signal, fetcher)
+		).resolves.toEqual({
+			error: { message: 'Failed to fetch managed objects: unexpected response' }
+		});
+	});
+
 	test('returns the API message, and keeps aborts apart from errors', async () => {
 		const fetcher = vi
 			.fn()

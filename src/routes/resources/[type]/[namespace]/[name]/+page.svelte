@@ -155,10 +155,10 @@
 		void copyToClipboard(command);
 	}
 
+	// Keyed on the identity string, not on fields of `data`: every invalidate (auto-refresh, a
+	// Flux event) hands over a new `data` object, which would otherwise reset the loaded tabs.
 	$effect(() => {
-		void data.name;
-		void data.namespace;
-		void data.resourceType;
+		void resourceKey;
 		loaders.reset();
 		showRawLogs = false;
 		rollbackConfirmOpen = false;
@@ -167,9 +167,7 @@
 
 	$effect(() => {
 		const tab = activeTab;
-		void data.name;
-		void data.namespace;
-		void data.resourceType;
+		void resourceKey;
 		untrack(() => loaders.loadTab(tab));
 	});
 </script>

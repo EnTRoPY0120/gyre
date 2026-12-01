@@ -92,12 +92,20 @@ export function filterManagedObjects(
 	);
 }
 
-/** Problems first, then by kind and name, so a broken object is never below the fold. */
+/** HEALTH_ORDER index of the worst problem in the object or its children; none sorts last. */
+function problemRank(item: ManagedObject): number {
+	const own = isProblem(item.health) ? HEALTH_ORDER.indexOf(item.health) : HEALTH_ORDER.length;
+	return Math.min(own, ...(item.children ?? []).map((child) => problemRank(child)));
+}
+
+/**
+ * Problems first, worst first (a failing Pod counts for its workload), then by kind and name,
+ * so a broken object is never below the fold.
+ */
 export function sortManagedObjects(items: ManagedObject[]): ManagedObject[] {
-	const rank = (item: ManagedObject) => (hasProblem(item) ? 0 : 1);
 	return [...items].sort(
 		(a, b) =>
-			rank(a) - rank(b) ||
+			problemRank(a) - problemRank(b) ||
 			a.kind.localeCompare(b.kind) ||
 			a.namespace.localeCompare(b.namespace) ||
 			a.name.localeCompare(b.name)
