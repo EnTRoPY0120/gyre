@@ -156,6 +156,17 @@ describe('ManagedObjectsGraph', () => {
 		expect(minimap?.querySelector('[data-testid="minimap-viewport"]')).not.toBeNull();
 	});
 
+	test('sizes the minimap to the graph instead of a fixed box', async () => {
+		// Two columns by three rows: wider than the 3:2 box, so the height shrinks.
+		const target = await renderGraph();
+		const minimap = target.querySelector('[data-testid="graph-minimap"]');
+		const width = Number(minimap?.getAttribute('width'));
+		const height = Number(minimap?.getAttribute('height'));
+		expect(width).toBe(180);
+		expect(height).toBeLessThan(120);
+		expect(height).toBeGreaterThan(36);
+	});
+
 	test('keeps expanded nodes and the view when the data refreshes', async () => {
 		const target = document.createElement('div');
 		document.body.append(target);
