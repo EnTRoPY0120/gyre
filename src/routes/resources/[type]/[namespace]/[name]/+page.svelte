@@ -8,6 +8,10 @@
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { getResourceTabs, type TabId } from '#lib/config/tabs.js';
+	import {
+		parseManagedObjectsView,
+		type ManagedObjectsView
+	} from '#lib/components/resources/managed-objects-view.js';
 	import ConfirmDialog from '#lib/components/flux/ConfirmDialog.svelte';
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { requestResourceRollback } from './resource-requests';
@@ -67,6 +71,15 @@
 	let activeTab = $state<TabId>(
 		untrack(() => getValidTab(page.url.searchParams.get('tab')))
 	);
+
+	const managedView = $derived(parseManagedObjectsView(page.url.searchParams.get('view')));
+
+	function setManagedView(view: ManagedObjectsView) {
+		const url = new URL(page.url.href);
+		if (view === 'table') url.searchParams.delete('view');
+		else url.searchParams.set('view', view);
+		goto(url, { replace: true, reset: false });
+	}
 
 	function setActiveTab(tab: TabId) {
 		activeTab = tab;
@@ -200,6 +213,8 @@
 			history={loaders.history}
 			diff={loaders.diff}
 			managed={loaders.managed}
+			{managedView}
+			onManagedViewChange={setManagedView}
 			bind:showRawLogs
 			onRollback={handleRollback}
 		/>

@@ -1,6 +1,12 @@
 import { getResourceInfoByKind } from '#lib/config/resources.js';
 import type { ManagedObject, ManagedObjectHealth } from '#lib/types/managed-objects.js';
 
+export type ManagedObjectsView = 'table' | 'graph';
+
+export function parseManagedObjectsView(value: string | null): ManagedObjectsView {
+	return value === 'graph' ? 'graph' : 'table';
+}
+
 export const HEALTH_ORDER: ManagedObjectHealth[] = [
 	'failed',
 	'missing',
@@ -33,6 +39,22 @@ const STYLES: Record<ManagedObjectHealth, string> = {
 	'no-access': 'bg-zinc-500/10 text-zinc-600 border-zinc-500/20 dark:text-zinc-400',
 	'not-read': 'bg-zinc-500/10 text-zinc-600 border-zinc-500/20 dark:text-zinc-400'
 };
+
+/** SVG fill for the graph's health accents. */
+const FILLS: Record<ManagedObjectHealth, string> = {
+	healthy: 'fill-emerald-500',
+	progressing: 'fill-primary',
+	failed: 'fill-red-500',
+	missing: 'fill-red-500',
+	suspended: 'fill-amber-500',
+	unknown: 'fill-zinc-400',
+	'no-access': 'fill-zinc-400',
+	'not-read': 'fill-zinc-300 dark:fill-zinc-500'
+};
+
+export function healthFillClass(health: ManagedObjectHealth): string {
+	return FILLS[health];
+}
 
 const PROBLEMS = new Set<ManagedObjectHealth>(['failed', 'missing', 'progressing', 'unknown']);
 
