@@ -56,6 +56,21 @@ validate_hex_256_key() {
 	fi
 }
 
+# Mirrors the app's production checks in src/lib/server/security-config.ts.
+validate_better_auth_secret() {
+	local value="$1"
+	if [ "${#value}" -lt 32 ]; then
+		echo "ERROR: BETTER_AUTH_SECRET must be at least 32 characters."
+		exit 1
+	fi
+	for key in GYRE_ENCRYPTION_KEY AUTH_ENCRYPTION_KEY BACKUP_ENCRYPTION_KEY; do
+		if [ "${value}" = "${!key}" ]; then
+			echo "ERROR: BETTER_AUTH_SECRET must differ from ${key}."
+			exit 1
+		fi
+	done
+}
+
 for cmd in docker kind kubectl helm openssl; do
 	require_cmd "${cmd}"
 done
@@ -114,6 +129,20 @@ if kubectl get secret "${ENCRYPTION_SECRET_NAME}" -n "${NAMESPACE}" >/dev/null 2
 		printf -v "${key}" '%s' "${value}"
 		export "${key?}"
 	done
+	# Secrets created before BETTER_AUTH_SECRET was required lack it, and the pod
+	# cannot start without it. Adding one only affects session signing.
+	if value="$(read_secret_value "${ENCRYPTION_SECRET_NAME}" "BETTER_AUTH_SECRET")"; then
+		BETTER_AUTH_SECRET="${value}"
+		validate_better_auth_secret "${BETTER_AUTH_SECRET}"
+	else
+		BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-$(openssl rand -hex 32)}"
+		validate_better_auth_secret "${BETTER_AUTH_SECRET}"
+		echo "Adding missing BETTER_AUTH_SECRET to '${ENCRYPTION_SECRET_NAME}'; existing sessions will need to sign in again."
+		encoded_secret="$(printf '%s' "${BETTER_AUTH_SECRET}" | base64 | tr -d '\n')"
+		kubectl patch secret "${ENCRYPTION_SECRET_NAME}" -n "${NAMESPACE}" --type merge \
+			-p "{\"data\":{\"BETTER_AUTH_SECRET\":\"${encoded_secret}\"}}" >/dev/null
+	fi
+	export BETTER_AUTH_SECRET
 else
 	echo "Encryption secret '${ENCRYPTION_SECRET_NAME}' not found; creating it."
 	GYRE_ENCRYPTION_KEY="${GYRE_ENCRYPTION_KEY:-$(openssl rand -hex 32)}"
@@ -122,12 +151,15 @@ else
 	for key in GYRE_ENCRYPTION_KEY AUTH_ENCRYPTION_KEY BACKUP_ENCRYPTION_KEY; do
 		validate_hex_256_key "${key}" "${!key}"
 	done
-	export GYRE_ENCRYPTION_KEY AUTH_ENCRYPTION_KEY BACKUP_ENCRYPTION_KEY
+	BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET:-$(openssl rand -hex 32)}"
+	validate_better_auth_secret "${BETTER_AUTH_SECRET}"
+	export GYRE_ENCRYPTION_KEY AUTH_ENCRYPTION_KEY BACKUP_ENCRYPTION_KEY BETTER_AUTH_SECRET
 	kubectl create secret generic "${ENCRYPTION_SECRET_NAME}" \
 		-n "${NAMESPACE}" \
 		--from-literal=GYRE_ENCRYPTION_KEY="${GYRE_ENCRYPTION_KEY}" \
 		--from-literal=AUTH_ENCRYPTION_KEY="${AUTH_ENCRYPTION_KEY}" \
 		--from-literal=BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY}" \
+		--from-literal=BETTER_AUTH_SECRET="${BETTER_AUTH_SECRET}" \
 		--dry-run=client -o yaml | kubectl apply -f -
 fi
 
