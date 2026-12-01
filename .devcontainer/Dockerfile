@@ -39,9 +39,9 @@ RUN set -eux; \
 		*) echo "Unsupported architecture: ${arch}" >&2; exit 1 ;; \
 	esac; \
 	tmpdir="$(mktemp -d)"; \
-	curl -fsSLo "${tmpdir}/kind" "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${arch}"; \
+	curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "${tmpdir}/kind" "https://kind.sigs.k8s.io/dl/${KIND_VERSION}/kind-linux-${arch}"; \
 	echo "${kind_sha256}  ${tmpdir}/kind" | sha256sum --check --strict; \
-	curl -fsSLo "${tmpdir}/flux.tar.gz" "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${arch}.tar.gz"; \
+	curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "${tmpdir}/flux.tar.gz" "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${arch}.tar.gz"; \
 	echo "${flux_sha256}  ${tmpdir}/flux.tar.gz" | sha256sum --check --strict; \
 	tar -xzf "${tmpdir}/flux.tar.gz" -C "${tmpdir}" flux; \
 	install -m 0755 "${tmpdir}/kind" /usr/local/bin/kind; \
