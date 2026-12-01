@@ -20,7 +20,8 @@ const DOM_TEST_FILES = [
 	'src/tests/resource-cache-effect.dom.test.ts',
 	'src/tests/resource-table-links.test.ts',
 	'src/tests/advanced-search-dom.test.ts',
-	'src/tests/password-input.test.ts'
+	'src/tests/password-input.test.ts',
+	'src/tests/resource-detail-tab-panel.dom.test.ts'
 ];
 
 function getVendorChunk(id: string): string | null {

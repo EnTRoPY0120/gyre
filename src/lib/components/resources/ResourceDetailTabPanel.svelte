@@ -7,76 +7,52 @@
 	import LogsTab from '#lib/components/resources/tabs/LogsTab.svelte';
 	import OverviewTab from '#lib/components/resources/tabs/OverviewTab.svelte';
 	import type { TabId } from '#lib/config/tabs.js';
-	import type { FluxResource, K8sCondition } from '#lib/types/flux.js';
-	import type { K8sEvent, ReconciliationEntry, ResourceDiff } from '#lib/types/resource.js';
+	import type { FluxResource } from '#lib/types/flux.js';
+	import type { DiffResponse, K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
+	import { formatLogLine } from './log-formatting';
+	import type { TabLoader } from './tab-loader.svelte';
 
-	export interface FormattedLog {
-		ts: string;
-		level: string;
-		msg: string;
-		full: string;
-	}
+	type RequestError = { message: string };
 
 	let {
 		activeTab,
 		resource,
 		resourceType,
-		conditions,
 		resourceKey,
 		events,
-		eventsLoading,
-		eventsError,
 		logs,
-		formattedLogs,
-		logsLoading,
-		logsError,
-		showRawLogs,
-		logContainer = $bindable(null),
-		timeline,
-		historyLoading,
-		diffs,
-		diffsLoading,
-		diffsError,
-		diffsTimestamp,
-		diffsCached,
-		diffsRevision,
-		onRefreshEvents,
-		onRefreshLogs,
-		onToggleRawLogs,
-		onRefreshHistory,
-		onRollback,
-		onRefreshDiff
+		history,
+		diff,
+		showRawLogs = $bindable(false),
+		onRollback
 	}: {
 		activeTab: TabId;
 		resource: FluxResource;
 		resourceType: string;
-		conditions: K8sCondition[];
 		resourceKey: string;
-		events: K8sEvent[];
-		eventsLoading: boolean;
-		eventsError: string | null;
-		logs: string;
-		formattedLogs: FormattedLog[];
-		logsLoading: boolean;
-		logsError: string | null;
+		events: TabLoader<{ events: K8sEvent[] }, RequestError>;
+		logs: TabLoader<{ logs: string }, RequestError>;
+		history: TabLoader<{ timeline: ReconciliationEntry[] }, RequestError>;
+		diff: TabLoader<DiffResponse, DiffError>;
 		showRawLogs: boolean;
-		logContainer: HTMLDivElement | null;
-		timeline: ReconciliationEntry[];
-		historyLoading: boolean;
-		diffs: ResourceDiff[];
-		diffsLoading: boolean;
-		diffsError: DiffError | null;
-		diffsTimestamp: number | null;
-		diffsCached: boolean;
-		diffsRevision: string | null;
-		onRefreshEvents: () => void;
-		onRefreshLogs: () => void;
-		onToggleRawLogs: (value: boolean) => void;
-		onRefreshHistory: () => void;
 		onRollback: (historyId: string, revision: string | null) => void;
-		onRefreshDiff: () => void;
 	} = $props();
+
+	const conditions = $derived(resource.status?.conditions ?? []);
+	const formattedLogs = $derived(
+		logs.data.logs
+			.split('\n')
+			.filter((line) => line.trim())
+			.map(formatLogLine)
+	);
+
+	let logContainer = $state<HTMLDivElement | null>(null);
+	$effect(() => {
+		if (logs.data.logs && logContainer && !showRawLogs) {
+			logContainer.scrollTop = logContainer.scrollHeight;
+		}
+	});
 </script>
 
 <svelte:boundary>
@@ -103,23 +79,23 @@
 		{:else if activeTab === 'events'}
 			<div id="events-panel" role="tabpanel" aria-labelledby="events-tab">
 				<EventsTab
-					{events}
-					loading={eventsLoading}
-					error={eventsError}
-					onRefresh={onRefreshEvents}
+					events={events.data.events}
+					loading={events.loading}
+					error={events.error?.message ?? null}
+					onRefresh={() => events.refresh()}
 				/>
 			</div>
 		{:else if activeTab === 'logs'}
 			<div id="logs-panel" role="tabpanel" aria-labelledby="logs-tab">
 				{#key resourceKey}
 					<LogsTab
-						{logs}
+						logs={logs.data.logs}
 						{formattedLogs}
-						loading={logsLoading}
-						error={logsError}
+						loading={logs.loading}
+						error={logs.error?.message ?? null}
 						{showRawLogs}
-						onRefresh={onRefreshLogs}
-						onToggleRaw={onToggleRawLogs}
+						onRefresh={() => logs.refresh()}
+						onToggleRaw={(value) => (showRawLogs = value)}
 						bind:logContainer
 					/>
 				{/key}
@@ -127,22 +103,21 @@
 		{:else if activeTab === 'history'}
 			<div id="history-panel" role="tabpanel" aria-labelledby="history-tab">
 				<HistoryTab
-					{timeline}
-					loading={historyLoading}
-					onRefresh={onRefreshHistory}
-					onRollback={onRollback}
+					timeline={history.data.timeline}
+					loading={history.loading}
+					onRefresh={() => history.refresh()}
+					{onRollback}
 				/>
 			</div>
 		{:else if activeTab === 'diff'}
 			<div id="diff-panel" role="tabpanel" aria-labelledby="diff-tab">
 				<DiffTab
-					{diffs}
-					loading={diffsLoading}
-					error={diffsError}
-					timestamp={diffsTimestamp}
-					cached={diffsCached}
-					revision={diffsRevision}
-					onRefresh={onRefreshDiff}
+					diffs={diff.data.diffs ?? []}
+					loading={diff.loading}
+					error={diff.error}
+					timestamp={diff.data.timestamp ?? null}
+					revision={diff.data.revision ?? null}
+					onRefresh={() => diff.refresh()}
 				/>
 			</div>
 		{/if}
