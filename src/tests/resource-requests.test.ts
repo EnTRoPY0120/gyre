@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
+	loadManagedObjects,
 	loadResourceEvents,
 	loadResourceHistory,
 	loadResourceLogs,
@@ -127,5 +128,55 @@ describe('requestResourceRollback', () => {
 				fetcher
 			)
 		).rejects.toThrow('Revision no longer exists');
+	});
+});
+
+describe('loadManagedObjects', () => {
+	test('passes the abort signal and fills in missing fields', async () => {
+		const fetcher = vi.fn().mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					resource: { kind: 'Kustomization', namespace: 'flux-system', name: 'apps' },
+					inventoryAvailable: true,
+					totalCount: 1,
+					truncated: false,
+					items: [{ id: 'a', kind: 'ConfigMap', name: 'a', health: 'healthy' }],
+					timestamp: 5
+				}),
+				{ status: 200 }
+			)
+		);
+		const signal = new AbortController().signal;
+
+		const result = await loadManagedObjects('/managed', signal, fetcher);
+		expect(fetcher).toHaveBeenCalledWith('/managed', { signal });
+		expect(result).toMatchObject({
+			response: { inventoryAvailable: true, totalCount: 1, timestamp: 5, items: [{ id: 'a' }] }
+		});
+
+		fetcher.mockResolvedValue(new Response(JSON.stringify({ items: 'nope' }), { status: 200 }));
+		expect(await loadManagedObjects('/managed', signal, fetcher)).toMatchObject({
+			response: { items: [], inventoryAvailable: true, truncated: false }
+		});
+	});
+
+	test('returns the API message, and keeps aborts apart from errors', async () => {
+		const fetcher = vi
+			.fn()
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify({ message: 'Permission denied' }), {
+					status: 403,
+					headers: { 'content-type': 'application/json' }
+				})
+			)
+			.mockRejectedValueOnce(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+		const signal = new AbortController().signal;
+
+		await expect(loadManagedObjects('/managed', signal, fetcher)).resolves.toEqual({
+			error: { message: 'Permission denied' }
+		});
+		await expect(loadManagedObjects('/managed', signal, fetcher)).resolves.toEqual({
+			aborted: true
+		});
 	});
 });

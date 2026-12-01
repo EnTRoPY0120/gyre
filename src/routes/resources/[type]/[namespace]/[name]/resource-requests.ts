@@ -1,3 +1,4 @@
+import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 import type { K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 
 export interface ResourceEventsResponse {
@@ -107,6 +108,54 @@ export async function loadResourceHistory(
 		if (isAbortError(error)) return { aborted: true };
 		return {
 			error: { message: error instanceof Error ? error.message : 'Failed to load history' }
+		};
+	}
+}
+
+export function emptyManagedObjects(): ManagedObjectsResponse {
+	return {
+		resource: { kind: '', namespace: '', name: '' },
+		inventoryAvailable: true,
+		totalCount: 0,
+		truncated: false,
+		items: [],
+		timestamp: 0
+	};
+}
+
+/** Load the objects a Kustomization or HelmRelease manages. */
+export async function loadManagedObjects(
+	url: string,
+	signal: AbortSignal,
+	fetcher: typeof fetch = fetch
+): Promise<ResourceLoadResult<ManagedObjectsResponse>> {
+	try {
+		const response = await fetcher(url, { signal });
+		if (!response.ok) {
+			return {
+				error: {
+					message: await readErrorMessage(
+						response,
+						`Failed to fetch managed objects: ${response.statusText}`
+					)
+				}
+			};
+		}
+
+		const body = (await response.json()) as Partial<ManagedObjectsResponse>;
+		return {
+			response: {
+				...emptyManagedObjects(),
+				...body,
+				items: Array.isArray(body.items) ? body.items : []
+			}
+		};
+	} catch (error) {
+		if (isAbortError(error)) return { aborted: true };
+		return {
+			error: {
+				message: error instanceof Error ? error.message : 'Failed to load managed objects'
+			}
 		};
 	}
 }

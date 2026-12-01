@@ -5,9 +5,11 @@
 	import EventsTab from '#lib/components/resources/tabs/EventsTab.svelte';
 	import HistoryTab from '#lib/components/resources/tabs/HistoryTab.svelte';
 	import LogsTab from '#lib/components/resources/tabs/LogsTab.svelte';
+	import ManagedObjectsTab from '#lib/components/resources/tabs/ManagedObjectsTab.svelte';
 	import OverviewTab from '#lib/components/resources/tabs/OverviewTab.svelte';
 	import type { TabId } from '#lib/config/tabs.js';
 	import type { FluxResource } from '#lib/types/flux.js';
+	import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 	import type { DiffResponse, K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
 	import { formatLogLine } from './log-formatting';
@@ -24,6 +26,7 @@
 		logs,
 		history,
 		diff,
+		managed,
 		showRawLogs = $bindable(false),
 		onRollback
 	}: {
@@ -35,6 +38,7 @@
 		logs: TabLoader<{ logs: string }, RequestError>;
 		history: TabLoader<{ timeline: ReconciliationEntry[] }, RequestError>;
 		diff: TabLoader<DiffResponse, DiffError>;
+		managed?: TabLoader<ManagedObjectsResponse, RequestError>;
 		showRawLogs: boolean;
 		onRollback: (historyId: string, revision: string | null) => void;
 	} = $props();
@@ -60,6 +64,16 @@
 		{#if activeTab === 'overview'}
 			<div id="overview-panel" role="tabpanel" aria-labelledby="overview-tab">
 				<OverviewTab {resource} {resourceType} {conditions} />
+			</div>
+		{:else if activeTab === 'managed' && managed}
+			<div id="managed-panel" role="tabpanel" aria-labelledby="managed-tab">
+				<ManagedObjectsTab
+					data={managed.data}
+					loading={managed.loading}
+					fetched={managed.fetched}
+					error={managed.error?.message ?? null}
+					onRefresh={() => managed.refresh()}
+				/>
 			</div>
 		{:else if activeTab === 'spec'}
 			<div id="spec-panel" role="tabpanel" aria-labelledby="spec-tab">

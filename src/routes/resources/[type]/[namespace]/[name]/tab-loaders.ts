@@ -1,9 +1,12 @@
 import { resolve } from '$app/paths';
 import { TabLoader, TabRequestSlot } from '#lib/components/resources/tab-loader.svelte.js';
 import type { TabId } from '#lib/config/tabs.js';
+import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 import type { DiffResponse } from '#lib/types/resource.js';
 import { loadResourceDiff, type ResourceDiffError } from './diff-request';
 import {
+	emptyManagedObjects,
+	loadManagedObjects,
 	loadResourceEvents,
 	loadResourceHistory,
 	loadResourceLogs,
@@ -28,6 +31,8 @@ const ENDPOINTS = {
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/history', params),
 	diff: (params: ResourceIdentity) =>
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/diff', params),
+	managed: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/managed', params),
 	rollback: (params: ResourceIdentity) =>
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/rollback', params)
 };
@@ -45,6 +50,7 @@ export interface ResourceTabLoaders {
 	logs: TabLoader<ResourceLogsResponse, ResourceRequestError>;
 	history: TabLoader<ResourceHistoryResponse, ResourceRequestError>;
 	diff: TabLoader<DiffResponse, ResourceDiffError>;
+	managed: TabLoader<ManagedObjectsResponse, ResourceRequestError>;
 	/** Start loading the data behind a tab, if it has any and it is not loaded yet. */
 	loadTab(tab: TabId): void;
 	/** Cancel the in-flight request and forget everything loaded so far. */
@@ -85,19 +91,32 @@ export function createResourceTabLoaders(
 			)
 	});
 
-	const byTab: Partial<Record<TabId, { load(): Promise<void> }>> = { events, logs, history, diff };
+	const managed = new TabLoader<ManagedObjectsResponse, ResourceRequestError>({
+		slot,
+		initial: emptyManagedObjects,
+		fetch: (signal) => loadManagedObjects(resourceEndpoint(getResource(), 'managed'), signal)
+	});
+
+	const byTab: Partial<Record<TabId, { load(): Promise<void> }>> = {
+		events,
+		logs,
+		history,
+		diff,
+		managed
+	};
 
 	return {
 		events,
 		logs,
 		history,
 		diff,
+		managed,
 		loadTab(tab) {
 			void byTab[tab]?.load();
 		},
 		reset() {
 			slot.cancel();
-			for (const loader of [events, logs, history, diff]) loader.reset();
+			for (const loader of [events, logs, history, diff, managed]) loader.reset();
 		}
 	};
 }
