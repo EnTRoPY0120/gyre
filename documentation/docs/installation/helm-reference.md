@@ -227,6 +227,7 @@ Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the
 | `networkPolicy.egress.apiServer.ports`                | Allowed TCP ports for Kubernetes API egress                                     | `[443,6443]`  |
 | `networkPolicy.egress.fluxSourceController.enabled`   | Allow egress to the Flux source-controller for artifact and diff fetches        | `true`        |
 | `networkPolicy.egress.fluxSourceController.namespace` | Namespace of the Flux source-controller                                         | `flux-system` |
+| `networkPolicy.egress.fluxSourceController.port`      | source-controller container port                                                | `9090`        |
 | `networkPolicy.egress.additionalRules`                | Additional egress rules                                                         | `[]`          |
 
 The default policy allows:
@@ -234,7 +235,7 @@ The default policy allows:
 - **Ingress:** nothing. `kubectl port-forward` still works because it bypasses NetworkPolicy. An ingress controller, gateway, load balancer, or Prometheus needs `networkPolicy.ingress.podSelector` and/or `namespaceSelector`, or `additionalRules`. A `namespaceSelector` alone allows all pods in the matching namespaces. Rules from selectors allow TCP `service.targetPort` (3000).
 - **DNS egress** to `kube-dns` in `networkPolicy.dnsNamespace`.
 - **Kubernetes API egress.** When `networkPolicy.egress.apiServer` has no targets, the chart looks up the `default/kubernetes` Endpoints at install time and allows those IPs on `networkPolicy.egress.apiServer.ports`. If the lookup returns nothing, as with `helm template` or tools without cluster access, it falls back to the deprecated `apiServerNamespace` rule. Managed control planes whose endpoint IP can change should set `networkPolicy.egress.apiServer.ipBlocks`.
-- **Flux source-controller egress** to pods labelled `app: source-controller` in `flux-system` on TCP 9090.
+- **Flux source-controller egress** to pods labelled `app: source-controller` in `networkPolicy.egress.fluxSourceController.namespace` on `networkPolicy.egress.fluxSourceController.port`.
 
 Everything else is denied, including SSO providers (GitHub, Google, GitLab, your OIDC issuer) and the API servers of remote clusters added in Gyre.
 
@@ -513,9 +514,21 @@ metadata:
   name: gyre-restore-helper
   namespace: $NAMESPACE
 spec:
+  # Match the Gyre pod's user so the restored database stays writable by Gyre.
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1001
+    runAsGroup: 1001
+    fsGroup: 1001
+    seccompProfile:
+      type: RuntimeDefault
   containers:
   - name: helper
-    image: alpine
+    image: alpine:3.23
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
     command: ["sleep", "3600"]
     volumeMounts:
     - name: data

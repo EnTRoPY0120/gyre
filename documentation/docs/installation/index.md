@@ -38,6 +38,9 @@ metadata:
 spec:
   interval: 1h
   url: oci://ghcr.io/entropy0120/charts/gyre
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
   ref:
     tag: 0.7.1
 ---
