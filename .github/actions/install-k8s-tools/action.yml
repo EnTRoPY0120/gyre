@@ -24,11 +24,11 @@ runs:
             ;;
           *) echo "Unsupported runner architecture: $(uname -m)" >&2; exit 1 ;;
         esac
-        curl -fsSLo "$tmpdir/kind" "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${arch}"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$tmpdir/kind" "https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-${arch}"
         echo "$kind_sha256  $tmpdir/kind" | sha256sum --check --status
-        curl -fsSLo "$tmpdir/kubectl" "https://dl.k8s.io/release/v1.36.1/bin/linux/${arch}/kubectl"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$tmpdir/kubectl" "https://dl.k8s.io/release/v1.36.1/bin/linux/${arch}/kubectl"
         echo "$kubectl_sha256  $tmpdir/kubectl" | sha256sum --check --status
-        curl -fsSLo "$tmpdir/flux.tar.gz" "https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_linux_${arch}.tar.gz"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o "$tmpdir/flux.tar.gz" "https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_linux_${arch}.tar.gz"
         echo "$flux_sha256  $tmpdir/flux.tar.gz" | sha256sum --check --status
         tar -xzf "$tmpdir/flux.tar.gz" -C "$tmpdir" flux
         sudo install -m 0755 "$tmpdir/kind" /usr/local/bin/kind
