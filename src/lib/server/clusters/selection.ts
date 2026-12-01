@@ -39,15 +39,29 @@ export async function validateSelectableClusterId(clusterId: string): Promise<st
 	return normalizedId;
 }
 
-export async function resolveClusterSelectionFromCookie(cookies: Cookies): Promise<string> {
+export interface ResolvedClusterSelection {
+	/** Cluster the request runs against. */
+	clusterId: string;
+	/**
+	 * The user's selected cluster when it no longer exists, otherwise null. The cookie is kept
+	 * until the user picks a cluster, so reads fall back with a warning while writes stay blocked.
+	 */
+	staleSelection: string | null;
+}
+
+export async function resolveClusterSelectionFromCookie(
+	cookies: Pick<Cookies, 'get'>
+): Promise<ResolvedClusterSelection> {
 	const cookieValue = cookies.get(CLUSTER_SELECTION_COOKIE);
-	if (!cookieValue) return getDefaultClusterSelection();
+	if (!cookieValue) return { clusterId: getDefaultClusterSelection(), staleSelection: null };
 
 	try {
-		return await validateSelectableClusterId(cookieValue);
+		return { clusterId: await validateSelectableClusterId(cookieValue), staleSelection: null };
 	} catch {
-		clearClusterSelectionCookie(cookies);
-		return getDefaultClusterSelection();
+		return {
+			clusterId: getDefaultClusterSelection(),
+			staleSelection: normalizeClusterId(cookieValue)
+		};
 	}
 }
 

@@ -11,6 +11,8 @@ declare global {
 			requestId: string;
 			/** Canonical cluster ID: "in-cluster" or an uploaded clusters.id value. */
 			cluster: import('#lib/clusters/identity.js').ClusterId | undefined;
+			/** The user's selected cluster when it no longer exists; writes are blocked until they pick another. */
+			staleClusterSelection?: string | null;
 			user: import('#lib/server/db/schema.js').User | null;
 			session: import('#lib/server/db/schema.js').Session | null;
 		}

@@ -40,13 +40,59 @@ export function enforceAuthenticationGate(
 export async function resolveClusterContext(
 	event: Pick<RequestEvent, 'cookies' | 'locals'>
 ): Promise<void> {
-	event.locals.cluster = await resolveClusterSelectionFromCookie(event.cookies);
+	const { clusterId, staleSelection } = await resolveClusterSelectionFromCookie(event.cookies);
+	event.locals.cluster = clusterId;
+	event.locals.staleClusterSelection = staleSelection;
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * The pathname as SvelteKit's router sees it: percent-decoded (keeping %25, like
+ * `decode_pathname`), so `/api/v1/%66lux` cannot slip past a prefix check. Null if malformed.
+ */
+export function getRoutedPathname(url: URL): string | null {
+	try {
+		return url.pathname.split('%25').map(decodeURI).join('%25');
+	} catch {
+		return null;
+	}
+}
+
+// Unversioned `/api/flux/...` is rerouted to `/api/v1/flux/...` by src/hooks.ts.
+const FLUX_API_PATH = /^\/api\/(?:v1\/)?flux\//;
+
+/**
+ * Block Kubernetes writes while the user's selected cluster no longer exists. Reads fall back
+ * to the default cluster, but a change meant for the missing cluster must never land there.
+ */
+export function enforceStaleClusterWriteGate(
+	event: Pick<RequestEvent, 'locals' | 'request' | 'url'>
+): Response | null {
+	if (!event.locals.staleClusterSelection || SAFE_METHODS.has(event.request.method)) {
+		return null;
+	}
+
+	// A path that cannot be decoded cannot be routed safely, so it is blocked too.
+	const path = getRoutedPathname(event.url);
+	if (path !== null && !FLUX_API_PATH.test(path)) {
+		return null;
+	}
+
+	return new Response(
+		JSON.stringify({
+			error: 'Conflict',
+			message:
+				'The selected cluster is no longer available. Choose a cluster from the cluster menu and try again.'
+		}),
+		{ status: 409, headers: { 'Content-Type': 'application/json' } }
+	);
 }
 
 export function enforceAdminRouteGate(
 	event: Pick<RequestEvent, 'locals' | 'url'>
 ): Response | null {
-	const path = event.url.pathname;
+	const path = getRoutedPathname(event.url) ?? event.url.pathname;
 	const isAdminRoute = ADMIN_ROUTE_PREFIXES.some(
 		(prefix) => path === prefix || path.startsWith(prefix + '/')
 	);
