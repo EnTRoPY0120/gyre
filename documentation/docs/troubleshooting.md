@@ -10,7 +10,7 @@ Common issues and their solutions.
 
 ### Pod Not Starting
 
-**Symptom**: Pod stays in `Pending` or `CrashLoopBackOff`
+**Symptom**: Pod stays in `Pending`, `CrashLoopBackOff`, or `CreateContainerConfigError`
 
 **Solutions**:
 
@@ -27,13 +27,14 @@ Common issues and their solutions.
    ```
 
 3. Common causes:
-   - Insufficient resources (increase limits)
+   - `CreateContainerConfigError`: a referenced Secret or key is missing, such as the encryption Secret, the metrics Secret (`GYRE_METRICS_TOKEN`), or a `PROVIDER_<NAME>_CLIENT_SECRET` key in `auth.providersExistingSecret`
+   - Insufficient node capacity for the pod's requests
    - PersistentVolume not available (check storage class)
    - Image pull errors (check image tag and registry access)
 
 ### Cannot Access Web UI
 
-**Symptom**: Connection refused or timeout
+**Symptom**: Connection refused or timeout, the login page loads but signing in does not stick, or admin forms fail with "Cross-site POST form submissions are forbidden"
 
 **Solutions**:
 
@@ -50,15 +51,29 @@ Common issues and their solutions.
    ```
 
 3. Test port-forward:
+
    ```bash
    kubectl port-forward -n flux-system svc/gyre 3000:80
    ```
+
+   Use local port 3000. Without `origin` or an ingress/gateway hostname, `ORIGIN` is `http://localhost:3000`; with another local port such as `8080:80`, admin forms fail with "Cross-site POST form submissions are forbidden". Set `origin: http://localhost:8080` if you need a different port.
+
+4. If port-forward works but the ingress, gateway, or load balancer times out, the NetworkPolicy is blocking it. The chart's policy admits nothing except port-forward until you add `networkPolicy.ingress.podSelector`, `namespaceSelector`, or `additionalRules`. See [Network Policy](/installation/helm-reference#network-policy).
+
+5. If the page loads but you are signed out again immediately, or forms are rejected as cross-site, check the origin and HTTPS:
+
+   ```bash
+   kubectl get deploy gyre -n flux-system \
+     -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="ORIGIN")].value}' && echo
+   ```
+
+   The value must equal the URL in your browser, including scheme and port. Session cookies are `Secure`, so access other than `localhost` must use HTTPS terminated in front of Gyre. See the [production access guide](/installation/production-access).
 
 ## Authentication Issues
 
 ### Cannot Login
 
-**Symptom**: "Invalid credentials" error
+**Symptom**: "Invalid username or password" error
 
 **Solutions**:
 
@@ -85,34 +100,46 @@ Common issues and their solutions.
 
    Gyre keeps the current Secret password hash in memory, so restart the deployment after changing the Secret. Adjust the namespace or deployment name if your release uses different values. Never edit the database password hash directly.
 
+The in-cluster `admin` password is owned by the Kubernetes Secret. Changing it in the UI returns `403` with a message to update the Secret; use the steps above to rotate it. The `gyre.io/initial-password-consumed` label on the Secret is bookkeeping only; the password keeps working after it is set.
+
+Other sign-in errors:
+
+- "Account locked due to too many failed attempts. Try again in N seconds.": wait for the lockout to expire. Failed attempts are counted per username.
+- "Local username/password sign-in is disabled.": `auth.localLoginEnabled` is `false`; sign in with SSO.
+- "Too many requests. Please try again in N seconds.": the login rate limit (5 attempts per minute per client IP) was hit. Behind a proxy, all users share the proxy's IP unless `ADDRESS_HEADER` is set; see [Deploying Behind a Proxy](/installation/production-access#deploying-behind-a-proxy).
+
 For local deployments, `ADMIN_PASSWORD` is used only when the first local admin is created; changing it does not reset an existing account. An authenticated local admin can change their own password or reset another user's password in Gyre. There is no supported offline password reset command for a locked-out local database.
 
 ### OAuth Login Fails
 
-**Symptom**: Redirect loop or "Authentication failed"
+**Symptom**: Redirect loop, a redirect URI error at the identity provider, or an error after returning to Gyre
 
 **Solutions**:
 
-1. Verify OAuth credentials:
+1. Verify the provider client secret exists in `auth.providersExistingSecret` under the key `PROVIDER_<NAME>_CLIENT_SECRET`, where `<NAME>` is the provider name uppercased with every non-alphanumeric character replaced by `_`:
 
    ```bash
-   kubectl get secret -n flux-system | grep oauth
+   kubectl get secret <providers-existing-secret> -n flux-system \
+     -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
    ```
 
-2. Check callback URL is correct in OAuth provider
+2. Check the redirect URI registered at the provider. It must be exactly `<ORIGIN>/api/v1/auth/<providerId>/callback`. Find the provider ID as an admin at `<ORIGIN>/api/v1/admin/auth-providers` (field `id`).
 
-3. Verify Gyre URL matches OAuth configuration
+3. Verify `ORIGIN` matches the URL users open (see [Cannot Access Web UI](#cannot-access-web-ui)).
 
-4. Check logs:
+4. Allow outbound HTTPS to the provider. The chart's NetworkPolicy blocks it by default; add a rule in `networkPolicy.egress.additionalRules`. See [Network Policy](/installation/helm-reference#network-policy).
+
+5. Check logs:
+
    ```bash
-   kubectl logs -n flux-system -l app.kubernetes.io/name=gyre | grep oauth
+   kubectl logs -n flux-system deploy/gyre --tail=200 | grep -i oauth
    ```
 
 ## Cluster Connection Issues
 
 ### Cannot Connect to Cluster
 
-**Symptom**: "Cluster unavailable" or timeout
+**Symptom**: "Kubernetes Cluster Unavailable" banner or timeout
 
 **Solutions**:
 
@@ -128,12 +155,28 @@ For local deployments, `ADMIN_PASSWORD` is used only when the first local admin 
    kubectl get clusterrolebinding | grep gyre
    ```
 
-3. Test K8s API access from pod:
+3. Test K8s API access from the pod. The image has no `curl`; use BusyBox `wget`:
+
    ```bash
-   kubectl exec -it -n flux-system \
-     deployment/gyre -- \
-     curl -k https://kubernetes.default.svc/healthz
+   kubectl exec -n flux-system deploy/gyre -- \
+     wget -qO- -T 5 https://kubernetes.default.svc/healthz
    ```
+
+   A timeout usually means the NetworkPolicy does not allow the API server's address. Set `networkPolicy.egress.apiServer.ipBlocks` to the API endpoint CIDRs.
+
+### Changes Fail with Permission Denied
+
+**Symptom**: Creating, editing, deleting, reconciling, suspending, or resuming a resource fails with `403` "Permission denied"
+
+**Solution**: The chart's ClusterRole is read-only by default. Allow writes:
+
+```yaml
+rbac:
+  clusterRole:
+    readOnly: false
+```
+
+If the error persists, check the user's role and RBAC policies in **Admin → Policies**.
 
 ### Multi-Cluster Issues
 
@@ -154,9 +197,12 @@ For local deployments, `ADMIN_PASSWORD` is used only when the first local admin 
    ```
 
 3. Test cluster connection:
+
    ```bash
    kubectl --context=other-cluster get nodes
    ```
+
+4. Allow egress from Gyre to the remote API server. The chart's NetworkPolicy blocks it by default; add the remote endpoint (often TCP 443 or 6443) to `networkPolicy.egress.additionalRules`.
 
 ## Performance Issues
 
@@ -166,13 +212,13 @@ For local deployments, `ADMIN_PASSWORD` is used only when the first local admin 
 
 **Solutions**:
 
-1. Increase resources:
+1. Raise resources above the defaults (`500m` CPU and `1Gi` memory limits):
 
    ```yaml
    resources:
      limits:
        cpu: 2000m
-       memory: 1Gi
+       memory: 2Gi
    ```
 
 2. Check database size:
@@ -233,7 +279,7 @@ For local deployments, `ADMIN_PASSWORD` is used only when the first local admin 
 
 4. Check logs:
    ```bash
-   kubectl logs -n flux-system -l app.kubernetes.io/name=gyre | grep error
+   kubectl logs -n flux-system deploy/gyre --tail=200 | grep -i error
    ```
 
 ### Wrong Status Displayed

@@ -10,9 +10,11 @@ Gyre exposes versioned HTTP endpoints under `/api/v1/*`.
 
 Base URL: `https://<host>/api/v1`
 
-Authentication: Session cookie (`gyre_session`)
+Authentication: Session cookie. Production uses `__Secure-gyre_session`; development uses `gyre_session`.
 
 Content-Type: `application/json`
+
+CSRF: requests with a session that use `POST`, `PUT`, `PATCH`, or `DELETE` must send the value of the `gyre_csrf` cookie in the `x-csrf-token` header, or in a `_csrf` field for form submissions. Gyre sets `gyre_csrf` on authenticated requests. Missing or wrong tokens return `403` with `Invalid or missing CSRF token`. Public routes such as login are exempt.
 
 Compatibility note: unversioned `/api/*` paths are internally rewritten to `/api/v1/*` for backward compatibility (`src/hooks.ts`). The documented contract is `/api/v1/*`.
 
@@ -148,6 +150,8 @@ GET /api/v1/flux/health
 GET /api/v1/flux/version
 ```
 
+`/api/v1/flux/health` is public and does not require a session.
+
 ## SSE Stream
 
 Use Server-Sent Events for real-time updates:
@@ -184,6 +188,8 @@ POST /api/v1/admin/backups/restore
 POST /api/v1/admin/k8s/clear-client-pool
 ```
 
+`POST /api/v1/admin/backups/restore` takes `multipart/form-data` with the backup in a `file` field.
+
 `PATCH /api/v1/admin/settings` is all-or-nothing. Unknown fields, invalid value types, invalid `auditRetentionDays`, and non-string `domainAllowlist` entries return `400` without persisting any setting. Settings locked by environment variables return `409` and name the locked field and owning env var instead of being silently ignored.
 
 ## User Endpoints
@@ -206,7 +212,7 @@ POST /api/v1/user/preferences
 
 ## API Explorer
 
-Interactive OpenAPI explorer:
+Interactive OpenAPI explorer for signed-in users. `/api/docs` is the entry point; it loads the spec from `/api/docs/openapi.json`:
 
 ```http
 GET /api/docs
@@ -215,7 +221,7 @@ GET /api/docs/openapi.json
 
 ## Error Handling
 
-Errors are returned as JSON with an HTTP status code. Example:
+Errors are returned as JSON with an HTTP status code. API error bodies have a `message`; `error` and `code` appear only on some responses. Example:
 
 ```json
 {

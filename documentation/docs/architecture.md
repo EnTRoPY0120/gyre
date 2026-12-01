@@ -59,7 +59,7 @@ Understanding Gyre's architecture helps you deploy, configure, and extend it eff
 - **Runtime**: Node.js (via adapter-node)
 - **API**: RESTful endpoints in `src/routes/api/v1/`
 - **Kubernetes**: @kubernetes/client-node for K8s API
-- **Authentication**: bcrypt + jose (JWT)
+- **Authentication**: Better Auth with database sessions; bcrypt password hashes; jose only verifies OIDC ID tokens
 - **Database**: SQLite with Drizzle ORM
 
 ### Server-Side Architecture
@@ -74,7 +74,7 @@ src/lib/server/
 │   └── migrate.ts   # Migration runner
 ├── auth/            # Authentication
 │   ├── oauth/       # OAuth providers
-│   └── session.ts   # Session management
+│   └── sessions.ts  # Session management
 ├── rbac.ts          # RBAC policies
 ├── clusters.ts      # Multi-cluster config
 └── audit.ts         # Audit logging
@@ -97,13 +97,13 @@ src/lib/server/
 2. Server polls Kubernetes resources and emits normalized events
 3. Resource changes trigger SSE events
 4. Client receives updates and refreshes UI
-5. Audit log records actions
 
 ## Database Schema
 
 ### Core Tables
 
-- **users** - User accounts and credentials
+- **users** - User accounts
+- **accounts** - Local password hashes and linked SSO accounts
 - **sessions** - Active user sessions
 - **audit_logs** - Action audit trail
 - **clusters** - Multi-cluster configurations
@@ -144,7 +144,7 @@ Local out-of-cluster operation is supported for development/testing by mounting 
 
 - **Local**: Username/password with bcrypt hashing
 - **SSO**: OAuth 2.0 / OIDC (GitHub, Google, GitLab, Generic)
-- **Sessions**: Secure HTTP-only cookies
+- **Sessions**: Better Auth sessions stored in SQLite, referenced by a secure HTTP-only cookie
 
 ### Authorization (RBAC)
 
@@ -175,12 +175,12 @@ Multi-layer caching reduces K8s API calls:
 
 | Layer      | Technology                            |
 | ---------- | ------------------------------------- |
-| Frontend   | SvelteKit 2, Svelte 5, TailwindCSS v4 |
+| Frontend   | SvelteKit 3, Svelte 5, TailwindCSS v4 |
 | Backend    | Node.js, SvelteKit API routes         |
 | Database   | SQLite (better-sqlite3)               |
 | ORM        | Drizzle ORM                           |
 | K8s Client | @kubernetes/client-node               |
-| Auth       | bcrypt, jose, arctic                  |
+| Auth       | Better Auth, bcrypt, arctic, jose     |
 | Icons      | @lucide/svelte                        |
 | UI         | bits-ui, shadcn-svelte                |
 
@@ -188,11 +188,7 @@ Multi-layer caching reduces K8s API calls:
 
 ### Adding New Flux Resources
 
-1. Define types in `src/lib/server/kubernetes/flux/types.ts`
-2. Add utilities in `src/lib/server/kubernetes/flux/resources.ts`
-3. Create API routes in `src/routes/api/v1/flux/[type]/`
-4. Add UI components in `src/lib/components/flux/resources/`
-5. Update navigation in sidebar
+Adding a Flux resource type touches the resource type definitions, the server API (`src/routes/api/v1/flux/[resourceType]/`), the resource detail UI, the creation template, navigation, and the Helm chart's ClusterRole. Follow an existing resource end to end and update the user guide and tests. See [Contributing](./contributing.md#extending-resource-support).
 
 ## Performance Considerations
 
