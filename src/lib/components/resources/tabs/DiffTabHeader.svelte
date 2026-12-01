@@ -3,7 +3,6 @@
 		diffsCount,
 		loading,
 		timestamp,
-		cached,
 		revision,
 		onExport,
 		onRefresh
@@ -11,7 +10,6 @@
 		diffsCount: number;
 		loading: boolean;
 		timestamp: number | null;
-		cached: boolean;
 		revision: string | null;
 		onExport: () => void;
 		onRefresh: () => void;
@@ -24,21 +22,6 @@
 		{#if timestamp}
 			<div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
 				<span>Last checked: {new Date(timestamp).toLocaleTimeString()}</span>
-				{#if cached}
-					<span
-						class="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/50 dark:text-blue-300"
-					>
-						<svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"
-							/>
-						</svg>
-						Cached
-					</span>
-				{/if}
 				{#if revision}
 					<span class="font-mono text-[10px]">@ {revision.slice(0, 8)}</span>
 				{/if}
