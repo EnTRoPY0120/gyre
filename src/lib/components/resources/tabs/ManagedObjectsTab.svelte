@@ -3,6 +3,7 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import TabStateMessage from './TabStateMessage.svelte';
+	import ManagedObjectsGraph from './ManagedObjectsGraph.svelte';
 	import {
 		countByHealth,
 		describeManagedObject,
@@ -10,9 +11,14 @@
 		fluxResourceRoute,
 		healthBadgeClass,
 		healthLabel,
-		sortManagedObjects
+		sortManagedObjects,
+		type ManagedObjectsView
 	} from '../managed-objects-view.js';
-	import type { ManagedObject, ManagedObjectsResponse } from '#lib/types/managed-objects.js';
+	import type {
+		ManagedObject,
+		ManagedObjectHealth,
+		ManagedObjectsResponse
+	} from '#lib/types/managed-objects.js';
 	import { formatTimestamp } from '#lib/utils/flux.js';
 
 	interface Props {
@@ -24,18 +30,38 @@
 		onRefresh: () => void;
 		/** Refresh while the tab is open and the page is visible; 0 turns it off. */
 		pollIntervalMs?: number;
+		view?: ManagedObjectsView;
+		onViewChange?: (view: ManagedObjectsView) => void;
+		/** Health of the Flux object itself, for the root of the graph. */
+		rootHealth?: ManagedObjectHealth;
 	}
 
-	let { data, loading, fetched, error, onRefresh, pollIntervalMs = 15_000 }: Props = $props();
+	let {
+		data,
+		loading,
+		fetched,
+		error,
+		onRefresh,
+		pollIntervalMs = 15_000,
+		view = 'table',
+		onViewChange = () => {},
+		rootHealth = 'unknown'
+	}: Props = $props();
+
 
 	let query = $state('');
 	let problemsOnly = $state(false);
 	const expanded = new SvelteSet<string>();
 
 	const counts = $derived(countByHealth(data.items));
-	const visible = $derived(
-		sortManagedObjects(filterManagedObjects(data.items, { query, problemsOnly }))
-	);
+	const filtered = $derived(filterManagedObjects(data.items, { query, problemsOnly }));
+	const graphRoot = $derived({
+		kind: data.resource.kind,
+		name: data.resource.name,
+		namespace: data.resource.namespace,
+		health: rootHealth
+	});
+	const visible = $derived(sortManagedObjects(filtered));
 	const updatedAt = $derived(
 		data.timestamp ? new Date(data.timestamp).toLocaleTimeString() : null
 	);
@@ -197,6 +223,23 @@
 				</p>
 			{/if}
 		</div>
+		<div class="flex items-center gap-2">
+		<div
+			class="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-gray-600"
+			role="group"
+			aria-label="View"
+		>
+			{#each [{ id: 'table', label: 'Table' }, { id: 'graph', label: 'Graph' }] as option (option.id)}
+				<button
+					type="button"
+					class="rounded px-3 py-1 text-sm font-medium transition-colors {view === option.id
+						? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
+						: 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'}"
+					aria-pressed={view === option.id}
+					onclick={() => onViewChange(option.id as ManagedObjectsView)}>{option.label}</button
+				>
+			{/each}
+		</div>
 		<button
 			type="button"
 			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
@@ -220,6 +263,7 @@
 			</svg>
 			Refresh
 		</button>
+		</div>
 	</div>
 
 	{#if !fetched && error}
@@ -286,6 +330,8 @@
 
 		{#if visible.length === 0}
 			<p class="p-4 text-sm text-gray-600 dark:text-gray-400">No objects match the filter.</p>
+		{:else if view === 'graph'}
+			<ManagedObjectsGraph root={graphRoot} items={filtered} />
 		{:else}
 			<div class="overflow-x-auto">
 				<table class="w-full min-w-[40rem] text-left">

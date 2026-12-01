@@ -13,6 +13,8 @@
 	import type { DiffResponse, K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
 	import { formatLogLine } from './log-formatting';
+	import type { ManagedObjectsView } from './managed-objects-view.js';
+	import { getResourceHealth } from '#lib/utils/flux.js';
 	import type { TabLoader } from './tab-loader.svelte';
 
 	type RequestError = { message: string };
@@ -27,6 +29,8 @@
 		history,
 		diff,
 		managed,
+		managedView = 'table',
+		onManagedViewChange = () => {},
 		showRawLogs = $bindable(false),
 		onRollback
 	}: {
@@ -39,11 +43,21 @@
 		history: TabLoader<{ timeline: ReconciliationEntry[] }, RequestError>;
 		diff: TabLoader<DiffResponse, DiffError>;
 		managed?: TabLoader<ManagedObjectsResponse, RequestError>;
+		managedView?: ManagedObjectsView;
+		onManagedViewChange?: (view: ManagedObjectsView) => void;
 		showRawLogs: boolean;
 		onRollback: (historyId: string, revision: string | null) => void;
 	} = $props();
 
 	const conditions = $derived(resource.status?.conditions ?? []);
+	const resourceHealth = $derived(
+		getResourceHealth(
+			resource.status?.conditions,
+			resource.spec?.suspend === true,
+			resource.status?.observedGeneration,
+			resource.metadata?.generation
+		)
+	);
 	const formattedLogs = $derived(
 		logs.data.logs
 			.split('\n')
@@ -75,6 +89,9 @@
 						fetched={managed.fetched}
 						error={managed.error?.message ?? null}
 						onRefresh={() => managed.refresh()}
+						view={managedView}
+						onViewChange={onManagedViewChange}
+						rootHealth={resourceHealth}
 					/>
 				{/key}
 			</div>

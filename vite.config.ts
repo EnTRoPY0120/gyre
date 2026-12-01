@@ -22,7 +22,8 @@ const DOM_TEST_FILES = [
 	'src/tests/advanced-search-dom.test.ts',
 	'src/tests/password-input.test.ts',
 	'src/tests/resource-detail-tab-panel.dom.test.ts',
-	'src/tests/managed-objects-tab.dom.test.ts'
+	'src/tests/managed-objects-tab.dom.test.ts',
+	'src/tests/managed-objects-graph.dom.test.svelte.ts'
 ];
 
 function getVendorChunk(id: string): string | null {
