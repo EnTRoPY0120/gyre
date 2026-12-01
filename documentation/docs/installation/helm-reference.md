@@ -161,11 +161,14 @@ With the default `readOnly: true`, creating, editing, deleting, reconciling, sus
 
 ### Managed objects
 
-Gyre shows the objects each Kustomization and HelmRelease applied, with their live health. By default the ClusterRole can read Pods, Services, ConfigMaps, Deployments, StatefulSets, DaemonSets and ReplicaSets, so other kinds show as "no access".
+Gyre shows the objects each Kustomization and HelmRelease applied, with their live health. By default the ClusterRole can read Namespaces, Events, Pods, Services, ConfigMaps, Deployments, StatefulSets, DaemonSets, ReplicaSets and every Flux kind, so other kinds show as "no access".
 
 `rbac.clusterRole.managedObjects.enabled: true` adds `get`, `list` and `watch`, never writes, on:
 
-- core: ServiceAccounts, PersistentVolumeClaims, PersistentVolumes, ReplicationControllers, ResourceQuotas, LimitRanges
+- core: ServiceAccounts, PersistentVolumeClaims, PersistentVolumes, ReplicationControllers, ResourceQuotas, LimitRanges, Endpoints, PodTemplates
+- `discovery.k8s.io`: EndpointSlices
+- `apiregistration.k8s.io`: APIServices
+- `node.k8s.io`: RuntimeClasses
 - `batch`: Jobs, CronJobs
 - `autoscaling`: HorizontalPodAutoscalers
 - `policy`: PodDisruptionBudgets
@@ -173,10 +176,10 @@ Gyre shows the objects each Kustomization and HelmRelease applied, with their li
 - `rbac.authorization.k8s.io`: Roles, RoleBindings, ClusterRoles, ClusterRoleBindings
 - `apiextensions.k8s.io`: CustomResourceDefinitions
 - `admissionregistration.k8s.io`: mutating and validating webhook configurations
-- `storage.k8s.io`: StorageClasses
+- `storage.k8s.io`: StorageClasses, CSIDrivers
 - `scheduling.k8s.io`: PriorityClasses
 
-Secrets are never granted. Gyre lists them by name from the inventory and does not read them. To read CRDs your apps ship, add them to `extraResources`. These rules are read-only too, and the schema rejects `secrets` and `*`:
+Secrets are never granted. Gyre lists them by name from the inventory and does not read them. To read CRDs your apps ship, add them to `extraResources`. These rules are read-only too. The schema accepts only plain resource names: it rejects `secrets`, `*` and sub-resources such as `pods/exec` or `nodes/proxy`, which can run commands even with `get`. Setting `extraResources` without `enabled: true` fails the install:
 
 ```yaml
 rbac:

@@ -109,6 +109,9 @@ rules:
   verbs: ["get", "list", "watch"]
 
 {{- with .Values.rbac.clusterRole.managedObjects }}
+{{- if and .extraResources (not .enabled) }}
+{{- fail "rbac.clusterRole.managedObjects.extraResources needs rbac.clusterRole.managedObjects.enabled=true" }}
+{{- end }}
 {{- if .enabled }}
 
 # Objects Kustomizations and HelmReleases manage (read-only; never Secrets)
@@ -120,6 +123,20 @@ rules:
     - replicationcontrollers
     - resourcequotas
     - limitranges
+    - endpoints
+    - podtemplates
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["discovery.k8s.io"]
+  resources:
+    - endpointslices
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apiregistration.k8s.io"]
+  resources:
+    - apiservices
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["node.k8s.io"]
+  resources:
+    - runtimeclasses
   verbs: ["get", "list", "watch"]
 - apiGroups: ["batch"]
   resources:
@@ -159,6 +176,7 @@ rules:
 - apiGroups: ["storage.k8s.io"]
   resources:
     - storageclasses
+    - csidrivers
   verbs: ["get", "list", "watch"]
 - apiGroups: ["scheduling.k8s.io"]
   resources:

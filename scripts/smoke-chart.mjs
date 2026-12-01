@@ -165,7 +165,9 @@ async function checkIngressIsDenied() {
 
 /** Ask the API server what Gyre's ServiceAccount may do, cluster-wide. */
 async function gyreCan(verb, resource) {
-	const { stdout } = await kubectl(
+	// `can-i` exits 1 for "no"; anything other than a plain yes/no is an error, so a broken
+	// check cannot pass the negative assertions below.
+	const { code, stdout, stderr } = await kubectl(
 		[
 			'auth',
 			'can-i',
@@ -176,7 +178,11 @@ async function gyreCan(verb, resource) {
 		],
 		{ allowFailure: true }
 	);
-	return stdout.trim() === 'yes';
+	const answer = stdout.trim();
+	if (code === 0 && answer === 'yes') return true;
+	// An authorizer may append a reason: "no - <reason>".
+	if (code === 1 && /^no\b/.test(answer)) return false;
+	throw new Error(`kubectl auth can-i ${verb} ${resource} failed (${code}): ${answer}${stderr}`);
 }
 
 async function checkManagedObjectsAccess() {

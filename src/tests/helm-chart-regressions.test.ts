@@ -399,13 +399,16 @@ describe('Helm chart managed-objects read access', () => {
 		expect(jobs?.verbs).toEqual(['get', 'list', 'watch']);
 	});
 
-	test('extraResources add read-only rules, and only when enabled', () => {
+	test('extraResources add read-only rules, and fail the render without enabled', () => {
 		const extraValues = [
 			`${extra}.apiGroups[0]=cert-manager.io`,
 			`${extra}.resources[0]=certificates`,
 			`${extra}.resources[1]=issuers`
 		];
-		expect(grantedResources(clusterRoleRules(extraValues))).not.toContain('certificates');
+		expectTemplateFailure(
+			extraValues,
+			'rbac.clusterRole.managedObjects.extraResources needs rbac.clusterRole.managedObjects.enabled=true'
+		);
 		expect(
 			clusterRoleRules(['rbac.clusterRole.managedObjects.enabled=true', ...extraValues])
 		).toContainEqual({
@@ -415,12 +418,18 @@ describe('Helm chart managed-objects read access', () => {
 		});
 	});
 
-	test('the schema rejects Secrets, wildcards and unknown keys', () => {
+	test('the schema rejects Secrets, wildcards, sub-resources and unknown keys', () => {
 		const schemaError = "values don't meet the specifications of the schema";
 		expectTemplateFailure([`${extra}.apiGroups[0]=`, `${extra}.resources[0]=secrets`], schemaError);
 		expectTemplateFailure([`${extra}.apiGroups[0]=`, `${extra}.resources[0]=*`], schemaError);
 		expectTemplateFailure([`${extra}.apiGroups[0]=*`, `${extra}.resources[0]=jobs`], schemaError);
 		expectTemplateFailure([`${extra}.apiGroups[0]=batch`], schemaError);
+		for (const subresource of ['pods/exec', 'nodes/proxy', 'pods/portforward', 'Jobs']) {
+			expectTemplateFailure(
+				[`${extra}.apiGroups[0]=`, `${extra}.resources[0]=${subresource}`],
+				schemaError
+			);
+		}
 		expectTemplateFailure(['rbac.clusterRole.managedObjects.everything=true'], schemaError);
 	});
 });

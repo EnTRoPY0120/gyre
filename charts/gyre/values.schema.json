@@ -198,8 +198,8 @@
                         "minItems": 1,
                         "items": {
                           "type": "string",
-                          "minLength": 1,
-                          "not": { "enum": ["*", "secrets"] }
+                          "pattern": "^[a-z0-9.-]+$",
+                          "not": { "const": "secrets" }
                         }
                       }
                     }

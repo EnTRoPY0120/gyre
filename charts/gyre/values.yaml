@@ -148,13 +148,15 @@ rbac:
     # Read access to the objects Kustomizations and HelmReleases apply, for the
     # "Managed objects" view. Off by default. Grants only get/list/watch on a fixed list of
     # built-in kinds (Jobs, CronJobs, Ingresses, NetworkPolicies, HPAs, PDBs, PVCs,
-    # ServiceAccounts, RBAC objects, CRDs, webhooks, StorageClasses and more). Secrets are
-    # never granted: Gyre lists them by name from the inventory without reading them.
-    # Pods, Services, ConfigMaps and apps workloads are always readable.
+    # ServiceAccounts, Endpoints, RBAC objects, CRDs, APIServices, webhooks, StorageClasses
+    # and more). Secrets are never granted: Gyre lists them by name from the inventory
+    # without reading them. Namespaces, Events, Pods, Services, ConfigMaps, apps workloads
+    # and all Flux kinds are always readable.
     managedObjects:
       enabled: false
-      # More kinds to read, for example CRDs your apps ship. Read-only; "secrets" and "*"
-      # are rejected. Use `rules` below for anything else.
+      # More kinds to read with get/list/watch, for example CRDs your apps ship. Needs
+      # enabled: true. Plain resource names only: "secrets", "*" and sub-resources such as
+      # "pods/exec" are rejected. Use `rules` below for anything else.
       extraResources: []
       # - apiGroups: ["cert-manager.io"]
       #   resources: ["certificates", "issuers"]
