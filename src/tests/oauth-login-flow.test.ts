@@ -34,13 +34,17 @@ describe('createOAuthLoginUrl', () => {
 		});
 
 		await expect(
-			createOAuthLoginUrl('provider-1', cookies, {
+			createOAuthLoginUrl('provider-1', 'https://gyre.example.com', cookies, {
 				getProvider,
 				generateState: () => 'state-1',
 				generateCodeVerifier: () => 'verifier-1'
 			})
 		).resolves.toBe('https://idp.example.com/authorize');
-		expect(getProvider).toHaveBeenCalledWith('provider-1');
+		// The authorization request must carry the same absolute redirect URI as the token exchange.
+		expect(getProvider).toHaveBeenCalledWith(
+			'provider-1',
+			'https://gyre.example.com/api/v1/auth/provider-1/callback'
+		);
 		expect(values).toEqual([
 			expect.objectContaining({
 				name: 'oauth_state_provider-1',

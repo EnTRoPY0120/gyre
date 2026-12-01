@@ -61,8 +61,9 @@
           "enum": ["ClusterIP", "NodePort", "LoadBalancer"]
         },
         "port": { "type": "integer" },
-        "targetPort": { "type": "integer" },
-        "nodePort": { "type": "integer" }
+        "targetPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "nodePort": { "type": "integer" },
+        "annotations": { "type": "object", "additionalProperties": { "type": "string" } }
       }
     },
     "ingress": {
@@ -307,7 +308,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "type": "boolean" },
+        "enabled": {
+          "type": "boolean",
+          "deprecated": true,
+          "description": "Deprecated and ignored: /metrics is always served and requires the bearer token."
+        },
         "existingSecret": { "type": "string" },
         "autoGenerate": { "type": "boolean" },
         "serviceMonitor": {
@@ -363,6 +368,15 @@
                     "maximum": 65535
                   }
                 }
+              }
+            },
+            "fluxSourceController": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "namespace": { "type": "string", "minLength": 1 },
+                "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
               }
             },
             "additionalRules": {

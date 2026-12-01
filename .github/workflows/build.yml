@@ -367,6 +367,11 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: pnpm smoke:image --image "gyre:scan-$ARCH" --platform "linux/$ARCH"
 
+      - name: Smoke-test the Helm chart quick start on ${{ matrix.arch }}
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: pnpm smoke:chart --image "gyre:scan-$ARCH"
+
   publish:
     if: github.event_name != 'pull_request' && inputs.verification_only != true
     needs: [build-image, smoke]
