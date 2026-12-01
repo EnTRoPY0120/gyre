@@ -179,6 +179,14 @@
             "managedObjects": {
               "type": "object",
               "additionalProperties": false,
+              "if": {
+                "required": ["extraResources"],
+                "properties": { "extraResources": { "minItems": 1 } }
+              },
+              "then": {
+                "required": ["enabled"],
+                "properties": { "enabled": { "const": true } }
+              },
               "properties": {
                 "enabled": { "type": "boolean" },
                 "extraResources": {

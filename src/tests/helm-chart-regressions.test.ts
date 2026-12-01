@@ -405,10 +405,11 @@ describe('Helm chart managed-objects read access', () => {
 			`${extra}.resources[0]=certificates`,
 			`${extra}.resources[1]=issuers`
 		];
-		expectTemplateFailure(
-			extraValues,
-			'rbac.clusterRole.managedObjects.extraResources needs rbac.clusterRole.managedObjects.enabled=true'
-		);
+		const schemaError = "values don't meet the specifications of the schema";
+		expectTemplateFailure(extraValues, schemaError);
+		// The schema enforces it even when the ClusterRole template is not rendered.
+		expectTemplateFailure(['rbac.clusterRole.create=false', ...extraValues], schemaError);
+		expectTemplateFailure(['rbac.create=false', ...extraValues], schemaError);
 		expect(
 			clusterRoleRules(['rbac.clusterRole.managedObjects.enabled=true', ...extraValues])
 		).toContainEqual({
