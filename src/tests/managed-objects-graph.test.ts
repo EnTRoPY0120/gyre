@@ -2,6 +2,9 @@ import { describe, expect, test } from 'vitest';
 import {
 	COLLAPSE_THRESHOLD,
 	MAX_ZOOM,
+	MINIMAP_MAX_HEIGHT,
+	MINIMAP_MAX_WIDTH,
+	MINIMAP_MIN_SIDE,
 	MIN_ZOOM,
 	NODE_HEIGHT,
 	NODE_WIDTH,
@@ -12,6 +15,7 @@ import {
 	edgePath,
 	fitViewport,
 	layoutGraph,
+	minimapFrame,
 	truncateLabel,
 	zoomAt
 } from '../lib/components/resources/managed-objects-graph.js';
@@ -178,6 +182,51 @@ describe('viewport maths', () => {
 		const view = centreOn({ x: 0, y: 0, k: 0.5 }, 400, 200, 800, 600);
 		expect(view.x + 400 * view.k).toBe(400);
 		expect(view.y + 200 * view.k).toBe(300);
+	});
+});
+
+describe('minimapFrame', () => {
+	test('a wide graph gets a short minimap with no empty band', () => {
+		// The podinfo demo: 4 columns, 4 rows.
+		const frame = minimapFrame({ width: 1168, height: 314 });
+		expect(frame.width).toBe(MINIMAP_MAX_WIDTH);
+		expect(frame.height).toBe(Math.ceil(314 * frame.scale));
+		expect(frame.height).toBeLessThan(MINIMAP_MAX_HEIGHT);
+		expect(frame.offsetX).toBe(0);
+		expect(frame.offsetY).toBeLessThan(1);
+	});
+
+	test('a tall graph gets a narrow minimap', () => {
+		const frame = minimapFrame({ width: 900, height: 1800 });
+		expect(frame.height).toBe(MINIMAP_MAX_HEIGHT);
+		expect(frame.width).toBe(Math.ceil(900 * frame.scale));
+		expect(frame.width).toBeLessThan(MINIMAP_MAX_WIDTH);
+	});
+
+	test('very wide or tall graphs keep a minimum side, centred', () => {
+		const wide = minimapFrame({ width: 10_000, height: 300 });
+		expect(wide.height).toBe(MINIMAP_MIN_SIDE);
+		expect(wide.offsetY).toBeCloseTo((MINIMAP_MIN_SIDE - 300 * wide.scale) / 2);
+
+		const tall = minimapFrame({ width: 300, height: 10_000 });
+		expect(tall.width).toBe(MINIMAP_MIN_SIDE);
+		expect(tall.offsetX).toBeCloseTo((MINIMAP_MIN_SIDE - 300 * tall.scale) / 2);
+	});
+
+	test('the scaled graph always fits inside the frame', () => {
+		for (const [width, height] of [
+			[576, 244],
+			[1168, 314],
+			[296, 104],
+			[10_000, 50],
+			[50, 10_000]
+		]) {
+			const frame = minimapFrame({ width, height });
+			expect(frame.offsetX * 2 + width * frame.scale).toBeCloseTo(frame.width);
+			expect(frame.offsetY * 2 + height * frame.scale).toBeCloseTo(frame.height);
+			expect(frame.width).toBeLessThanOrEqual(MINIMAP_MAX_WIDTH);
+			expect(frame.height).toBeLessThanOrEqual(MINIMAP_MAX_HEIGHT);
+		}
 	});
 });
 

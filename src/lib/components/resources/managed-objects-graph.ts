@@ -198,6 +198,45 @@ export function centreOn(
 	return { k: view.k, x: width / 2 - gx * view.k, y: height / 2 - gy * view.k };
 }
 
+export const MINIMAP_MAX_WIDTH = 180;
+export const MINIMAP_MAX_HEIGHT = 120;
+export const MINIMAP_MIN_SIDE = 36;
+
+export interface MinimapFrame {
+	width: number;
+	height: number;
+	scale: number;
+	/** Where the scaled graph starts inside the frame, so it is centred. */
+	offsetX: number;
+	offsetY: number;
+}
+
+/**
+ * Size the minimap to the graph's shape, up to the maximum box, so a wide
+ * graph gets a short minimap instead of a mostly empty one. Very wide or tall
+ * graphs keep a minimum side so the minimap stays easy to click, with the
+ * graph centred in it.
+ */
+export function minimapFrame(
+	layout: Pick<GraphLayout, 'width' | 'height'>,
+	maxWidth = MINIMAP_MAX_WIDTH,
+	maxHeight = MINIMAP_MAX_HEIGHT,
+	minSide = MINIMAP_MIN_SIDE
+): MinimapFrame {
+	const scale = Math.min(maxWidth / layout.width, maxHeight / layout.height);
+	const contentWidth = layout.width * scale;
+	const contentHeight = layout.height * scale;
+	const width = Math.max(Math.ceil(contentWidth), minSide);
+	const height = Math.max(Math.ceil(contentHeight), minSide);
+	return {
+		width,
+		height,
+		scale,
+		offsetX: (width - contentWidth) / 2,
+		offsetY: (height - contentHeight) / 2
+	};
+}
+
 const MAX_NAME_CHARS = 28;
 
 export function truncateLabel(text: string, max = MAX_NAME_CHARS): string {

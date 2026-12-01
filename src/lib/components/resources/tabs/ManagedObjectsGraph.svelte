@@ -11,6 +11,7 @@
 		edgePath,
 		fitViewport,
 		layoutGraph,
+		minimapFrame,
 		truncateLabel,
 		zoomAt,
 		type PositionedNode,
@@ -26,8 +27,6 @@
 
 	let { root, items }: Props = $props();
 
-	const MINIMAP_WIDTH = 180;
-	const MINIMAP_HEIGHT = 120;
 	const PAN_STEP = 60;
 	const ZOOM_STEP = 1.25;
 
@@ -44,9 +43,8 @@
 		layout.nodes.find((node) => node.id === selectedId)?.object ?? null
 	);
 
-	const minimapScale = $derived(
-		Math.min(MINIMAP_WIDTH / layout.width, MINIMAP_HEIGHT / layout.height)
-	);
+	const minimap = $derived(minimapFrame(layout));
+	const minimapScale = $derived(minimap.scale);
 
 	$effect(() => {
 		const element = container;
@@ -167,8 +165,8 @@
 
 	function moveFromMinimap(event: PointerEvent): void {
 		const rect = (event.currentTarget as Element).getBoundingClientRect();
-		const gx = (event.clientX - rect.left) / minimapScale;
-		const gy = (event.clientY - rect.top) / minimapScale;
+		const gx = (event.clientX - rect.left - minimap.offsetX) / minimapScale;
+		const gy = (event.clientY - rect.top - minimap.offsetY) / minimapScale;
 		view = centreOn(view, gx, gy, size.width, size.height);
 	}
 </script>
@@ -291,8 +289,8 @@
 		{#if layout.nodes.length > 1}
 			<svg
 				class="absolute right-2 bottom-2 cursor-pointer rounded border border-gray-200 bg-white/90 shadow-sm dark:border-gray-600 dark:bg-gray-800/90"
-				width={MINIMAP_WIDTH}
-				height={MINIMAP_HEIGHT}
+				width={minimap.width}
+				height={minimap.height}
 				role="presentation"
 				data-testid="graph-minimap"
 				onpointerdown={(event) => {
@@ -306,25 +304,27 @@
 				}}
 				onpointerup={() => (minimapDrag = false)}
 			>
-				{#each layout.nodes as node (node.id)}
+				<g transform="translate({minimap.offsetX} {minimap.offsetY})">
+					{#each layout.nodes as node (node.id)}
+						<rect
+							x={node.x * minimapScale}
+							y={node.y * minimapScale}
+							width={Math.max(NODE_WIDTH * minimapScale, 1)}
+							height={Math.max(NODE_HEIGHT * minimapScale, 1)}
+							class={healthFillClass(node.health)}
+							opacity="0.7"
+						/>
+					{/each}
 					<rect
-						x={node.x * minimapScale}
-						y={node.y * minimapScale}
-						width={Math.max(NODE_WIDTH * minimapScale, 1)}
-						height={Math.max(NODE_HEIGHT * minimapScale, 1)}
-						class={healthFillClass(node.health)}
-						opacity="0.7"
+						x={(-view.x / view.k) * minimapScale}
+						y={(-view.y / view.k) * minimapScale}
+						width={(size.width / view.k) * minimapScale}
+						height={(size.height / view.k) * minimapScale}
+						class="fill-primary/10 stroke-primary"
+						stroke-width="1"
+						data-testid="minimap-viewport"
 					/>
-				{/each}
-				<rect
-					x={(-view.x / view.k) * minimapScale}
-					y={(-view.y / view.k) * minimapScale}
-					width={(size.width / view.k) * minimapScale}
-					height={(size.height / view.k) * minimapScale}
-					class="fill-primary/10 stroke-primary"
-					stroke-width="1"
-					data-testid="minimap-viewport"
-				/>
+				</g>
 			</svg>
 		{/if}
 	</div>
