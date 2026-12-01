@@ -307,6 +307,22 @@ describe('getManagedObjects', () => {
 		expect(list.mock.calls.filter((call) => call[7] === 'app=agent')).toHaveLength(10);
 	});
 
+	test('stops after a fixed number of pages even when they are empty', async () => {
+		getFluxResource.mockResolvedValue(withInventory('apps_db_apps_StatefulSet'));
+		objects.set(key('apps/v1', 'StatefulSet', 'apps', 'db'), {
+			metadata: { name: 'db', uid: 'sts-1' },
+			spec: { replicas: 1, selector: { matchLabels: { app: 'db' } } },
+			status: { readyReplicas: 1, updatedReplicas: 1 }
+		});
+		let page = 0;
+		list.mockImplementation(async () => ({ items: [], metadata: { continue: `t${++page}` } }));
+
+		const [statefulSet] = (await getManagedObjects(params)).items;
+		expect(list).toHaveBeenCalledTimes(10);
+		expect(statefulSet.children).toBeUndefined();
+		expect(statefulSet.childrenTruncated).toBe(true);
+	});
+
 	test('an object whose CRD was uninstalled is an unserved API, not a missing object', async () => {
 		getFluxResource.mockResolvedValue(withInventory('apps_w_example.com_Widget'));
 		objects.set(

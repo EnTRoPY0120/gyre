@@ -25,8 +25,11 @@ export function isManagedObjectSource(type: FluxResourceType): type is ManagedOb
 export const MAX_MANAGED_OBJECTS = 500;
 export const MAX_CHILDREN = 50;
 const LIST_PAGE_SIZE = 500;
-/** Stop paging after this many objects, for selectors that match most of a namespace. */
-const MAX_LISTED_PER_WORKLOAD = 5_000;
+/**
+ * Stop paging after this many requests. Counted in pages, not objects: the API server may
+ * return empty pages with a continue token while it filters.
+ */
+const MAX_LIST_PAGES = 10;
 const FETCH_CONCURRENCY = 8;
 const MAX_CONDITIONS = 10;
 
@@ -156,7 +159,7 @@ async function listOwned(
 ): Promise<OwnedList> {
 	const owned: LiveObject[] = [];
 	let continueToken: string | undefined;
-	let scanned = 0;
+	let pages = 0;
 	do {
 		const page = await api.list(
 			apiVersion,
@@ -170,8 +173,8 @@ async function listOwned(
 			LIST_PAGE_SIZE,
 			continueToken
 		);
+		pages++;
 		const items = toPlain(page.items ?? []) as unknown as LiveObject[];
-		scanned += items.length;
 		for (const item of items) {
 			const owners = item.metadata?.ownerReferences ?? [];
 			if (owners.some((owner) => owner.uid !== undefined && ownerUids.has(owner.uid))) {
@@ -181,7 +184,7 @@ async function listOwned(
 		// The typed model calls it `_continue`; a raw list body calls it `continue`.
 		const meta = page.metadata as { _continue?: string; continue?: string } | undefined;
 		continueToken = meta?._continue || meta?.continue || undefined;
-	} while (continueToken && scanned < MAX_LISTED_PER_WORKLOAD);
+	} while (continueToken && pages < MAX_LIST_PAGES);
 	return { items: owned, incomplete: continueToken !== undefined };
 }
 
