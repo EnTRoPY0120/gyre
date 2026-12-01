@@ -16,12 +16,11 @@
 		loading: boolean;
 		error: DiffError | null;
 		timestamp: number | null;
-		cached: boolean;
 		revision: string | null;
 		onRefresh: () => void;
 	}
 
-	let { diffs, loading, error, timestamp, cached, revision, onRefresh }: Props = $props();
+	let { diffs, loading, error, timestamp, revision, onRefresh }: Props = $props();
 
 	function exportDiff() {
 		if (diffs.length === 0) return;
@@ -45,7 +44,6 @@
 		diffsCount={diffs.length}
 		{loading}
 		{timestamp}
-		{cached}
 		{revision}
 		onExport={exportDiff}
 		{onRefresh}
