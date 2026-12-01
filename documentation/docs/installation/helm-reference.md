@@ -361,6 +361,16 @@ helm upgrade gyre oci://ghcr.io/entropy0120/charts/gyre \
   --namespace flux-system
 ```
 
+### Upgrading from 0.7.x to 0.8.0
+
+- **Back up first.** On first start, 0.8.0 drops the unused `auth_providers.use_pkce` column. 0.7.x cannot run against the migrated database, so going back requires restoring the pre-upgrade backup.
+- **Reserved keys.** `config.additionalConfig` can no longer set `PORT` or `GYRE_ADMIN_SECRET_NAME`; `helm upgrade` fails until you remove them. Use `service.targetPort` and `admin.secretName` instead.
+- **Custom `admin.secretName`.** 0.7.x ignored it and used `gyre-initial-admin-secret`. 0.8.0 reads the configured Secret, so the in-cluster admin password becomes the one stored there.
+- **Origin fallback.** Without `origin` or an ingress or gateway hostname, `ORIGIN` is now `http://localhost:3000` instead of the in-cluster Service URL. If users reach Gyre through a LoadBalancer IP or NodePort, set `origin`.
+- **NetworkPolicy.** With `networkPolicy.egress.apiServer` unset, API server egress now allows the `default/kubernetes` Endpoints IPs, and a new rule allows the Flux source-controller. Explicit `apiServer` targets are unchanged.
+- **SSO.** Sign-in now sends the absolute redirect URI `<origin>/api/v1/auth/<providerId>/callback`; make sure the identity provider has exactly that URL registered.
+- **Deprecated values.** `auth.providers[].usePkce` (PKCE is always on) and `metrics.enabled` (`/metrics` is always served and token-protected) are accepted and ignored.
+
 ### Upgrade with Backup
 
 Back up the database first. In **Admin → Backups**, select **Create Backup** and download the new file. The backup is stored on the Gyre volume, encrypted with `BACKUP_ENCRYPTION_KEY`, and can be restored from the same page.

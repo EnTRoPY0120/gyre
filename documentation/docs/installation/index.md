@@ -12,7 +12,7 @@ The example pins a chart version for reproducible installs. Check the [latest re
 
 ```sh
 helm install gyre oci://ghcr.io/entropy0120/charts/gyre \
-  --version 0.7.1 \
+  --version 0.8.0 \
   --namespace flux-system \
   --create-namespace
 ```
@@ -42,7 +42,7 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.7.1
+    tag: 0.8.0
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -93,7 +93,7 @@ fi
     -v gyre-data:/data \
     -v "$kubeconfig_dir/config:/app/.kube/config:ro" \
     -p 3000:3000 \
-    ghcr.io/entropy0120/gyre:0.7.1
+    ghcr.io/entropy0120/gyre:0.8.0
 )
 ```
 
