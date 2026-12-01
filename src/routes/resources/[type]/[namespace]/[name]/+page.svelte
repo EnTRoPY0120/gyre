@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { goto, invalidate } from '$app/navigation';
-	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -9,23 +8,15 @@
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { BASE_TABS, DIFF_TAB, type TabId } from '#lib/config/tabs.js';
-	import type { FluxResource, K8sCondition } from '#lib/types/flux.js';
-	import type { K8sEvent, ReconciliationEntry, ResourceDiff } from '#lib/types/resource.js';
-	import type { DiffError } from '#lib/components/resources/tabs/DiffTab.svelte';
 	import ConfirmDialog from '#lib/components/flux/ConfirmDialog.svelte';
-	import { loadResourceDiff, type ResourceDiffLoadResult } from './diff-request';
-	import {
-		loadResourceEvents,
-		loadResourceHistory,
-		loadResourceLogs,
-		requestResourceRollback
-	} from './resource-requests';
+	import type { FluxResource } from '#lib/types/flux.js';
+	import { requestResourceRollback } from './resource-requests';
+	import { createResourceTabLoaders, resourceEndpoint } from './tab-loaders';
 	import { matchesResourceEvent } from './resource-event-match';
 	import ResourceDetailHeader from '#lib/components/resources/ResourceDetailHeader.svelte';
 	import ResourceDetailTabPanel from '#lib/components/resources/ResourceDetailTabPanel.svelte';
 	import ResourceDetailTabs from '#lib/components/resources/ResourceDetailTabs.svelte';
-import { formatLogLine } from '#lib/components/resources/log-formatting.js';
-import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
+	import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 
 	interface Props {
 		data: {
@@ -87,36 +78,12 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 		goto(url, { replace: true, reset: false });
 	}
 
-	let events = $state<K8sEvent[]>([]);
-	let eventsLoading = $state(false);
-	let eventsError = $state<string | null>(null);
-	let eventsFetched = $state(false);
-	let logs = $state<string>('');
-	let logsLoading = $state(false);
-	let logsError = $state<string | null>(null);
-	let logsFetched = $state(false);
+	const loaders = createResourceTabLoaders(() => data, {
+		onHistoryError: () => toast.error('Failed to load history')
+	});
 	let showRawLogs = $state(false);
-	let logContainer = $state<HTMLDivElement | null>(null);
-	let diffs = $state<ResourceDiff[]>([]);
-	let diffsLoading = $state(false);
-	let diffsError = $state<DiffError | null>(null);
-	let diffsFetched = $state(false);
-	let diffsCached = $state(false);
-	let diffsTimestamp = $state<number | null>(null);
-	let diffsRevision = $state<string | null>(null);
-	let timeline = $state<ReconciliationEntry[]>([]);
-	let historyLoading = $state(false);
-	let historyFetched = $state(false);
 	let rollbackConfirmOpen = $state(false);
 	let pendingRollback = $state<{ historyId: string; revision: string | null } | null>(null);
-
-	const formattedLogs = $derived(
-		logs.split('\n').filter((line) => line.trim()).map(formatLogLine)
-	);
-
-	$effect(() => {
-		if (logs && logContainer && !showRawLogs) logContainer.scrollTop = logContainer.scrollHeight;
-	});
 
 	const isKustomization = $derived(data.resourceType === 'kustomizations');
 	const resourceKey = $derived(JSON.stringify([data.resourceType, data.namespace, data.name]));
@@ -144,125 +111,6 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 		focusTab(event, targetIndex);
 	}
 
-	let activeAbortController: AbortController | null = null;
-	function getNewAbortSignal() {
-		activeAbortController?.abort();
-		activeAbortController = new AbortController();
-		return activeAbortController.signal;
-	}
-
-	async function fetchEvents() {
-		if (eventsFetched) return;
-		const signal = getNewAbortSignal();
-		eventsLoading = true;
-		eventsError = null;
-		const result = await loadResourceEvents(
-			resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/events', {
-				resourceType: data.resourceType,
-				namespace: data.namespace,
-				name: data.name
-			}),
-			signal
-		);
-		if ('aborted' in result) {
-			eventsLoading = false;
-			return;
-		}
-		if ('error' in result) eventsError = result.error.message;
-		else {
-			events = result.response.events;
-			eventsFetched = true;
-		}
-		eventsLoading = false;
-	}
-
-	async function fetchLogs() {
-		if (logsFetched) return;
-		const signal = getNewAbortSignal();
-		logsLoading = true;
-		logsError = null;
-		const result = await loadResourceLogs(
-			resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/logs', {
-				resourceType: data.resourceType,
-				namespace: data.namespace,
-				name: data.name
-			}),
-			signal
-		);
-		if ('aborted' in result) {
-			logsLoading = false;
-			return;
-		}
-		if ('error' in result) logsError = result.error.message;
-		else {
-			logs = result.response.logs;
-			logsFetched = true;
-		}
-		logsLoading = false;
-	}
-
-	async function fetchHistory() {
-		if (historyFetched) return;
-		const signal = getNewAbortSignal();
-		historyLoading = true;
-		const result = await loadResourceHistory(
-			resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/history', {
-				resourceType: data.resourceType,
-				namespace: data.namespace,
-				name: data.name
-			}),
-			signal
-		);
-		if ('aborted' in result) {
-			historyLoading = false;
-			return;
-		}
-		if ('error' in result) toast.error('Failed to load history');
-		else {
-			timeline = result.response.timeline;
-			historyFetched = true;
-		}
-		historyLoading = false;
-	}
-
-	async function fetchDiff(force = false) {
-		if (diffsFetched && !force) return;
-		const signal = getNewAbortSignal();
-		diffsLoading = true;
-		diffsError = null;
-		try {
-			const url = new URL(
-				resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/diff', {
-					resourceType: data.resourceType,
-					namespace: data.namespace,
-					name: data.name
-				}),
-				window.location.origin
-			);
-			applyDiffResult(await loadResourceDiff(url.toString(), force, signal));
-		} finally {
-			diffsLoading = false;
-		}
-	}
-
-	function applyDiffResult(result: ResourceDiffLoadResult): void {
-		if ('aborted' in result) return;
-		if ('error' in result) {
-			diffsError = result.error;
-			return;
-		}
-		applySuccessfulDiffResult(result);
-	}
-
-	type SuccessfulDiffResult = Extract<ResourceDiffLoadResult, { response: unknown }>;
-
-	function applySuccessfulDiffResult(result: SuccessfulDiffResult): void {
-		diffs = result.response.diffs || [];
-		diffsTimestamp = result.response.timestamp || null;
-		diffsRevision = result.response.revision || null;
-		diffsFetched = true;
-	}
-
 	function handleRollback(historyId: string, revision: string | null) {
 		pendingRollback = { historyId, revision };
 		rollbackConfirmOpen = true;
@@ -275,17 +123,12 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 	async function executeRollback(historyId: string, revision: string | null): Promise<void> {
 		const displayRevision = getRollbackDisplayRevision(historyId, revision);
 		await requestResourceRollback(
-			resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/rollback', {
-				resourceType: data.resourceType,
-				namespace: data.namespace,
-				name: data.name
-			}),
+			resourceEndpoint(data, 'rollback'),
 			{ historyId, revision },
 			getCsrfToken()
 		);
 		toast.success(`Successfully initiated rollback to ${displayRevision}`);
-		historyFetched = false;
-		await fetchHistory();
+		await loaders.history.load(true);
 		await invalidate(`flux:resource:${data.resourceType}:${data.namespace}:${data.name}`);
 	}
 
@@ -320,66 +163,12 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 		void copyToClipboard(command);
 	}
 
-	function refreshEvents() {
-		eventsFetched = false;
-		void fetchEvents();
-	}
-
-	function refreshLogs() {
-		logsFetched = false;
-		void fetchLogs();
-	}
-
-	function refreshHistory() {
-		historyFetched = false;
-		void fetchHistory();
-	}
-
-	function refreshDiff() {
-		diffsFetched = false;
-		void fetchDiff(true);
-	}
-
-	const activeTabLoaders: Partial<Record<TabId, () => void>> = {
-		events: () => {
-			if (!eventsFetched) void fetchEvents();
-		},
-		logs: () => {
-			if (!logsFetched) void fetchLogs();
-		},
-		history: () => {
-			if (!historyFetched) void fetchHistory();
-		},
-		diff: () => {
-			if (!diffsFetched) void fetchDiff();
-		}
-	};
-
 	$effect(() => {
 		void data.name;
 		void data.namespace;
 		void data.resourceType;
-		activeAbortController?.abort();
-		activeAbortController = null;
-		events = [];
-		eventsLoading = false;
-		eventsError = null;
-		eventsFetched = false;
-		logs = '';
-		logsLoading = false;
-		logsError = null;
-		logsFetched = false;
+		loaders.reset();
 		showRawLogs = false;
-		diffs = [];
-		diffsLoading = false;
-		diffsError = null;
-		diffsFetched = false;
-		diffsCached = false;
-		diffsTimestamp = null;
-		diffsRevision = null;
-		timeline = [];
-		historyLoading = false;
-		historyFetched = false;
 		rollbackConfirmOpen = false;
 		pendingRollback = null;
 	});
@@ -389,12 +178,8 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 		void data.name;
 		void data.namespace;
 		void data.resourceType;
-		untrack(() => {
-			activeTabLoaders[tab]?.();
-		});
+		untrack(() => loaders.loadTab(tab));
 	});
-
-	const conditions = $derived<K8sCondition[]>(resource.status?.conditions || []);
 </script>
 
 <div class="space-y-6">
@@ -419,32 +204,15 @@ import { getTabTargetIndex } from '#lib/components/resources/tab-keyboard.js';
 			{activeTab}
 			{resource}
 			resourceType={data.resourceType}
-			{conditions}
 			{resourceKey}
-			{events}
-			{eventsLoading}
-			eventsError={eventsError}
-			{logs}
-			{formattedLogs}
-			{logsLoading}
-			logsError={logsError}
-			{showRawLogs}
-			bind:logContainer
-			{timeline}
-			historyLoading={historyLoading}
-			{diffs}
-			diffsLoading={diffsLoading}
-			diffsError={diffsError}
-			diffsTimestamp={diffsTimestamp}
-			diffsCached={diffsCached}
-			diffsRevision={diffsRevision}
-			onRefreshEvents={refreshEvents}
-			onRefreshLogs={refreshLogs}
-			onToggleRawLogs={(value) => (showRawLogs = value)}
-			onRefreshHistory={refreshHistory}
+			events={loaders.events}
+			logs={loaders.logs}
+			history={loaders.history}
+			diff={loaders.diff}
+			bind:showRawLogs
 			onRollback={handleRollback}
-			onRefreshDiff={refreshDiff}
 		/>
+
 	{/key}
 </div>
 
