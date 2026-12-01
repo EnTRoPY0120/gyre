@@ -65,7 +65,7 @@ Provider client secrets are read from secret keys named:
 
 - `PROVIDER_<SANITIZED_PROVIDER_NAME>_CLIENT_SECRET`
 
-Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the identity provider, and allow outbound HTTPS to it in `networkPolicy.egress.additionalRules`.
+Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the identity provider (**Admin → Auth Providers** shows each provider's exact callback URL with a copy button), and allow outbound HTTPS to it in `networkPolicy.egress.additionalRules`.
 
 ### Runtime / Performance
 

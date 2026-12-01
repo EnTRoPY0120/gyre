@@ -33,6 +33,8 @@ export interface AuthProviderSummary {
 	autoProvision: boolean;
 	defaultRole: AuthProviderRole;
 	scopes: string;
+	/** Redirect URI to register at the identity provider. */
+	callbackUrl: string;
 }
 
 export function createEmptyAuthProviderFormData(): AuthProviderFormData {

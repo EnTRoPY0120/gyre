@@ -4,12 +4,13 @@ The Gyre Resource Creation Wizard provides a guided, user-friendly interface for
 
 ## Accessing the Wizard
 
-You can open the Resource Creation Wizard in two ways:
+You can open the Resource Creation Wizard in three ways:
 
 1. **Sidebar**: Click **Create Resource** in the sidebar.
 2. **Command Palette**: Press `Ctrl+K` (or `Cmd+K` on macOS) and select **Create Resource**.
+3. **Resource list**: On any resource type's list page, click **Create &lt;Kind&gt;** (for example **Create GitRepository**) to open the wizard for that type directly.
 
-Both open the template list at `/create`. The entries appear only for users who may create resources. Creating resources in the cluster also requires `rbac.clusterRole.readOnly: false` in the Helm chart.
+The first two open the template list at `/create`. These entries appear only for admins and editors. Creating resources in the cluster also requires `rbac.clusterRole.readOnly: false` in the Helm chart.
 
 ## Guided Workflow
 

@@ -195,7 +195,7 @@ Each `auth.providers` entry accepts these fields. Seeded providers are created i
 | `scopes`                                                 | Space-separated scopes                                                                          | `openid profile email`          |
 | `usePkce`                                                | Deprecated and ignored; PKCE is always on                                                       |                                 |
 
-Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the identity provider. A seeded provider's ID has the form `provider-<16 hex characters>` and is assigned when Gyre first starts. The admin UI does not display it; as an admin, open `<ORIGIN>/api/v1/admin/auth-providers` and read the provider's `id`, or click the provider on the login page and read `redirect_uri` from the identity provider's URL.
+Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the identity provider. A seeded provider's ID has the form `provider-<16 hex characters>` and is assigned when Gyre first starts. **Admin → Auth Providers** shows each provider's full callback URL with a copy button.
 
 ## Metrics & Monitoring
 

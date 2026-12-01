@@ -113,6 +113,13 @@
 
 			<AuthProviderAdvancedSettings bind:formData {idPrefix} {roleMappingError} />
 
+			{#if isCreate}
+				<p class="text-xs text-slate-400">
+					After saving, copy the callback URL from the provider's card and register it as the
+					redirect URI at your identity provider.
+				</p>
+			{/if}
+
 			<AuthProviderFormActions {loading} {isCreate} {roleMappingError} {onClose} />
 		</form>
 	</div>
