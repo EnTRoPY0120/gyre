@@ -176,6 +176,45 @@
           "properties": {
             "create": { "type": "boolean" },
             "readOnly": { "type": "boolean" },
+            "managedObjects": {
+              "type": "object",
+              "additionalProperties": false,
+              "if": {
+                "required": ["extraResources"],
+                "properties": { "extraResources": { "minItems": 1 } }
+              },
+              "then": {
+                "required": ["enabled"],
+                "properties": { "enabled": { "const": true } }
+              },
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "extraResources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["apiGroups", "resources"],
+                    "properties": {
+                      "apiGroups": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": { "type": "string", "not": { "const": "*" } }
+                      },
+                      "resources": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9.-]+$",
+                          "not": { "const": "secrets" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "rules": {
               "type": "array",
               "items": { "type": "object" }

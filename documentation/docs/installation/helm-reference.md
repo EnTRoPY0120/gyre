@@ -148,14 +148,50 @@ The probes use the named container port `http`, which follows `service.targetPor
 
 ## RBAC
 
-| Parameter                   | Description                                                                                         | Default |
-| --------------------------- | --------------------------------------------------------------------------------------------------- | ------- |
-| `rbac.create`               | Create RBAC resources                                                                               | `true`  |
-| `rbac.clusterRole.create`   | Create ClusterRole                                                                                  | `true`  |
-| `rbac.clusterRole.readOnly` | Grant only `get`, `list`, and `watch`; set `false` to add `create`, `update`, `patch`, and `delete` | `true`  |
-| `rbac.clusterRole.rules`    | Additional RBAC rules                                                                               | `[]`    |
+| Parameter                                        | Description                                                                                         | Default |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ------- |
+| `rbac.create`                                    | Create RBAC resources                                                                               | `true`  |
+| `rbac.clusterRole.create`                        | Create ClusterRole                                                                                  | `true`  |
+| `rbac.clusterRole.readOnly`                      | Grant only `get`, `list`, and `watch`; set `false` to add `create`, `update`, `patch`, and `delete` | `true`  |
+| `rbac.clusterRole.rules`                         | Additional RBAC rules                                                                               | `[]`    |
+| `rbac.clusterRole.managedObjects.enabled`        | Read the objects Kustomizations and HelmReleases manage (see below)                                 | `false` |
+| `rbac.clusterRole.managedObjects.extraResources` | More kinds to read when `managedObjects.enabled` is on: a list of `{apiGroups, resources}`          | `[]`    |
 
 With the default `readOnly: true`, creating, editing, deleting, reconciling, suspending, and resuming resources from the UI fail with `403 Permission denied`.
+
+### Managed objects
+
+Gyre shows the objects each Kustomization and HelmRelease applied, with their live health. By default the ClusterRole can read Namespaces, Events, Pods, Services, ConfigMaps, Deployments, StatefulSets, DaemonSets, ReplicaSets and every Flux kind, so other kinds show as "no access".
+
+`rbac.clusterRole.managedObjects.enabled: true` adds `get`, `list` and `watch`, never writes, on:
+
+- core: ServiceAccounts, PersistentVolumeClaims, PersistentVolumes, ReplicationControllers, ResourceQuotas, LimitRanges, Endpoints, PodTemplates
+- `discovery.k8s.io`: EndpointSlices
+- `apiregistration.k8s.io`: APIServices
+- `node.k8s.io`: RuntimeClasses
+- `batch`: Jobs, CronJobs
+- `autoscaling`: HorizontalPodAutoscalers
+- `policy`: PodDisruptionBudgets
+- `networking.k8s.io`: Ingresses, IngressClasses, NetworkPolicies
+- `rbac.authorization.k8s.io`: Roles, RoleBindings, ClusterRoles, ClusterRoleBindings
+- `apiextensions.k8s.io`: CustomResourceDefinitions
+- `admissionregistration.k8s.io`: mutating and validating webhook configurations
+- `storage.k8s.io`: StorageClasses, CSIDrivers
+- `scheduling.k8s.io`: PriorityClasses
+
+Secrets are never granted. Gyre lists them by name from the inventory and does not read them. To read CRDs your apps ship, add them to `extraResources`. These rules are read-only too. The schema accepts only plain resource names: it rejects `secrets`, `*` and sub-resources such as `pods/exec` or `nodes/proxy`, which can run commands even with `get`. Setting `extraResources` without `enabled: true` fails the install:
+
+```yaml
+rbac:
+  clusterRole:
+    managedObjects:
+      enabled: true
+      extraResources:
+        - apiGroups: ['cert-manager.io']
+          resources: ['certificates', 'issuers']
+```
+
+Anyone who can see a Kustomization or HelmRelease in Gyre can see the objects it manages, even in namespaces their Gyre policies do not cover. For remote clusters, the kubeconfig's own permissions decide what Gyre can read.
 
 ## Admin Configuration
 
