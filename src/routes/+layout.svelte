@@ -39,14 +39,17 @@
 	let { children, data }: Props = $props();
 
 	let confirmingFallbackCluster = $state(false);
+	let fallbackClusterError = $state<string | null>(null);
 
 	// Picking a cluster replaces the stale selection, which lifts the write block.
 	async function useFallbackCluster() {
 		confirmingFallbackCluster = true;
+		fallbackClusterError = null;
 		try {
 			await clusterStore.setCluster(data.health.currentClusterId);
-		} catch {
-			// clusterStore.error is surfaced by the cluster switcher.
+		} catch (error) {
+			fallbackClusterError =
+				error instanceof Error ? error.message : 'Failed to switch cluster. Try again.';
 		} finally {
 			confirmingFallbackCluster = false;
 		}
@@ -152,6 +155,11 @@
 					>
 						Use {data.health.currentClusterName}
 					</button>
+					{#if fallbackClusterError}
+						<span class="basis-full text-center font-semibold text-destructive"
+							>{fallbackClusterError}</span
+						>
+					{/if}
 				</div>
 			{/if}
 
