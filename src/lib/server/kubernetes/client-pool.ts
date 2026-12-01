@@ -47,7 +47,7 @@ function evictLRU<T>(pool: Map<string, PoolEntry<T>>) {
 /** Proactively removes expired entries from all pools. */
 function pruneExpiredEntries() {
 	const now = Date.now();
-	for (const pool of [customObjectsPool, coreV1Pool, appsV1Pool] as Map<
+	for (const pool of [customObjectsPool, coreV1Pool, appsV1Pool, objectApiPool] as Map<
 		string,
 		PoolEntry<unknown>
 	>[]) {

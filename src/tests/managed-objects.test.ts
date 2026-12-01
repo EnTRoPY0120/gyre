@@ -212,7 +212,12 @@ describe('getManagedObjects', () => {
 		objects.set(key('apps/v1', 'DaemonSet', 'apps', 'agent'), {
 			metadata: { name: 'agent', uid: 'ds-1' },
 			spec: { selector: { matchLabels: { app: 'agent' } } },
-			status: { desiredNumberScheduled: 1, numberReady: 1, updatedNumberScheduled: 1 }
+			status: {
+				desiredNumberScheduled: 1,
+				numberReady: 1,
+				updatedNumberScheduled: 1,
+				numberAvailable: 1
+			}
 		});
 		list.mockImplementation(
 			async (_apiVersion: string, kind: string, _ns: string, ...rest: unknown[]) => {
@@ -237,6 +242,87 @@ describe('getManagedObjects', () => {
 		expect(daemonSet.health).toBe('healthy');
 		expect(daemonSet.children).toBeUndefined();
 		expect(daemonSet.childrenError).toBe("Gyre's Kubernetes identity may not read this kind");
+	});
+
+	test('pages through Pods and flags children when the listing stops early', async () => {
+		getFluxResource.mockResolvedValue(
+			withInventory('apps_db_apps_StatefulSet', 'apps_agent_apps_DaemonSet')
+		);
+		objects.set(key('apps/v1', 'StatefulSet', 'apps', 'db'), {
+			metadata: { name: 'db', uid: 'sts-1' },
+			spec: { replicas: 2, selector: { matchExpressions: [{ key: 'app', operator: 'Exists' }] } },
+			status: { readyReplicas: 2, updatedReplicas: 2 }
+		});
+		objects.set(key('apps/v1', 'DaemonSet', 'apps', 'agent'), {
+			metadata: { name: 'agent', uid: 'ds-1' },
+			spec: { selector: { matchLabels: { app: 'agent' } } },
+			status: {
+				desiredNumberScheduled: 1,
+				numberReady: 1,
+				updatedNumberScheduled: 1,
+				numberAvailable: 1
+			}
+		});
+		const filler = (count: number, prefix: string) =>
+			Array.from({ length: count }, (_, index) => ({
+				metadata: { name: `${prefix}-${index}`, ownerReferences: [{ uid: 'someone-else' }] }
+			}));
+		list.mockImplementation(async (...args: unknown[]) => {
+			const [labelSelector, , continueToken] = args.slice(7) as [
+				string | undefined,
+				unknown,
+				string | undefined
+			];
+			if (labelSelector === 'app=agent') {
+				// Never-ending pages: Gyre must stop and say the list is incomplete.
+				return {
+					items: filler(500, `other-${continueToken ?? 0}`),
+					metadata: { continue: `${Number(continueToken ?? 0) + 1}` }
+				};
+			}
+			// matchExpressions-only selector: the whole namespace is listed, the Pods are on page 2.
+			expect(labelSelector).toBeUndefined();
+			if (!continueToken) return { items: filler(500, 'p1'), metadata: { _continue: 'page-2' } };
+			expect(continueToken).toBe('page-2');
+			return {
+				items: [
+					{
+						metadata: { name: 'db-0', ownerReferences: [{ uid: 'sts-1' }] },
+						status: { phase: 'Running' }
+					},
+					{
+						metadata: { name: 'db-1', ownerReferences: [{ uid: 'sts-1' }] },
+						status: { phase: 'Running' }
+					}
+				],
+				metadata: {}
+			};
+		});
+
+		const [statefulSet, daemonSet] = (await getManagedObjects(params)).items;
+		expect(statefulSet.children?.map((pod) => pod.name)).toEqual(['db-0', 'db-1']);
+		expect(statefulSet.childrenTruncated).toBeUndefined();
+		expect(daemonSet.children).toBeUndefined();
+		expect(daemonSet.childrenTruncated).toBe(true);
+		expect(list.mock.calls.filter((call) => call[7] === 'app=agent')).toHaveLength(10);
+	});
+
+	test('an object whose CRD was uninstalled is an unserved API, not a missing object', async () => {
+		getFluxResource.mockResolvedValue(withInventory('apps_w_example.com_Widget'));
+		objects.set(
+			key('example.com/v1', 'Widget', 'apps', 'w'),
+			Object.assign(
+				new Error('Failed to fetch resource metadata for example.com/v1/Widget: HTTP-Code: 404'),
+				{
+					code: 404
+				}
+			)
+		);
+		const [widget] = (await getManagedObjects(params)).items;
+		expect(widget).toMatchObject({
+			health: 'unknown',
+			message: 'This API is not served by the cluster'
+		});
 	});
 
 	test(`caps the response at ${MAX_MANAGED_OBJECTS} objects and says so`, async () => {

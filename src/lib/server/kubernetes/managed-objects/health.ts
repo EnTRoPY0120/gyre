@@ -95,6 +95,10 @@ function deploymentHealth(object: LiveObject): HealthResult {
 		available: num(status.availableReplicas)
 	};
 	if (spec.paused === true) return { health: 'suspended', message: 'Rollout paused', replicas };
+	// A deadline condition left over from the previous generation must not win (kstatus order).
+	if (isStaleGeneration(object)) {
+		return { health: 'progressing', message: 'Waiting for the rollout to start', replicas };
+	}
 	const progressing = findCondition(object, 'Progressing');
 	if (progressing?.status === 'False' && progressing.reason === 'ProgressDeadlineExceeded') {
 		return {
@@ -103,8 +107,13 @@ function deploymentHealth(object: LiveObject): HealthResult {
 			replicas
 		};
 	}
-	if (isStaleGeneration(object)) {
-		return { health: 'progressing', message: 'Waiting for the rollout to start', replicas };
+	const total = num(status.replicas);
+	if (total > replicas.desired) {
+		return {
+			health: 'progressing',
+			message: `${total - replicas.desired} old replicas pending termination`,
+			replicas
+		};
 	}
 	const result = rollout(replicas, 'replicas');
 	if (result.health === 'healthy' && num(status.availableReplicas) < replicas.desired) {
@@ -129,9 +138,26 @@ function statefulSetHealth(object: LiveObject): HealthResult {
 	if (isStaleGeneration(object)) {
 		return { health: 'progressing', message: 'Waiting for the rollout to start', replicas };
 	}
-	const strategy = (spec.updateStrategy as { type?: string } | undefined)?.type;
+	const strategy = spec.updateStrategy as
+		| { type?: string; rollingUpdate?: { partition?: number } }
+		| undefined;
 	// OnDelete sets never report updated replicas until pods are deleted by hand.
-	if (strategy === 'OnDelete') replicas.updated = undefined;
+	if (strategy?.type === 'OnDelete')
+		return { ...rollout({ ...replicas, updated: undefined }, 'replicas'), replicas };
+	// With a partition, only the ordinals at or above it are updated.
+	const partition = num(strategy?.rollingUpdate?.partition);
+	if (partition > 0) {
+		const target = Math.max(replicas.desired - partition, 0);
+		const updated = replicas.updated ?? 0;
+		if (updated < target) {
+			return {
+				health: 'progressing',
+				message: `${updated} of ${target} partitioned replicas updated`,
+				replicas
+			};
+		}
+		return { ...rollout({ ...replicas, updated: undefined }, 'replicas'), replicas };
+	}
 	return { ...rollout(replicas, 'replicas'), replicas };
 }
 
@@ -146,7 +172,15 @@ function daemonSetHealth(object: LiveObject): HealthResult {
 	if (isStaleGeneration(object)) {
 		return { health: 'progressing', message: 'Waiting for the rollout to start', replicas };
 	}
-	return { ...rollout(replicas, 'pods'), replicas };
+	const result = rollout(replicas, 'pods');
+	if (result.health === 'healthy' && (replicas.available ?? 0) < replicas.desired) {
+		return {
+			health: 'progressing',
+			message: `${replicas.available ?? 0} of ${replicas.desired} pods available`,
+			replicas
+		};
+	}
+	return { ...result, replicas };
 }
 
 function replicaSetHealth(object: LiveObject): HealthResult {

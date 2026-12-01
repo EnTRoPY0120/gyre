@@ -24,6 +24,9 @@ export function isManagedObjectSource(type: FluxResourceType): type is ManagedOb
 
 export const MAX_MANAGED_OBJECTS = 500;
 export const MAX_CHILDREN = 50;
+const LIST_PAGE_SIZE = 500;
+/** Stop paging after this many objects, for selectors that match most of a namespace. */
+const MAX_LISTED_PER_WORKLOAD = 5_000;
 const FETCH_CONCURRENCY = 8;
 const MAX_CONDITIONS = 10;
 
@@ -77,13 +80,18 @@ function toPlain(object: unknown): LiveObject {
 
 function describeReadError(error: unknown): { health: ManagedObjectHealth; message: string } {
 	if (error instanceof Error) {
+		// Discovery failed (the CRD is gone) or the version has no such kind: the API, not the
+		// object, is missing. Checked first because a failed discovery also carries a 404.
+		if (
+			error.message.includes('Failed to fetch resource metadata') ||
+			error.message.includes('Unrecognized API version and kind')
+		) {
+			return { health: 'unknown', message: 'This API is not served by the cluster' };
+		}
 		const { status } = getKubernetesErrorDetails(error);
 		if (status === 404) return { health: 'missing', message: 'Not found in the cluster' };
 		if (status === 403) {
 			return { health: 'no-access', message: "Gyre's Kubernetes identity may not read this kind" };
-		}
-		if (error.message.includes('Unrecognized API version and kind')) {
-			return { health: 'unknown', message: 'This API is not served by the cluster' };
 		}
 		return { health: 'unknown', message: sanitizeK8sErrorMessage(error.message) };
 	}
@@ -131,6 +139,13 @@ function isOwnedBy(live: LiveObject, ownerUid: string | undefined): boolean {
 	);
 }
 
+interface OwnedList {
+	items: LiveObject[];
+	/** The namespace had more matching objects than Gyre pages through. */
+	incomplete: boolean;
+}
+
+/** Page through `kind` in `namespace` and keep what `ownerUids` own. */
 async function listOwned(
 	api: k8s.KubernetesObjectApi,
 	apiVersion: string,
@@ -138,27 +153,40 @@ async function listOwned(
 	namespace: string,
 	labelSelector: string | undefined,
 	ownerUids: Set<string>
-): Promise<LiveObject[]> {
-	const list = await api.list(
-		apiVersion,
-		kind,
-		namespace,
-		undefined,
-		undefined,
-		undefined,
-		undefined,
-		labelSelector,
-		MAX_MANAGED_OBJECTS
-	);
-	const items = toPlain(list.items ?? []) as unknown as LiveObject[];
-	return items.filter((item) =>
-		(item.metadata?.ownerReferences ?? []).some(
-			(owner) => owner.uid !== undefined && ownerUids.has(owner.uid)
-		)
-	);
+): Promise<OwnedList> {
+	const owned: LiveObject[] = [];
+	let continueToken: string | undefined;
+	let scanned = 0;
+	do {
+		const page = await api.list(
+			apiVersion,
+			kind,
+			namespace,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			labelSelector,
+			LIST_PAGE_SIZE,
+			continueToken
+		);
+		const items = toPlain(page.items ?? []) as unknown as LiveObject[];
+		scanned += items.length;
+		for (const item of items) {
+			const owners = item.metadata?.ownerReferences ?? [];
+			if (owners.some((owner) => owner.uid !== undefined && ownerUids.has(owner.uid))) {
+				owned.push(item);
+			}
+		}
+		// The typed model calls it `_continue`; a raw list body calls it `continue`.
+		const meta = page.metadata as { _continue?: string; continue?: string } | undefined;
+		continueToken = meta?._continue || meta?.continue || undefined;
+	} while (continueToken && scanned < MAX_LISTED_PER_WORKLOAD);
+	return { items: owned, incomplete: continueToken !== undefined };
 }
 
-function capChildren(item: ManagedObject, children: ManagedObject[]): void {
+function capChildren(item: ManagedObject, children: ManagedObject[], incomplete = false): void {
+	if (incomplete) item.childrenTruncated = true;
 	if (children.length === 0) return;
 	children.sort((a, b) => a.name.localeCompare(b.name));
 	item.children = children.slice(0, MAX_CHILDREN);
@@ -181,18 +209,24 @@ async function expandDeployment(
 	const uid = live.metadata?.uid;
 	if (!uid) return;
 	const selector = selectorFor(live);
-	const replicaSets = (
-		await listOwned(api, 'apps/v1', 'ReplicaSet', item.namespace, selector, new Set([uid]))
-	).filter(
+	const replicaSetList = await listOwned(
+		api,
+		'apps/v1',
+		'ReplicaSet',
+		item.namespace,
+		selector,
+		new Set([uid])
+	);
+	const replicaSets = replicaSetList.items.filter(
 		(replicaSet) =>
 			Number(replicaSet.spec?.replicas ?? 0) > 0 || Number(replicaSet.status?.replicas ?? 0) > 0
 	);
 	const replicaSetUids = new Set(
 		replicaSets.map((replicaSet) => replicaSet.metadata?.uid).filter((value) => value !== undefined)
 	);
-	const pods =
+	const podList: OwnedList =
 		replicaSetUids.size === 0
-			? []
+			? { items: [], incomplete: false }
 			: await listOwned(api, 'v1', 'Pod', item.namespace, selector, replicaSetUids);
 
 	const children = replicaSets.map((replicaSet) => {
@@ -208,13 +242,14 @@ async function expandDeployment(
 		);
 		capChildren(
 			child,
-			pods
+			podList.items
 				.filter((pod) => isOwnedBy(pod, replicaSet.metadata?.uid))
-				.map((pod) => podObject(item.namespace, pod))
+				.map((pod) => podObject(item.namespace, pod)),
+			podList.incomplete
 		);
 		return child;
 	});
-	capChildren(item, children);
+	capChildren(item, children, replicaSetList.incomplete);
 }
 
 /** StatefulSet, DaemonSet and Job own their Pods directly. */
@@ -228,7 +263,8 @@ async function expandPods(
 	const pods = await listOwned(api, 'v1', 'Pod', item.namespace, selectorFor(live), new Set([uid]));
 	capChildren(
 		item,
-		pods.map((pod) => podObject(item.namespace, pod))
+		pods.items.map((pod) => podObject(item.namespace, pod)),
+		pods.incomplete
 	);
 }
 

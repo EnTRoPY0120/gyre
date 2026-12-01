@@ -71,7 +71,7 @@ describe('Deployment health', () => {
 			getObjectHealth(deployment({ spec: { paused: true } }), 'apps', 'Deployment')
 		).toMatchObject({ health: 'suspended' });
 		const noReplicas = deployment({
-			status: { readyReplicas: 1, updatedReplicas: 1, availableReplicas: 1 }
+			status: { replicas: 1, readyReplicas: 1, updatedReplicas: 1, availableReplicas: 1 }
 		});
 		delete (noReplicas.spec as { replicas?: number }).replicas;
 		expect(getObjectHealth(noReplicas, 'apps', 'Deployment').health).toBe('healthy');
@@ -82,12 +82,30 @@ describe('Deployment health', () => {
 			getObjectHealth(
 				deployment({
 					spec: { replicas: 0 },
-					status: { readyReplicas: 0, updatedReplicas: 0, availableReplicas: 0 }
+					status: { replicas: 0, readyReplicas: 0, updatedReplicas: 0, availableReplicas: 0 }
 				}),
 				'apps',
 				'Deployment'
 			).health
 		).toBe('healthy');
+	});
+});
+
+describe('Deployment rollout edge cases (kstatus parity)', () => {
+	test('old replicas still terminating keep the rollout progressing', () => {
+		expect(
+			getObjectHealth(deployment({ status: { replicas: 4 } }), 'apps', 'Deployment')
+		).toMatchObject({ health: 'progressing', message: '1 old replicas pending termination' });
+	});
+
+	test('a deadline condition from the previous generation does not mark a new spec failed', () => {
+		const live = deployment({
+			generation: 3,
+			status: {
+				conditions: [{ type: 'Progressing', status: 'False', reason: 'ProgressDeadlineExceeded' }]
+			}
+		});
+		expect(getObjectHealth(live, 'apps', 'Deployment').health).toBe('progressing');
 	});
 });
 
@@ -112,6 +130,39 @@ describe('StatefulSet, DaemonSet and ReplicaSet health', () => {
 			status: { readyReplicas: 2, updatedReplicas: 0 }
 		};
 		expect(getObjectHealth(live, 'apps', 'StatefulSet').health).toBe('healthy');
+	});
+
+	test('a partitioned StatefulSet only waits for the ordinals above the partition', () => {
+		const live = {
+			spec: {
+				replicas: 3,
+				updateStrategy: { type: 'RollingUpdate', rollingUpdate: { partition: 2 } }
+			},
+			status: { readyReplicas: 3, updatedReplicas: 0 }
+		};
+		expect(getObjectHealth(live, 'apps', 'StatefulSet')).toMatchObject({
+			health: 'progressing',
+			message: '0 of 1 partitioned replicas updated'
+		});
+		live.status.updatedReplicas = 1;
+		expect(getObjectHealth(live, 'apps', 'StatefulSet').health).toBe('healthy');
+		live.status.readyReplicas = 2;
+		expect(getObjectHealth(live, 'apps', 'StatefulSet').health).toBe('progressing');
+	});
+
+	test('DaemonSet waits for pods to become available (minReadySeconds)', () => {
+		const live = {
+			status: {
+				desiredNumberScheduled: 3,
+				numberReady: 3,
+				updatedNumberScheduled: 3,
+				numberAvailable: 1
+			}
+		};
+		expect(getObjectHealth(live, 'apps', 'DaemonSet')).toMatchObject({
+			health: 'progressing',
+			message: '1 of 3 pods available'
+		});
 	});
 
 	test('DaemonSet compares against the scheduled pod count', () => {
