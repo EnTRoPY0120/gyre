@@ -4,11 +4,12 @@ The Gyre Resource Creation Wizard provides a guided, user-friendly interface for
 
 ## Accessing the Wizard
 
-You can access the Resource Creation Wizard in several ways:
+You can open the Resource Creation Wizard in two ways:
 
-1. **Global "Create" Button**: Click the "+" or "Create Resource" button in the sidebar or top navigation.
-2. **Resource List Pages**: On any resource list page (e.g., GitRepositories), click the "Create" button in the header.
-3. **Command Palette**: Press `Ctrl+K` (or `Cmd+K` on macOS) and type "Create [Resource Type]".
+1. **Sidebar**: Click **Create Resource** in the sidebar.
+2. **Command Palette**: Press `Ctrl+K` (or `Cmd+K` on macOS) and select **Create Resource**.
+
+Both open the template list at `/create`. The entries appear only for users who may create resources. Creating resources in the cluster also requires `rbac.clusterRole.readOnly: false` in the Helm chart.
 
 ## Guided Workflow
 
@@ -20,7 +21,7 @@ Form mode provides a structured, validated way to configure your resource:
 
 - **Sections**: Fields are grouped into logical sections (Basic, Source, Authentication, etc.).
 - **Smart Validation**: Fields validate in real-time (e.g., K8s name patterns, sync intervals).
-- **Conditional Visibility**: Fields only appear when relevant (e.g., SSH fields only show when using an SSH URL).
+- **Conditional Visibility**: Fields only appear when relevant (e.g., the branch, tag, semver, or commit field follows the selected reference type).
 - **Tooltips**: Hover over the "?" icon next to any field for detailed explanations and links to official documentation.
 
 ### YAML Mode
@@ -39,18 +40,20 @@ For power users, Gyre integrates a full **Monaco Editor** (the same editor power
 The wizard uses `showIf` logic to reduce clutter. For example, in a **GitRepository** template:
 
 - Selecting "Branch" as the reference type shows the "Branch" field and hides "Tag" or "Commit".
-- Setting a URL that starts with `ssh://` can trigger the visibility of authentication secrets.
+- Selecting `azure` as the provider shows the "Service Account" field.
+
+Authentication fields such as **Secret Name** are always visible; they do not depend on the URL scheme.
 
 ### Array and Object Management
 
 Gyre handles complex Kubernetes structures:
 
-- **Dynamic Lists**: Add or remove items from arrays (e.g., `dependsOn` or `patches`) with a single click.
+- **Dynamic Lists**: Add or remove items from arrays (e.g., `dependsOn` or `patches`). Use **Add Item** for lists of strings and **Add Entry** for lists of objects.
 - **Nested Objects**: Configure complex nested specifications through sub-forms.
 
-### Persistence
+### Progress Is Not Saved
 
-The wizard remembers your progress. If you navigate away or refresh the page, your current form values are saved in **LocalStorage** and restored when you return to that specific template.
+The wizard does not save drafts. Navigating away or refreshing the page discards the form and YAML; copy the YAML first if you need to keep it.
 
 ## Common Configurations
 
@@ -69,7 +72,7 @@ To deploy a resource that depends on another:
 
 1. Select the **Kustomization** template.
 2. In **Deployment Settings**, find the **Dependencies** (dependsOn) field.
-3. Click **Add Item** to add a new dependency.
+3. Click **Add Entry** to add a new dependency.
 4. Enter the `name` and `namespace` of the Kustomization that must be ready first.
 
 ## Resource Field Reference

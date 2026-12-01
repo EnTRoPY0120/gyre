@@ -10,7 +10,7 @@ Gyre provides a comprehensive set of features for managing FluxCD and Kubernetes
 
 ### Overview
 
-The main dashboard provides a high-level view of cluster health and Flux resource status using built-in overview cards.
+The main dashboard provides a high-level view of the active cluster's health and Flux resource status using built-in overview cards.
 
 ### Built-in Panels
 
@@ -58,8 +58,8 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 
 **List View:**
 
-- Filter by namespace, status, type
-- Sort by any column
+- Search (fuzzy or regex) and filter by namespace, status, and labels
+- Sort by name, age, or status
 - Bulk actions
 - Real-time updates via SSE
 
@@ -98,17 +98,12 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 
 ### Cluster Management
 
-- Add multiple Kubernetes clusters
-- Switch between clusters easily
-- Per-cluster resource views
-- Unified dashboard across clusters
-
-### Configuration
-
-- Import kubeconfig contexts
-- Automatic cluster discovery
-- Context switching in UI
+- Add clusters by uploading a kubeconfig in **Admin → Clusters**
+- Switch the active cluster in the UI
+- Dashboard and resource views show the active cluster
 - Cluster-specific RBAC
+
+Remote clusters need network access from the Gyre pod to their API servers; with the chart's NetworkPolicy, add a rule in `networkPolicy.egress.additionalRules`.
 
 ## Authentication & SSO
 
@@ -164,7 +159,7 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 - **Resource Types** - Control access per resource type
 - **Namespaces** - Restrict to specific namespaces
 - **Clusters** - Limit to specific clusters
-- **Actions** - Granular action permissions (view, create, edit, delete)
+- **Actions** - `read`, `write`, or `admin`
 
 ### Audit Logging
 
@@ -199,12 +194,9 @@ Create new resources with guided forms:
 
 ## Search & Filter
 
-### Global Search
+### Command Palette
 
-- Search across all resources
-- Fuzzy matching
-- Real-time results
-- Keyboard shortcuts
+Press `Ctrl/Cmd + K` to open the command palette. It searches navigation targets: the dashboard, **Create Resource**, each resource type's list page, and admin pages for admins. It does not search individual resources; use the resource list search below.
 
 ### Resource list search
 
@@ -221,12 +213,12 @@ Invalid tags, malformed regular expressions, and patterns with performance risks
 
 ### Filters
 
-- Filter by:
-  - Resource type
-  - Namespace
-  - Status (Healthy, Progressing, Failed, Suspended, Unknown)
-  - Cluster
-  - Custom labels
+Each resource list has:
+
+- Search, with an optional **Regex** mode
+- Namespace
+- Status (Healthy, Progressing, Failed, Suspended, Unknown)
+- Labels (`key=value,...`)
 
 ## Dark Mode
 
@@ -244,10 +236,8 @@ Invalid tags, malformed regular expressions, and patterns with performance risks
 
 ## Keyboard Shortcuts
 
-- `Ctrl/Cmd + K` - Open search
-- `Ctrl/Cmd + /` - Show shortcuts
-- Navigation shortcuts
-- Quick actions
+- `Ctrl/Cmd + K` - Open the command palette
+- `Ctrl/Cmd + S` - Save in the resource edit dialog
 
 ## API Access
 
@@ -274,24 +264,27 @@ Invalid tags, malformed regular expressions, and patterns with performance risks
 - **CSRF Protection** - Cross-site request forgery prevention on all state-changing endpoints
 - **Rate Limiting & Account Lockout** - Brute-force protection on authentication endpoints
 - **Input Sanitization** - Server-side validation and sanitization of all user input
-- **Secure Sessions** - HTTP-only cookies with configurable expiry
+- **Secure Sessions** - HTTP-only cookies; sessions expire after 2 days
 
 ## Observability
 
 ### Prometheus Metrics
 
-- Exposed at `/metrics` endpoint
-- Kubernetes ServiceMonitor support for Prometheus Operator
-- Request rates, error rates, and latency histograms
-- Active session and cluster connection gauges
+Exposed at `/metrics`, which requires `Authorization: Bearer $GYRE_METRICS_TOKEN` (a signed-in admin can also open it). The chart can create a ServiceMonitor for Prometheus Operator that sends the token.
 
-## Reliability
+| Metric                                | Type      | Labels                                                       |
+| ------------------------------------- | --------- | ------------------------------------------------------------ |
+| `gyre_http_request_duration_seconds`  | Histogram | `method`, `route`, `status_code`                             |
+| `gyre_login_attempts_total`           | Counter   | `status`                                                     |
+| `gyre_resource_polls_total`           | Counter   | `cluster_id`, `resource_type`, `status`                      |
+| `gyre_resource_updates_total`         | Counter   | `cluster_id`, `resource_type`, `change_type`                 |
+| `gyre_sse_subscribers_total`          | Gauge     | `cluster_id`                                                 |
+| `gyre_active_workers_total`           | Gauge     |                                                              |
+| `gyre_flux_resource_status`           | Gauge     | `cluster_id`, `resource_type`, `namespace`, `name`, `status` |
+| `gyre_sessions_cleaned_up_total`      | Counter   |                                                              |
+| `gyre_sse_connections_rejected_total` | Counter   | `reason`                                                     |
 
-### Graceful Shutdown
-
-- In-flight request draining before shutdown
-- Clean session cleanup on termination
-- SSE connection teardown without data loss
+Default Node.js process metrics from `prom-client` are also exported.
 
 ## Future Features
 
@@ -302,4 +295,3 @@ Planned features (roadmap):
 - Multi-tenancy support
 - Custom resource definitions (CRDs)
 - Webhook integrations
-- Slack/Discord notifications
