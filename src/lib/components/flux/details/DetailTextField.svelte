@@ -11,5 +11,5 @@
 </script>
 
 <DetailField {label} {span}>
-	<span class="text-sm text-gray-900 dark:text-gray-100">{value}</span>
+	<span class="text-sm text-gray-900 dark:text-zinc-100">{value}</span>
 </DetailField>

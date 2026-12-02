@@ -31,7 +31,7 @@
 		class="h-[125px] overflow-hidden rounded-lg border p-4 transition-all hover:border-primary/30 {event.type ===
 		'Warning'
 			? 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20'
-			: 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800'}"
+			: 'border-gray-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}"
 	>
 		<div class="flex items-start justify-between gap-4">
 			<div class="flex-1">
@@ -73,21 +73,21 @@
 						{/if}
 						{event.type}
 					</span>
-					<span class="font-medium text-gray-900 dark:text-gray-100">{event.reason}</span>
+					<span class="font-medium text-gray-900 dark:text-zinc-100">{event.reason}</span>
 					{#if event.count > 1}
 						<span
-							class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-400"
+							class="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-zinc-800 dark:text-zinc-400"
 						>
 							×{event.count}
 						</span>
 					{/if}
 				</div>
-				<p class="mt-1 line-clamp-2 text-sm text-gray-600 dark:text-gray-300">{event.message}</p>
-				<p class="mt-2 text-xs text-gray-400 dark:text-gray-500">
+				<p class="mt-1 line-clamp-2 text-sm text-gray-600 dark:text-zinc-300">{event.message}</p>
+				<p class="mt-2 text-xs text-gray-400 dark:text-zinc-500">
 					Source: {event.source.component}
 				</p>
 			</div>
-			<div class="text-right text-xs text-gray-400 dark:text-gray-500">
+			<div class="text-right text-xs text-gray-400 dark:text-zinc-500">
 				<p>{formatEventTime(event.lastTimestamp)}</p>
 				{#if event.count > 1 && event.firstTimestamp}
 					<p class="mt-1">First: {formatEventTime(event.firstTimestamp)}</p>

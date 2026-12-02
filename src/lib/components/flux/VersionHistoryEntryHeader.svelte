@@ -46,13 +46,13 @@
 	{/if}
 
 	{#if entry.revision}
-		<span class="font-mono text-sm font-medium text-gray-900 dark:text-gray-100">
+		<span class="font-mono text-sm font-medium text-gray-900 dark:text-zinc-100">
 			{entry.revision.slice(0, 8)}
 		</span>
 	{/if}
 
 	{#if entry.durationMs !== undefined && entry.durationMs !== null}
-		<span class="text-xs text-gray-500 dark:text-gray-400">
+		<span class="text-xs text-gray-500 dark:text-zinc-400">
 			{formatDurationMs(entry.durationMs)}
 		</span>
 	{/if}

@@ -19,10 +19,10 @@
 		<DetailGrid>
 			{#if lastAppliedRevision}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">
 						Last Applied Revision
 					</dt>
-					<dd class="mt-1 font-mono text-sm text-gray-900 dark:text-gray-100">
+					<dd class="mt-1 font-mono text-sm text-gray-900 dark:text-zinc-100">
 						{lastAppliedRevision}
 					</dd>
 				</div>
@@ -30,10 +30,10 @@
 
 			{#if lastAttemptedRevision && lastAttemptedRevision !== lastAppliedRevision}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">
 						Last Attempted Revision
 					</dt>
-					<dd class="mt-1 font-mono text-sm text-gray-900 dark:text-gray-100">
+					<dd class="mt-1 font-mono text-sm text-gray-900 dark:text-zinc-100">
 						{lastAttemptedRevision}
 					</dd>
 				</div>
@@ -41,8 +41,8 @@
 
 			{#if lastHandledReconcileAt}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Last Reconciled</dt>
-					<dd class="mt-1 text-sm text-gray-900 dark:text-gray-100">
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Last Reconciled</dt>
+					<dd class="mt-1 text-sm text-gray-900 dark:text-zinc-100">
 						{formatTimestamp(lastHandledReconcileAt)}
 					</dd>
 				</div>

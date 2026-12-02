@@ -11,7 +11,7 @@
 </script>
 
 <div class={span === 2 ? 'sm:col-span-2' : ''}>
-	<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">{label}</dt>
+	<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">{label}</dt>
 	<dd class="mt-1">
 		{@render children()}
 	</dd>

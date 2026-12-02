@@ -28,7 +28,7 @@
 	let { label, tone = 'gray', size = 'xs', icon, class: className = '' }: Props = $props();
 
 	const toneClasses: Record<Tone, string> = {
-		gray: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300',
+		gray: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300',
 		green: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
 		blue: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300',
 		red: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',

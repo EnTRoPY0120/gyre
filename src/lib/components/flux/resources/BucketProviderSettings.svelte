@@ -18,7 +18,7 @@
 
 {#if bucketName}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Bucket Name</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Bucket Name</dt>
 		<dd class="mt-1">
 			<span
 				class="inline-flex items-center gap-1.5 rounded-md bg-amber-100 px-2.5 py-1 text-sm font-medium text-amber-800 dark:bg-amber-900/50 dark:text-amber-300"
@@ -39,10 +39,10 @@
 
 {#if endpoint}
 	<div class="sm:col-span-2">
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">S3 Endpoint</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">S3 Endpoint</dt>
 		<dd class="mt-1">
 			<code
-				class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+				class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 				>{endpoint}</code
 			>
 			{#if insecure}
@@ -65,7 +65,7 @@
 {/if}
 
 <div>
-	<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Provider</dt>
+	<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Provider</dt>
 	<dd class="mt-1">
 		<span
 			class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium {provider === 'aws'
@@ -74,7 +74,7 @@
 					? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300'
 					: provider === 'azure'
 						? 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300'
-						: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'}"
+						: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300'}"
 		>
 			{provider}
 		</span>
@@ -83,7 +83,7 @@
 
 {#if region}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Region</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Region</dt>
 		<dd class="mt-1">
 			<span
 				class="inline-flex items-center rounded-md bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300"
@@ -96,10 +96,10 @@
 
 {#if prefix}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Prefix</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Prefix</dt>
 		<dd class="mt-1">
 			<code
-				class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+				class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 				>{prefix}</code
 			>
 		</dd>

@@ -11,8 +11,8 @@
 </script>
 
 {#if valuesFrom && valuesFrom.length > 0}
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Values From</h3>
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Values From</h3>
 		<div class="flex flex-wrap gap-2">
 			{#each valuesFrom as source (source.name)}
 				<span
@@ -27,8 +27,8 @@
 {/if}
 
 {#if values && Object.keys(values).length > 0}
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Inline Values</h3>
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Inline Values</h3>
 		<pre class="overflow-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100"><code
 				>{JSON.stringify(values, null, 2)}</code
 			></pre>

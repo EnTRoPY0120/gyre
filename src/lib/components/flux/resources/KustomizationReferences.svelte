@@ -43,14 +43,14 @@
 	<DetailSection title="Health Checks">
 		<div class="space-y-2">
 			{#each healthChecks as check (`${check.kind}-${check.name}-${check.namespace}`)}
-				<div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-700/50">
+				<div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-zinc-800/50">
 					<span
-						class="inline-flex items-center rounded-md bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-gray-600 dark:text-gray-300"
+						class="inline-flex items-center rounded-md bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-zinc-700 dark:text-zinc-300"
 					>
 						{check.kind}
 					</span>
-					<span class="text-sm text-gray-900 dark:text-gray-100">{check.name}</span>
-					<span class="text-sm text-gray-500 dark:text-gray-400">in {check.namespace}</span>
+					<span class="text-sm text-gray-900 dark:text-zinc-100">{check.name}</span>
+					<span class="text-sm text-gray-500 dark:text-zinc-400">in {check.namespace}</span>
 				</div>
 			{/each}
 		</div>

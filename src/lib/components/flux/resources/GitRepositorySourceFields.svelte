@@ -17,7 +17,7 @@
 
 {#if url}
 	<div class="sm:col-span-2">
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Repository URL</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Repository URL</dt>
 		<dd class="mt-1">
 			{#if isSafeUrl}
 				<a
@@ -37,7 +37,7 @@
 					{url}
 				</a>
 			{:else}
-				<span class="text-sm text-gray-900 dark:text-gray-100">{url}</span>
+				<span class="text-sm text-gray-900 dark:text-zinc-100">{url}</span>
 			{/if}
 		</dd>
 	</div>
@@ -45,8 +45,8 @@
 
 {#if ref}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Git Reference</dt>
-		<dd class="mt-1 text-sm text-gray-900 dark:text-gray-100">
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Git Reference</dt>
+		<dd class="mt-1 text-sm text-gray-900 dark:text-zinc-100">
 			{#if ref.branch}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-md bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 dark:bg-purple-900/50 dark:text-purple-300"
@@ -83,7 +83,7 @@
 				</span>
 			{:else if ref.commit}
 				<span
-					class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 font-mono text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+					class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 font-mono text-xs text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 				>
 					{ref.commit.substring(0, 12)}
 				</span>
@@ -94,6 +94,6 @@
 
 {#if interval}
 	<DetailField label="Sync Interval">
-		<span class="text-sm text-gray-900 dark:text-gray-100">{interval}</span>
+		<span class="text-sm text-gray-900 dark:text-zinc-100">{interval}</span>
 	</DetailField>
 {/if}

@@ -18,14 +18,14 @@
 </script>
 
 {#if timeout || secretRef || suspend !== undefined || ignore}
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 			Advanced Configuration
 		</h3>
 		<dl class="grid gap-4 sm:grid-cols-2">
 			{#if timeout}
 				<DetailField label="Timeout">
-					<span class="text-sm text-gray-900 dark:text-gray-100">{timeout}</span>
+					<span class="text-sm text-gray-900 dark:text-zinc-100">{timeout}</span>
 				</DetailField>
 			{/if}
 
@@ -43,10 +43,10 @@
 
 			{#if ignore}
 				<div class="sm:col-span-2">
-					<dt class="mb-1 text-sm font-medium text-gray-500 dark:text-gray-400">Ignore Patterns</dt>
+					<dt class="mb-1 text-sm font-medium text-gray-500 dark:text-zinc-400">Ignore Patterns</dt>
 					<dd>
 						<pre
-							class="overflow-auto rounded-lg bg-gray-50 p-3 text-sm text-gray-800 dark:bg-gray-900/50 dark:text-gray-200"
+							class="overflow-auto rounded-lg bg-gray-50 p-3 text-sm text-gray-800 dark:bg-zinc-950/50 dark:text-zinc-200"
 						><code>{ignore}</code></pre
 						>
 					</dd>

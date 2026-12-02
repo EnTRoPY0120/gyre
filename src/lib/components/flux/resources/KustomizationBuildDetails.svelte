@@ -13,8 +13,8 @@
 
 {#if patches && patches.length > 0}
 	<DetailSection title="Patches">
-		<p class="text-sm text-gray-600 dark:text-gray-400">
-			<span class="font-medium text-gray-900 dark:text-gray-100">{patches.length}</span> patch(es)
+		<p class="text-sm text-gray-600 dark:text-zinc-400">
+			<span class="font-medium text-gray-900 dark:text-zinc-100">{patches.length}</span> patch(es)
 			configured
 		</p>
 	</DetailSection>

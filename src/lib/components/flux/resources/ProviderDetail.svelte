@@ -41,7 +41,7 @@
 			},
 			github: {
 				label: 'GitHub',
-				color: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+				color: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300'
 			},
 			gitlab: {
 				label: 'GitLab',
@@ -61,11 +61,11 @@
 			},
 			generic: {
 				label: 'Generic Webhook',
-				color: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+				color: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300'
 			},
 			'generic-hmac': {
 				label: 'Generic (HMAC)',
-				color: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+				color: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300'
 			},
 			telegram: {
 				label: 'Telegram',
@@ -76,20 +76,20 @@
 				color: 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300'
 			}
 		};
-		return typeMap[type || ''] || { label: type || 'Unknown', color: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300' };
+		return typeMap[type || ''] || { label: type || 'Unknown', color: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300' };
 	});
 </script>
 
 <div class="space-y-6">
 	<!-- Provider Configuration -->
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 			Provider Configuration
 		</h3>
 		<dl class="grid gap-4 sm:grid-cols-2">
 			{#if type}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Provider Type</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Provider Type</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium {providerTypeInfo.color}"
@@ -110,7 +110,7 @@
 
 			{#if channel}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Channel</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Channel</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-300"
@@ -123,10 +123,10 @@
 
 			{#if address}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Webhook Address</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Webhook Address</dt>
 					<dd class="mt-1">
 						<code
-							class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+							class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 							>{address}</code
 						>
 					</dd>
@@ -135,8 +135,8 @@
 
 			{#if username}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Username</dt>
-					<dd class="mt-1 text-sm text-gray-900 dark:text-gray-100">{username}</dd>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Username</dt>
+					<dd class="mt-1 text-sm text-gray-900 dark:text-zinc-100">{username}</dd>
 				</div>
 			{/if}
 
@@ -146,10 +146,10 @@
 
 			{#if proxy}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Proxy URL</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Proxy URL</dt>
 					<dd class="mt-1">
 						<code
-							class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+							class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 							>{proxy}</code
 						>
 					</dd>
@@ -167,9 +167,9 @@
 	<!-- Secrets & Authentication -->
 	{#if secretRef || certSecretRef}
 		<div
-			class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800"
+			class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"
 		>
-			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 				Secrets & Authentication
 			</h3>
 			<dl class="grid gap-4 sm:grid-cols-2">

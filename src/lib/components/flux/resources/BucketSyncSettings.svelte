@@ -19,13 +19,13 @@
 
 {#if interval}
 	<DetailField label="Sync Interval">
-		<span class="text-sm text-gray-900 dark:text-gray-100">{interval}</span>
+		<span class="text-sm text-gray-900 dark:text-zinc-100">{interval}</span>
 	</DetailField>
 {/if}
 
 {#if timeout}
 	<DetailField label="Timeout">
-		<span class="text-sm text-gray-900 dark:text-gray-100">{timeout}</span>
+		<span class="text-sm text-gray-900 dark:text-zinc-100">{timeout}</span>
 	</DetailField>
 {/if}
 

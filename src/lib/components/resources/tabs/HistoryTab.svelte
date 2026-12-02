@@ -14,13 +14,13 @@
 </script>
 
 <div
-	class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800"
+	class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"
 >
 	<div class="mb-4 flex items-center justify-between">
-		<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Version History</h3>
+		<h3 class="text-lg font-semibold text-gray-900 dark:text-zinc-100">Version History</h3>
 		<button
 			type="button"
-			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 			onclick={onRefresh}
 			disabled={loading}
 			aria-label="Refresh history"

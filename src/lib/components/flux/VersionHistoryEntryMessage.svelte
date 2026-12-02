@@ -17,7 +17,7 @@
 
 <VersionHistoryEntryPreview {entry} {expanded} {onToggle} />
 <VersionHistoryEntryDetails {entry} {expanded} />
-<p class="mt-2 text-xs text-gray-400 dark:text-gray-500">
+<p class="mt-2 text-xs text-gray-400 dark:text-zinc-500">
 	{formatDistanceToNow(new Date(entry.reconcileCompletedAt), { addSuffix: true })}
 	· {new Date(entry.reconcileCompletedAt).toLocaleString()}
 </p>

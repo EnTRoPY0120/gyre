@@ -20,7 +20,7 @@
 </script>
 
 {#if hasPreview}
-	<p class="mt-2 text-sm text-gray-700 dark:text-gray-300">
+	<p class="mt-2 text-sm text-gray-700 dark:text-zinc-300">
 		{#if entry.readyReason}
 			<span class="font-medium">{entry.readyReason}:</span>
 		{/if}

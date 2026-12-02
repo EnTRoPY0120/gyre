@@ -48,7 +48,7 @@
 {:else if error}
 	<TabStateMessage title="Failed to load logs" message={error} onRetry={onRefresh} />
 {:else if !logs && !loading}
-	<div class="py-12 text-center text-gray-500 dark:text-gray-400">
+	<div class="py-12 text-center text-gray-500 dark:text-zinc-400">
 		No relevant logs found in the controller for this resource.
 	</div>
 {:else}

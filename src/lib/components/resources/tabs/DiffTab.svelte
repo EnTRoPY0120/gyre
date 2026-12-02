@@ -39,7 +39,7 @@
 	}
 </script>
 
-<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
+<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
 	<DiffTabHeader
 		diffsCount={diffs.length}
 		{loading}
@@ -54,7 +54,7 @@
 	{:else if error}
 		<DiffTabError {error} {onRefresh} />
 	{:else if diffs.length === 0 && !loading}
-		<div class="py-12 text-center text-gray-500 dark:text-gray-400">
+		<div class="py-12 text-center text-gray-500 dark:text-zinc-400">
 			No resources found in this Kustomization to compare.
 		</div>
 	{:else}
