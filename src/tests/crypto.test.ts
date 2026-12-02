@@ -72,27 +72,41 @@ describe('Encryption Module', () => {
 	});
 
 	describe('auth tag validation (tamper detection)', () => {
-		test('throws on tampered ciphertext', () => {
+		/**
+		 * Flip every bit of the first byte of a hex string. Overwriting it with a
+		 * fixed value (say `ff`) changes nothing when the random byte already has
+		 * that value, which made these tests fail about 1 run in 256.
+		 */
+		const flipFirstByte = (hex: string) =>
+			(parseInt(hex.slice(0, 2), 16) ^ 0xff).toString(16).padStart(2, '0') + hex.slice(2);
+
+		/** Encrypt, then tamper with one part: 0 = IV, 1 = ciphertext, 2 = auth tag. */
+		function tamperWith(part: 0 | 1 | 2): string {
 			const encrypted = cryptoModule.encryptSecret('sensitive-data');
 			const parts = encrypted.split(':');
-			const tampered = parts[0] + ':' + 'ff' + parts[1].slice(2) + ':' + parts[2];
-			expect(() => cryptoModule.decryptSecret(tampered)).toThrow();
+			parts[part] = flipFirstByte(parts[part]);
+			const tampered = parts.join(':');
+			expect(tampered).not.toBe(encrypted);
+			return tampered;
+		}
+
+		test('flipFirstByte always changes the byte', () => {
+			for (const byte of ['00', '7f', 'ff', 'a5']) {
+				expect(flipFirstByte(`${byte}12`).slice(0, 2)).not.toBe(byte);
+			}
+			expect(flipFirstByte('ff12')).toBe('0012');
+		});
+
+		test('throws on tampered ciphertext', () => {
+			expect(() => cryptoModule.decryptSecret(tamperWith(1))).toThrow();
 		});
 
 		test('throws on tampered auth tag', () => {
-			const encrypted = cryptoModule.encryptSecret('sensitive-data');
-			const parts = encrypted.split(':');
-			const tamperedTag = '0'.repeat(32);
-			const tampered = parts[0] + ':' + parts[1] + ':' + tamperedTag;
-			expect(() => cryptoModule.decryptSecret(tampered)).toThrow();
+			expect(() => cryptoModule.decryptSecret(tamperWith(2))).toThrow();
 		});
 
 		test('throws on tampered IV', () => {
-			const encrypted = cryptoModule.encryptSecret('sensitive-data');
-			const parts = encrypted.split(':');
-			const tamperedIv = '0'.repeat(32);
-			const tampered = tamperedIv + ':' + parts[1] + ':' + parts[2];
-			expect(() => cryptoModule.decryptSecret(tampered)).toThrow();
+			expect(() => cryptoModule.decryptSecret(tamperWith(0))).toThrow();
 		});
 	});
 
