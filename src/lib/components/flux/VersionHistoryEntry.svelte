@@ -28,13 +28,13 @@
 	<div class="relative flex flex-col items-center">
 		<div
 			class={cn(
-				'h-3 w-3 rounded-full ring-4 ring-white dark:ring-gray-900',
+				'h-3 w-3 rounded-full ring-4 ring-white dark:ring-zinc-950',
 				getStatusDotClass(entry.status)
 			)}
 			aria-hidden="true"
 		></div>
 		{#if index < total - 1}
-			<div class="h-full w-0.5 flex-1 bg-gray-200 dark:bg-gray-700" aria-hidden="true"></div>
+			<div class="h-full w-0.5 flex-1 bg-gray-200 dark:bg-zinc-800" aria-hidden="true"></div>
 		{/if}
 	</div>
 
@@ -44,7 +44,7 @@
 			'flex-1 rounded-lg border p-4 transition-all',
 			entry.status === 'failure'
 				? 'border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-900/10'
-				: 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800',
+				: 'border-gray-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
 			'hover:border-primary/30'
 		)}
 	>

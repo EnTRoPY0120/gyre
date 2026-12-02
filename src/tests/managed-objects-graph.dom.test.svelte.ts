@@ -78,7 +78,7 @@ describe('ManagedObjectsGraph', () => {
 	test('draws the Flux object as the root, its objects, and collapses big subtrees', async () => {
 		const target = await renderGraph();
 		expect(nodeKinds(target)).toEqual(['Kustomization', 'ConfigMap', 'Secret', 'StatefulSet']);
-		expect(target.querySelectorAll('path')).toHaveLength(3);
+		expect(target.querySelectorAll('path[data-edge]')).toHaveLength(3);
 
 		const toggle = button(target, 'Expand StatefulSet db');
 		expect(toggle?.textContent).toContain('+8');
@@ -93,12 +93,46 @@ describe('ManagedObjectsGraph', () => {
 	test('colours nodes by health', async () => {
 		const target = await renderGraph();
 		const dot = (kind: string) =>
-			target
-				.querySelector(`[data-kind="${kind}"] circle[data-health]`)
-				?.getAttribute('data-health');
+			target.querySelector(`[data-kind="${kind}"] [data-health]`)?.getAttribute('data-health');
 		expect(dot('ConfigMap')).toBe('healthy');
 		expect(dot('StatefulSet')).toBe('progressing');
 		expect(dot('Secret')).toBe('not-read');
+	});
+
+	test('marks the path to a failure and lists the health states in the legend', async () => {
+		const target = await renderGraph();
+		const failing = [...target.querySelectorAll('path[data-failing]')].map((edge) =>
+			edge.getAttribute('data-edge')
+		);
+		expect(failing).toEqual([`__root__->${statefulSet.id}`]);
+		const legend = target.querySelector('[data-testid="graph-legend"]')?.textContent ?? '';
+		expect(legend).toContain('Healthy');
+		expect(legend).toContain('Progressing');
+		expect(legend).toContain('Not read');
+		expect(legend).toContain('Path to a failure');
+		expect(legend).not.toContain('Missing');
+	});
+
+	test('hovering or selecting a node dims everything outside its branch', async () => {
+		const target = await renderGraph();
+		const opacity = (kind: string) =>
+			target.querySelector(`[data-kind="${kind}"]`)?.getAttribute('opacity');
+		expect(opacity('ConfigMap')).toBe('1');
+
+		const configMap = button(target, 'ConfigMap settings: Healthy');
+		configMap?.dispatchEvent(new PointerEvent('pointerenter'));
+		flushSync();
+		expect(opacity('ConfigMap')).toBe('1');
+		expect(opacity('Kustomization')).toBe('1');
+		expect(opacity('StatefulSet')).toBe('0.35');
+
+		configMap?.dispatchEvent(new PointerEvent('pointerleave'));
+		flushSync();
+		expect(opacity('StatefulSet')).toBe('1');
+
+		click(button(target, 'StatefulSet db: Progressing'));
+		expect(opacity('ConfigMap')).toBe('0.35');
+		expect(opacity('StatefulSet')).toBe('1');
 	});
 
 	test('clicking a node opens its details; Escape and Close dismiss them', async () => {

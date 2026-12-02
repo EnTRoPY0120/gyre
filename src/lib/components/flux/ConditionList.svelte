@@ -15,21 +15,21 @@
 		if (status === 'False') {
 			return 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300';
 		}
-		return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
+		return 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300';
 	}
 </script>
 
 <div>
 	{#if conditions.length === 0}
-		<p class="text-sm text-gray-500 dark:text-gray-400 py-2">No conditions available</p>
+		<p class="text-sm text-gray-500 dark:text-zinc-400 py-2">No conditions available</p>
 	{:else}
-		<div class="divide-y divide-gray-100 dark:divide-gray-700/50">
+		<div class="divide-y divide-gray-100 dark:divide-zinc-800/50">
 			{#each conditions as condition (condition.type)}
 				<div class="py-3 first:pt-0 last:pb-0">
 					<div class="flex items-start justify-between">
 						<div class="flex-1">
 							<div class="flex items-center gap-2">
-								<h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
+								<h4 class="text-sm font-semibold text-gray-900 dark:text-zinc-100">
 									{condition.type}
 								</h4>
 								<span
@@ -40,10 +40,10 @@
 							</div>
 
 							{#if condition.message}
-								<p class="mt-1 text-sm text-gray-600 dark:text-gray-300">{condition.message}</p>
+								<p class="mt-1 text-sm text-gray-600 dark:text-zinc-300">{condition.message}</p>
 							{/if}
 
-							<div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+							<div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-zinc-400">
 								{#if condition.reason}
 									<span>
 										<span class="font-medium">Reason:</span>

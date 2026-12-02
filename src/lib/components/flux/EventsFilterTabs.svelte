@@ -20,8 +20,8 @@
 	<button
 		type="button"
 		class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors {activeFilter === 'all'
-			? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
-			: 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600'}"
+			? 'bg-gray-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+			: 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'}"
 		onclick={() => onFilterChange('all')}
 	>
 		All ({totalCount})

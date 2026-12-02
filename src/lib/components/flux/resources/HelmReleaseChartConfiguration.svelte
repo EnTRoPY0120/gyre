@@ -5,12 +5,12 @@
 </script>
 
 
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Chart Configuration</h3>
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Chart Configuration</h3>
 		<dl class="grid gap-4 sm:grid-cols-2">
 			{#if chart?.spec?.chart}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Chart Name</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Chart Name</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-300"
@@ -31,7 +31,7 @@
 
 			{#if chart?.spec?.version}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Chart Version</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Chart Version</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center rounded-md bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 dark:bg-purple-900/50 dark:text-purple-300"
@@ -44,17 +44,17 @@
 
 			{#if chart?.spec?.sourceRef}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Source Reference</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Source Reference</dt>
 					<dd class="mt-1 flex items-center gap-2">
 						<span
-							class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+							class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-zinc-800 dark:text-zinc-300"
 						>
 							{chart.spec.sourceRef.kind}
 						</span>
-						<span class="text-sm text-gray-900 dark:text-gray-100">
+						<span class="text-sm text-gray-900 dark:text-zinc-100">
 							{chart.spec.sourceRef.name}
 							{#if chart.spec.sourceRef.namespace}
-								<span class="text-gray-500 dark:text-gray-400"
+								<span class="text-gray-500 dark:text-zinc-400"
 									>({chart.spec.sourceRef.namespace})</span
 								>
 							{/if}

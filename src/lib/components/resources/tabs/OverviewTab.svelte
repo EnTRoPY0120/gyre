@@ -20,8 +20,8 @@
 		<ResourceSpecificDetail {resource} {resourceType} />
 
 		<!-- Conditions Card -->
-		<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Conditions</h3>
+		<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Conditions</h3>
 			<ConditionList {conditions} />
 		</div>
 	</div>
@@ -29,8 +29,8 @@
 	<!-- Sidebar Column -->
 	<div class="space-y-6 lg:col-span-1">
 		<!-- Metadata Card -->
-		<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Metadata</h3>
+		<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Metadata</h3>
 			<ResourceMetadata metadata={resource.metadata} />
 		</div>
 	</div>

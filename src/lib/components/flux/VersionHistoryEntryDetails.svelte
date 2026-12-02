@@ -11,11 +11,11 @@
 </script>
 
 {#if expanded}
-	<div class="mt-3 space-y-2 rounded-md bg-gray-50 p-3 dark:bg-gray-900/50">
+	<div class="mt-3 space-y-2 rounded-md bg-gray-50 p-3 dark:bg-zinc-950/50">
 		{#if entry.readyMessage}
 			<div>
-				<p class="text-xs font-medium text-gray-500 dark:text-gray-400">Message:</p>
-				<p class="mt-1 whitespace-pre-wrap text-sm text-gray-700 dark:text-gray-300">
+				<p class="text-xs font-medium text-gray-500 dark:text-zinc-400">Message:</p>
+				<p class="mt-1 whitespace-pre-wrap text-sm text-gray-700 dark:text-zinc-300">
 					{entry.readyMessage}
 				</p>
 			</div>

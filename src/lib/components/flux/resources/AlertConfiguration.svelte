@@ -15,12 +15,12 @@
 	} = $props();
 </script>
 
-<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-	<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Alert Configuration</h3>
+<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+	<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Alert Configuration</h3>
 	<dl class="grid gap-4 sm:grid-cols-2">
 		{#if providerRef}
 			<div>
-				<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">
+				<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">
 					Notification Provider
 				</dt>
 				<dd class="mt-1">
@@ -43,7 +43,7 @@
 
 		{#if eventSeverity}
 			<div>
-				<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Event Severity</dt>
+				<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Event Severity</dt>
 				<dd class="mt-1">
 					<span
 						class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium {eventSeverity ===
@@ -51,7 +51,7 @@
 							? 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300'
 							: eventSeverity === 'info'
 								? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300'
-								: 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'}"
+								: 'bg-gray-100 text-gray-800 dark:bg-zinc-800 dark:text-zinc-300'}"
 					>
 						{eventSeverity}
 					</span>
@@ -67,8 +67,8 @@
 
 		{#if summary}
 			<div class="sm:col-span-2">
-				<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Summary</dt>
-				<dd class="mt-1 text-sm text-gray-900 dark:text-gray-100">{summary}</dd>
+				<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Summary</dt>
+				<dd class="mt-1 text-sm text-gray-900 dark:text-zinc-100">{summary}</dd>
 			</div>
 		{/if}
 	</dl>

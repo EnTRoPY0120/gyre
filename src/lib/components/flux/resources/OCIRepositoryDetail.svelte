@@ -39,8 +39,8 @@
 
 <div class="space-y-6">
 	<!-- OCI Source Configuration -->
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 			OCI Source Configuration
 		</h3>
 		<dl class="grid gap-4 sm:grid-cols-2">

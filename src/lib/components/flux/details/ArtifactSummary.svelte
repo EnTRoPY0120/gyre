@@ -24,19 +24,19 @@
 	<DetailGrid>
 		{#if artifact.revision}
 			<DetailField label="Revision" span={2}>
-				<span class="font-mono text-sm text-gray-900 dark:text-gray-100">{artifact.revision}</span>
+				<span class="font-mono text-sm text-gray-900 dark:text-zinc-100">{artifact.revision}</span>
 			</DetailField>
 		{/if}
 
 		{#if observedChartName}
 			<DetailField label="Observed Chart Name">
-				<span class="text-sm text-gray-900 dark:text-gray-100">{observedChartName}</span>
+				<span class="text-sm text-gray-900 dark:text-zinc-100">{observedChartName}</span>
 			</DetailField>
 		{/if}
 
 		{#if artifact.lastUpdateTime}
 			<DetailField label="Last Updated">
-				<span class="text-sm text-gray-900 dark:text-gray-100">
+				<span class="text-sm text-gray-900 dark:text-zinc-100">
 					{formatTimestamp(artifact.lastUpdateTime)}
 				</span>
 			</DetailField>
@@ -44,7 +44,7 @@
 
 		{#if showPath && artifact.path}
 			<DetailField label="Path">
-				<span class="font-mono text-sm text-gray-900 dark:text-gray-100">{artifact.path}</span>
+				<span class="font-mono text-sm text-gray-900 dark:text-zinc-100">{artifact.path}</span>
 			</DetailField>
 		{/if}
 	</DetailGrid>

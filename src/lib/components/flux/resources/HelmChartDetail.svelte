@@ -44,14 +44,14 @@
 
 <div class="space-y-6">
 	<!-- Chart Configuration -->
-	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 			Chart Configuration
 		</h3>
 		<dl class="grid gap-4 sm:grid-cols-2">
 			{#if chart}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Chart Name</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Chart Name</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-2.5 py-1 text-sm font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-300"
@@ -72,7 +72,7 @@
 
 			{#if version}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Version Constraint</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Version Constraint</dt>
 					<dd class="mt-1">
 						<span
 							class="inline-flex items-center rounded-md bg-purple-100 px-2 py-1 text-xs font-medium text-purple-800 dark:bg-purple-900/50 dark:text-purple-300"
@@ -85,17 +85,17 @@
 
 			{#if sourceRef}
 				<div class="sm:col-span-2">
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Source Reference</dt>
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Source Reference</dt>
 					<dd class="mt-1 flex items-center gap-2">
 						<span
-							class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-gray-700 dark:text-gray-300"
+							class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-zinc-800 dark:text-zinc-300"
 						>
 							{sourceRef.kind}
 						</span>
-						<span class="text-sm text-gray-900 dark:text-gray-100">
+						<span class="text-sm text-gray-900 dark:text-zinc-100">
 							{sourceRef.name}
 							{#if sourceRef.namespace}
-								<span class="text-gray-500 dark:text-gray-400">({sourceRef.namespace})</span>
+								<span class="text-gray-500 dark:text-zinc-400">({sourceRef.namespace})</span>
 							{/if}
 						</span>
 					</dd>
@@ -104,13 +104,13 @@
 
 			{#if interval}
 				<DetailField label="Sync Interval">
-					<span class="text-sm text-gray-900 dark:text-gray-100">{interval}</span>
+					<span class="text-sm text-gray-900 dark:text-zinc-100">{interval}</span>
 				</DetailField>
 			{/if}
 
 			{#if reconcileStrategy}
 				<div>
-					<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">
+					<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">
 						Reconcile Strategy
 					</dt>
 					<dd class="mt-1">
@@ -134,14 +134,14 @@
 	<!-- Values Files -->
 	{#if allValues.length > 0}
 		<div
-			class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800"
+			class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"
 		>
-			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">Values Files</h3>
+			<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Values Files</h3>
 			<div class="space-y-2">
 				{#each allValues as file (file)}
-					<div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-700/50">
+					<div class="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-zinc-800/50">
 						<svg
-							class="h-4 w-4 text-gray-400 dark:text-gray-500"
+							class="h-4 w-4 text-gray-400 dark:text-zinc-500"
 							fill="none"
 							stroke="currentColor"
 							viewBox="0 0 24 24"
@@ -153,7 +153,7 @@
 								d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
 							/>
 						</svg>
-						<code class="text-sm text-gray-900 dark:text-gray-100">{file}</code>
+						<code class="text-sm text-gray-900 dark:text-zinc-100">{file}</code>
 					</div>
 				{/each}
 			</div>

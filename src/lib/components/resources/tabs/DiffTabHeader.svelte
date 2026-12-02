@@ -18,9 +18,9 @@
 
 <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 	<div class="flex flex-col gap-1">
-		<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Resource Drift</h3>
+		<h3 class="text-lg font-semibold text-gray-900 dark:text-zinc-100">Resource Drift</h3>
 		{#if timestamp}
-			<div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+			<div class="flex items-center gap-2 text-xs text-gray-500 dark:text-zinc-400">
 				<span>Last checked: {new Date(timestamp).toLocaleTimeString()}</span>
 				{#if revision}
 					<span class="font-mono text-[10px]">@ {revision.slice(0, 8)}</span>
@@ -32,7 +32,7 @@
 		{#if diffsCount > 0 && !loading}
 			<button
 				type="button"
-				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 				onclick={onExport}
 				aria-label="Export drift report"
 			>
@@ -49,7 +49,7 @@
 		{/if}
 		<button
 			type="button"
-			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 			onclick={onRefresh}
 			disabled={loading}
 			aria-label="Refresh drift analysis"

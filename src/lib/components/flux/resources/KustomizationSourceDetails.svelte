@@ -37,10 +37,10 @@
 					</svg>
 					{sourceRef.kind}
 				</span>
-				<span class="ml-2 text-sm text-gray-900 dark:text-gray-100">
+				<span class="ml-2 text-sm text-gray-900 dark:text-zinc-100">
 					{sourceRef.name}
 					{#if sourceRef.namespace}
-						<span class="text-gray-500 dark:text-gray-400">({sourceRef.namespace})</span>
+						<span class="text-gray-500 dark:text-zinc-400">({sourceRef.namespace})</span>
 					{/if}
 				</span>
 			</DetailField>
@@ -49,7 +49,7 @@
 		{#if path}
 			<DetailField label="Path">
 				<code
-					class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+					class="rounded bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 					>{path}</code
 				>
 			</DetailField>

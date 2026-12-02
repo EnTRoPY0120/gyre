@@ -105,7 +105,7 @@
 	{@const route = fluxResourceRoute(item)}
 	{@const open = expanded.has(item.id)}
 	<tr
-		class="border-t border-gray-100 align-top dark:border-gray-700/60"
+		class="border-t border-gray-100 align-top dark:border-zinc-800/60"
 		data-testid="managed-object-row"
 		data-kind={item.kind}
 		data-depth={depth}
@@ -114,7 +114,7 @@
 			{#if hasDetails(item)}
 				<button
 					type="button"
-					class="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+					class="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
 					aria-expanded={open}
 					aria-label="{open ? 'Collapse' : 'Expand'} {item.kind} {item.name}"
 					onclick={() => toggle(item.id)}
@@ -131,7 +131,7 @@
 				</button>
 			{/if}
 		</td>
-		<td class="py-2 pr-4 text-sm whitespace-nowrap text-gray-600 dark:text-gray-400">
+		<td class="py-2 pr-4 text-sm whitespace-nowrap text-gray-600 dark:text-zinc-400">
 			{item.kind}
 		</td>
 		<td class="max-w-xs py-2 pr-4 text-sm">
@@ -141,25 +141,25 @@
 					href={resolve('/resources/[type]/[namespace]/[name]', route)}>{item.name}</a
 				>
 			{:else}
-				<span class="font-medium break-all text-gray-900 dark:text-gray-100">{item.name}</span>
+				<span class="font-medium break-all text-gray-900 dark:text-zinc-100">{item.name}</span>
 			{/if}
 			{#if item.namespace}
-				<div class="text-xs text-gray-500 dark:text-gray-400">{item.namespace}</div>
+				<div class="text-xs text-gray-500 dark:text-zinc-400">{item.namespace}</div>
 			{/if}
 		</td>
 		<td class="py-2 pr-4">{@render badge(item)}</td>
-		<td class="py-2 pr-4 text-sm break-words text-gray-600 dark:text-gray-400">
+		<td class="py-2 pr-4 text-sm break-words text-gray-600 dark:text-zinc-400">
 			{describeManagedObject(item)}
 		</td>
-		<td class="py-2 pr-3 text-right text-xs whitespace-nowrap text-gray-500 dark:text-gray-400">
+		<td class="py-2 pr-3 text-right text-xs whitespace-nowrap text-gray-500 dark:text-zinc-400">
 			{item.createdAt ? formatTimestamp(item.createdAt) : ''}
 		</td>
 	</tr>
 	{#if open}
 		{#if item.conditions?.length || item.labels || item.childrenError}
-			<tr class="bg-gray-50/60 dark:bg-gray-900/30">
+			<tr class="bg-gray-50/60 dark:bg-zinc-950/30">
 				<td></td>
-				<td colspan="5" class="py-2 pr-3 text-xs text-gray-600 dark:text-gray-400">
+				<td colspan="5" class="py-2 pr-3 text-xs text-gray-600 dark:text-zinc-400">
 					{#if item.childrenError}
 						<p class="mb-2 text-amber-700 dark:text-amber-400">
 							Could not list Pods: {item.childrenError}
@@ -169,7 +169,7 @@
 						<ul class="mb-2 space-y-1" aria-label="Conditions">
 							{#each item.conditions as condition, index (`${condition.type}-${index}`)}
 								<li>
-									<span class="font-medium text-gray-800 dark:text-gray-200"
+									<span class="font-medium text-gray-800 dark:text-zinc-200"
 										>{condition.type}={condition.status}</span
 									>
 									{#if condition.reason}<span> · {condition.reason}</span>{/if}
@@ -182,7 +182,7 @@
 						<div class="flex flex-wrap gap-1" aria-label="Labels">
 							{#each Object.entries(item.labels) as [key, value] (key)}
 								<span
-									class="rounded bg-gray-100 px-1.5 py-0.5 font-mono break-all dark:bg-gray-800"
+									class="rounded bg-gray-100 px-1.5 py-0.5 font-mono break-all dark:bg-zinc-900"
 									>{key}={value}</span
 								>
 							{/each}
@@ -199,7 +199,7 @@
 				<td></td>
 				<td
 					colspan="5"
-					class="py-1 text-xs text-gray-500 dark:text-gray-400"
+					class="py-1 text-xs text-gray-500 dark:text-zinc-400"
 					style="padding-left: {(depth + 1) * 1.25}rem"
 				>
 					Showing the first {item.children?.length} only.
@@ -210,13 +210,13 @@
 {/snippet}
 
 <div
-	class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 dark:border-gray-700 dark:bg-gray-800"
+	class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900"
 >
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<div>
-			<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Managed objects</h3>
+			<h3 class="text-lg font-semibold text-gray-900 dark:text-zinc-100">Managed objects</h3>
 			{#if fetched && updatedAt}
-				<p class="text-xs text-gray-500 dark:text-gray-400">
+				<p class="text-xs text-gray-500 dark:text-zinc-400">
 					Updated {updatedAt}{pollIntervalMs > 0
 						? ` · refreshes every ${Math.round(pollIntervalMs / 1000)}s`
 						: ''}
@@ -225,7 +225,7 @@
 		</div>
 		<div class="flex items-center gap-2">
 		<div
-			class="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-gray-600"
+			class="inline-flex rounded-md border border-gray-200 p-0.5 dark:border-zinc-700"
 			role="group"
 			aria-label="View"
 		>
@@ -233,8 +233,8 @@
 				<button
 					type="button"
 					class="rounded px-3 py-1 text-sm font-medium transition-colors {view === option.id
-						? 'bg-gray-900 text-white dark:bg-gray-100 dark:text-gray-900'
-						: 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'}"
+						? 'bg-gray-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+						: 'text-gray-600 hover:bg-gray-100 dark:text-zinc-300 dark:hover:bg-zinc-800'}"
 					aria-pressed={view === option.id}
 					onclick={() => onViewChange(option.id as ManagedObjectsView)}>{option.label}</button
 				>
@@ -242,7 +242,7 @@
 		</div>
 		<button
 			type="button"
-			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+			class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 			onclick={onRefresh}
 			disabled={loading}
 			aria-label="Refresh managed objects"
@@ -275,11 +275,11 @@
 			{/each}
 		</div>
 	{:else if !data.inventoryAvailable}
-		<p class="rounded-md bg-gray-50 p-4 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-400">
+		<p class="rounded-md bg-gray-50 p-4 text-sm text-gray-600 dark:bg-zinc-950/40 dark:text-zinc-400">
 			This resource has no inventory yet. It appears after the first successful reconciliation.
 		</p>
 	{:else if data.items.length === 0}
-		<p class="rounded-md bg-gray-50 p-4 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-400">
+		<p class="rounded-md bg-gray-50 p-4 text-sm text-gray-600 dark:bg-zinc-950/40 dark:text-zinc-400">
 			This resource does not manage any objects.
 		</p>
 	{:else}
@@ -317,26 +317,26 @@
 		<div class="mb-3 flex flex-wrap items-center gap-3">
 			<input
 				type="search"
-				class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm sm:w-64 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+				class="w-full rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm sm:w-64 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
 				placeholder="Filter by kind, name or namespace"
 				aria-label="Filter managed objects"
 				bind:value={query}
 			/>
-			<label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+			<label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-zinc-300">
 				<input type="checkbox" bind:checked={problemsOnly} />
 				Problems only
 			</label>
 		</div>
 
 		{#if visible.length === 0}
-			<p class="p-4 text-sm text-gray-600 dark:text-gray-400">No objects match the filter.</p>
+			<p class="p-4 text-sm text-gray-600 dark:text-zinc-400">No objects match the filter.</p>
 		{:else if view === 'graph'}
 			<ManagedObjectsGraph root={graphRoot} items={filtered} />
 		{:else}
 			<div class="overflow-x-auto">
 				<table class="w-full min-w-[40rem] text-left">
 					<thead>
-						<tr class="text-xs tracking-wide text-gray-500 uppercase dark:text-gray-400">
+						<tr class="text-xs tracking-wide text-gray-500 uppercase dark:text-zinc-400">
 							<th class="w-8 py-2 pl-3"><span class="sr-only">Expand</span></th>
 							<th class="py-2 pr-4 font-medium">Kind</th>
 							<th class="py-2 pr-4 font-medium">Name</th>

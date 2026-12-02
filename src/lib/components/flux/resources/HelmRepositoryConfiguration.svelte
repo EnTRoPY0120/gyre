@@ -22,14 +22,14 @@
 	} = $props();
 </script>
 
-<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-800">
-	<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
+<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
+	<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">
 		Repository Configuration
 	</h3>
 	<dl class="grid gap-4 sm:grid-cols-2">
 		{#if url}
 			<div class="sm:col-span-2">
-				<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Repository URL</dt>
+				<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Repository URL</dt>
 				<dd class="mt-1">
 					{#if isSafeUrl}
 						<a
@@ -49,14 +49,14 @@
 							{url}
 						</a>
 					{:else}
-						<span class="text-sm text-gray-900 dark:text-gray-100">{url}</span>
+						<span class="text-sm text-gray-900 dark:text-zinc-100">{url}</span>
 					{/if}
 				</dd>
 			</div>
 		{/if}
 
 		<div>
-			<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Repository Type</dt>
+			<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Repository Type</dt>
 			<dd class="mt-1">
 				<span
 					class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium {type ===
@@ -87,7 +87,7 @@
 
 		{#if provider}
 			<div>
-				<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Cloud Provider</dt>
+				<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Cloud Provider</dt>
 				<dd class="mt-1">
 					<span
 						class="inline-flex items-center rounded-md bg-cyan-100 px-2 py-1 text-xs font-medium text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300"

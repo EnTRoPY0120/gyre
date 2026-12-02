@@ -21,5 +21,5 @@
 		Rollback
 	</button>
 {:else if index === 0}
-	<span class="text-xs text-gray-400 dark:text-gray-500">Current</span>
+	<span class="text-xs text-gray-400 dark:text-zinc-500">Current</span>
 {/if}

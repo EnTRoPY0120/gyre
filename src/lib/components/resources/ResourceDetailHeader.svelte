@@ -27,10 +27,10 @@
 	<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div class="flex-1">
 			<div class="flex items-center gap-3">
-				<h1 class="text-2xl font-bold text-gray-900 dark:text-gray-100">{name}</h1>
+				<h1 class="text-2xl font-bold text-gray-900 dark:text-zinc-100">{name}</h1>
 				<button
 					type="button"
-					class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+					class="text-gray-400 hover:text-gray-600 dark:hover:text-zinc-300"
 					onclick={onCopyName}
 					aria-label="Copy resource name"
 				>
@@ -50,15 +50,15 @@
 					generation={resource.metadata?.generation}
 				/>
 			</div>
-			<p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-				{resourceType} in <span class="font-medium text-gray-700 dark:text-gray-300">{namespace}</span>
+			<p class="mt-1 text-sm text-gray-500 dark:text-zinc-400">
+				{resourceType} in <span class="font-medium text-gray-700 dark:text-zinc-300">{namespace}</span>
 			</p>
 		</div>
 
 		<div class="flex flex-wrap items-center gap-2">
 			<button
 				type="button"
-				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 				onclick={onViewInKubectl}
 				aria-label="View in Kubernetes (copy kubectl command)"
 			>

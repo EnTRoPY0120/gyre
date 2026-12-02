@@ -16,10 +16,10 @@
 
 {#if url}
 	<div class="sm:col-span-2">
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">OCI Registry URL</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">OCI Registry URL</dt>
 		<dd class="mt-1">
 			<span
-				class="inline-flex items-center gap-1.5 font-mono text-sm text-gray-900 dark:text-gray-100"
+				class="inline-flex items-center gap-1.5 font-mono text-sm text-gray-900 dark:text-zinc-100"
 			>
 				<svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 					<path
@@ -44,8 +44,8 @@
 
 {#if ref}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">OCI Reference</dt>
-		<dd class="mt-1 text-sm text-gray-900 dark:text-gray-100">
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">OCI Reference</dt>
+		<dd class="mt-1 text-sm text-gray-900 dark:text-zinc-100">
 			{#if ref.tag}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-md bg-blue-100 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-900/50 dark:text-blue-300"
@@ -68,7 +68,7 @@
 				</span>
 			{:else if ref.digest}
 				<span
-					class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 font-mono text-xs text-gray-800 dark:bg-gray-700 dark:text-gray-200"
+					class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-2 py-1 font-mono text-xs text-gray-800 dark:bg-zinc-800 dark:text-zinc-200"
 				>
 					{ref.digest.substring(0, 19)}...
 				</span>
@@ -79,7 +79,7 @@
 
 {#if provider}
 	<div>
-		<dt class="text-sm font-medium text-gray-500 dark:text-gray-400">Cloud Provider</dt>
+		<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Cloud Provider</dt>
 		<dd class="mt-1">
 			<span
 				class="inline-flex items-center rounded-md bg-cyan-100 px-2 py-1 text-xs font-medium text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300"

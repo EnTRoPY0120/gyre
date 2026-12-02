@@ -61,7 +61,7 @@
 	{:else if filteredEvents.length === 0}
 		<div class="flex flex-col items-center justify-center py-12 text-center">
 			<svg
-				class="h-12 w-12 text-gray-300 dark:text-gray-600"
+				class="h-12 w-12 text-gray-300 dark:text-zinc-600"
 				fill="none"
 				stroke="currentColor"
 				viewBox="0 0 24 24"
@@ -73,7 +73,7 @@
 					d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
 				/>
 			</svg>
-			<p class="mt-4 text-sm text-gray-500 dark:text-gray-400">
+			<p class="mt-4 text-sm text-gray-500 dark:text-zinc-400">
 				{filterType === 'all' ? 'No events found for this resource' : `No ${filterType.toLowerCase()} events`}
 			</p>
 		</div>

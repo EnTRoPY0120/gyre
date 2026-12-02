@@ -1,14 +1,14 @@
 <script lang="ts">
 	const LEVEL_OPTIONS = ['ALL', 'DEBUG', 'INFO', 'WARN', 'ERROR'] as const;
 	const LEVEL_ACTIVE_CLASS: Record<string, string> = {
-		ALL: 'bg-white text-gray-800 shadow-sm dark:bg-gray-600 dark:text-gray-100',
+		ALL: 'bg-white text-gray-800 shadow-sm dark:bg-zinc-700 dark:text-zinc-100',
 		ERROR: 'bg-red-100 text-red-700 shadow-sm dark:bg-red-900/50 dark:text-red-300',
 		WARN: 'bg-yellow-100 text-yellow-700 shadow-sm dark:bg-yellow-900/50 dark:text-yellow-300',
 		INFO: 'bg-green-100 text-green-700 shadow-sm dark:bg-green-900/50 dark:text-green-300',
 		DEBUG: 'bg-blue-100 text-blue-700 shadow-sm dark:bg-blue-900/50 dark:text-blue-300'
 	};
 	const LEVEL_INACTIVE_CLASS =
-		'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200';
+		'text-gray-500 hover:text-gray-700 dark:text-zinc-400 dark:hover:text-zinc-200';
 
 	let {
 		showRawLogs,
@@ -37,11 +37,11 @@
 
 <div class="mb-4 flex flex-col gap-3">
 	<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-		<h3 class="text-lg font-semibold text-gray-900 dark:text-gray-100">Controller Logs</h3>
+		<h3 class="text-lg font-semibold text-gray-900 dark:text-zinc-100">Controller Logs</h3>
 
 		<div class="flex items-center gap-3">
 			<label
-				class="flex cursor-pointer items-center gap-2 text-sm text-gray-500 transition-colors select-none hover:text-gray-700 dark:hover:text-gray-300"
+				class="flex cursor-pointer items-center gap-2 text-sm text-gray-500 transition-colors select-none hover:text-gray-700 dark:hover:text-zinc-300"
 			>
 				<input
 					type="checkbox"
@@ -53,7 +53,7 @@
 			</label>
 			<button
 				type="button"
-				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+				class="inline-flex items-center gap-1.5 rounded-md bg-gray-100 px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:opacity-50 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
 				onclick={onRefresh}
 				disabled={loading}
 				aria-label="Refresh logs"
@@ -91,14 +91,14 @@
 					aria-label="Search logs"
 					aria-invalid={regexError ? 'true' : undefined}
 					aria-describedby={regexError ? 'search-regex-error' : undefined}
-					class="block w-full rounded-md border-gray-300 pl-10 pr-3 text-sm focus:border-blue-500 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:placeholder-gray-400 {regexError ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : ''}"
+					class="block w-full rounded-md border-gray-300 pl-10 pr-3 text-sm focus:border-blue-500 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:placeholder-zinc-400 {regexError ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : ''}"
 				/>
 				{#if regexError}
 					<p id="search-regex-error" class="mt-1 text-xs text-red-500">{regexError}</p>
 				{/if}
 			</div>
 
-			<div role="group" aria-label="Log level filter" class="flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 p-1 dark:border-gray-600 dark:bg-gray-700/50">
+			<div role="group" aria-label="Log level filter" class="flex items-center gap-1 rounded-md border border-gray-200 bg-gray-50 p-1 dark:border-zinc-700 dark:bg-zinc-800/50">
 				{#each LEVEL_OPTIONS as level}
 					<button
 						type="button"
@@ -112,7 +112,7 @@
 			</div>
 
 			<label
-				class="flex cursor-pointer items-center gap-1.5 text-sm text-gray-500 transition-colors select-none hover:text-gray-700 dark:hover:text-gray-300"
+				class="flex cursor-pointer items-center gap-1.5 text-sm text-gray-500 transition-colors select-none hover:text-gray-700 dark:hover:text-zinc-300"
 				title="Enable regular expression search"
 			>
 				<input
