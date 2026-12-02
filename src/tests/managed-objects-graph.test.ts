@@ -9,6 +9,7 @@ import {
 	NODE_HEIGHT,
 	NODE_WIDTH,
 	ROOT_ID,
+	branchIds,
 	buildGraph,
 	centreOn,
 	clampZoom,
@@ -16,10 +17,13 @@ import {
 	fitViewport,
 	layoutGraph,
 	minimapFrame,
+	statusLine,
 	truncateLabel,
 	zoomAt
 } from '../lib/components/resources/managed-objects-graph.js';
+import { kindIcon } from '../lib/components/resources/managed-objects-icons.js';
 import { parseManagedObjectsView } from '../lib/components/resources/managed-objects-view.js';
+import { Shapes } from '@lucide/svelte';
 import type { ManagedObject } from '../lib/types/managed-objects.js';
 
 function object(
@@ -102,6 +106,135 @@ describe('buildGraph', () => {
 	test('leaves are not expandable', () => {
 		const [configMap] = buildGraph(root, [object({ kind: 'ConfigMap', name: 'c' })], none).children;
 		expect(configMap).toMatchObject({ expandable: false, collapsed: false });
+	});
+});
+
+describe('failing', () => {
+	test('marks failed or missing objects and every ancestor, even when collapsed', () => {
+		const failingDb = {
+			...big,
+			children: [
+				...pods('db', COLLAPSE_THRESHOLD),
+				object({ kind: 'Pod', name: 'db-x', health: 'failed' })
+			]
+		};
+		const graph = buildGraph(root, [small, failingDb], none);
+		const [db, web] = [graph.children[1], graph.children[0]];
+		expect(db).toMatchObject({ name: 'db', collapsed: true, failing: true });
+		expect(web.failing).toBe(false);
+		expect(graph.failing).toBe(true);
+	});
+
+	test('progressing and no-access are not failures', () => {
+		const graph = buildGraph(
+			root,
+			[
+				object({ kind: 'Service', name: 's', health: 'progressing' }),
+				object({ kind: 'HorizontalPodAutoscaler', name: 'h', health: 'no-access' }),
+				object({ kind: 'ConfigMap', name: 'c', health: 'missing' })
+			],
+			none
+		);
+		expect(graph.children.map((child) => child.failing)).toEqual([true, false, false]);
+	});
+});
+
+describe('branchIds', () => {
+	const layout = layoutGraph(
+		buildGraph(root, [small, object({ kind: 'Service', name: 'web' })], none)
+	);
+	const id = (name: string, kind: string) =>
+		layout.nodes.find((node) => node.name === name && node.kind === kind)!.id;
+
+	test('keeps the path to the root and everything below the node', () => {
+		const ids = branchIds(layout, id('web-a', 'ReplicaSet'));
+		expect(ids).toEqual(
+			new Set([
+				ROOT_ID,
+				id('web', 'Deployment'),
+				id('web-a', 'ReplicaSet'),
+				id('web-a-0', 'Pod'),
+				id('web-a-1', 'Pod')
+			])
+		);
+		expect(ids.has(id('web', 'Service'))).toBe(false);
+	});
+
+	test('a leaf keeps only its ancestors', () => {
+		expect(branchIds(layout, id('web', 'Service'))).toEqual(
+			new Set([ROOT_ID, id('web', 'Service')])
+		);
+	});
+});
+
+describe('statusLine', () => {
+	test('shows replicas, then Pod phase and restarts, else the health', () => {
+		const line = (item: ManagedObject) => statusLine({ health: item.health, object: item });
+		expect(
+			line(object({ kind: 'Deployment', name: 'd', replicas: { desired: 3, ready: 2 } }))
+		).toBe('2/3 ready');
+		expect(line(object({ kind: 'Pod', name: 'p', phase: 'Running', restarts: 1 }))).toBe(
+			'Running · 1 restart'
+		);
+		expect(line(object({ kind: 'Pod', name: 'p', phase: 'Running', restarts: 4 }))).toBe(
+			'Running · 4 restarts'
+		);
+		expect(line(object({ kind: 'Pod', name: 'p', phase: 'Pending' }))).toBe('Pending');
+		expect(line(object({ kind: 'HorizontalPodAutoscaler', name: 'h', health: 'no-access' }))).toBe(
+			'No access'
+		);
+		expect(statusLine({ health: 'failed', object: null })).toBe('Failed');
+	});
+});
+
+describe('kindIcon', () => {
+	test('Flux kinds use the app icons, so the graph matches the sidebar and palette', () => {
+		expect(kindIcon('Kustomization')).toBe('kustomize');
+		expect(kindIcon('Bucket')).toBe('bucket');
+	});
+
+	test('every mapped kind gets its own icon, and others a generic shape', () => {
+		const kinds = [
+			'Kustomization',
+			'HelmRelease',
+			'GitRepository',
+			'OCIRepository',
+			'HelmRepository',
+			'HelmChart',
+			'Bucket',
+			'Alert',
+			'Provider',
+			'Receiver',
+			'ImageRepository',
+			'ImagePolicy',
+			'ImageUpdateAutomation',
+			'Deployment',
+			'ReplicaSet',
+			'StatefulSet',
+			'DaemonSet',
+			'Pod',
+			'Job',
+			'CronJob',
+			'HorizontalPodAutoscaler',
+			'Service',
+			'Ingress',
+			'NetworkPolicy',
+			'ConfigMap',
+			'Secret',
+			'PersistentVolume',
+			'PersistentVolumeClaim',
+			'Namespace',
+			'ServiceAccount',
+			'Role',
+			'ClusterRole',
+			'RoleBinding',
+			'ClusterRoleBinding',
+			'CustomResourceDefinition'
+		];
+		const icons = kinds.map(kindIcon);
+		expect(new Set(icons).size).toBe(kinds.length);
+		expect(icons).not.toContain(Shapes);
+		expect(kindIcon('SomethingCustom')).toBe(Shapes);
 	});
 });
 
@@ -233,7 +366,7 @@ describe('minimapFrame', () => {
 describe('labels and view parsing', () => {
 	test('truncateLabel shortens long names with an ellipsis', () => {
 		expect(truncateLabel('short')).toBe('short');
-		expect(truncateLabel('a'.repeat(40))).toBe(`${'a'.repeat(27)}…`);
+		expect(truncateLabel('a'.repeat(40))).toBe(`${'a'.repeat(24)}…`);
 	});
 
 	test('parseManagedObjectsView only accepts graph, else table', () => {

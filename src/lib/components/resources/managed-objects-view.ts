@@ -56,6 +56,38 @@ export function healthFillClass(health: ManagedObjectHealth): string {
 	return FILLS[health];
 }
 
+/** The graph's kind-icon tile: a faint health tint behind an icon in the health colour. */
+const TILES: Record<ManagedObjectHealth, string> = {
+	healthy: 'fill-emerald-500/10 text-emerald-600 dark:fill-emerald-400/10 dark:text-emerald-400',
+	progressing: 'fill-primary/15 text-amber-600 dark:text-primary',
+	failed: 'fill-red-500/10 text-red-600 dark:fill-red-400/15 dark:text-red-400',
+	missing: 'fill-red-500/10 text-red-600 dark:fill-red-400/15 dark:text-red-400',
+	suspended: 'fill-amber-500/10 text-amber-600 dark:fill-amber-400/10 dark:text-amber-400',
+	unknown: 'fill-zinc-500/10 text-zinc-500 dark:fill-zinc-400/10 dark:text-zinc-400',
+	'no-access': 'fill-zinc-500/10 text-zinc-500 dark:fill-zinc-400/10 dark:text-zinc-400',
+	'not-read': 'fill-zinc-500/10 text-zinc-400 dark:fill-zinc-400/10 dark:text-zinc-500'
+};
+
+export function healthTileClass(health: ManagedObjectHealth): string {
+	return TILES[health];
+}
+
+/** Health text colour for the graph's status line. */
+const TEXTS: Record<ManagedObjectHealth, string> = {
+	healthy: 'fill-emerald-600 dark:fill-emerald-400',
+	progressing: 'fill-amber-600 dark:fill-primary',
+	failed: 'fill-red-600 dark:fill-red-400',
+	missing: 'fill-red-600 dark:fill-red-400',
+	suspended: 'fill-amber-600 dark:fill-amber-400',
+	unknown: 'fill-zinc-500 dark:fill-zinc-400',
+	'no-access': 'fill-zinc-500 dark:fill-zinc-400',
+	'not-read': 'fill-zinc-400 dark:fill-zinc-500'
+};
+
+export function healthTextFillClass(health: ManagedObjectHealth): string {
+	return TEXTS[health];
+}
+
 const PROBLEMS = new Set<ManagedObjectHealth>(['failed', 'missing', 'progressing', 'unknown']);
 
 export function healthLabel(health: ManagedObjectHealth): string {

@@ -1,4 +1,5 @@
 import type { ManagedObject, ManagedObjectHealth } from '#lib/types/managed-objects.js';
+import { healthLabel } from './managed-objects-view.js';
 
 /** One card in the graph: the Flux object at the root, or a managed object below it. */
 export interface GraphNode {
@@ -15,6 +16,8 @@ export interface GraphNode {
 	/** Has children, so it can be collapsed or expanded. */
 	expandable: boolean;
 	collapsed: boolean;
+	/** This object, or anything under it (collapsed or not), failed or is missing. */
+	failing: boolean;
 }
 
 export interface PositionedNode extends GraphNode {
@@ -36,9 +39,9 @@ export interface GraphLayout {
 	height: number;
 }
 
-export const NODE_WIDTH = 232;
-export const NODE_HEIGHT = 56;
-const COLUMN_GAP = 64;
+export const NODE_WIDTH = 240;
+export const NODE_HEIGHT = 64;
+const COLUMN_GAP = 72;
 const ROW_GAP = 14;
 const PADDING = 24;
 
@@ -49,6 +52,12 @@ export const ROOT_ID = '__root__';
 
 function countDescendants(item: ManagedObject): number {
 	return (item.children ?? []).reduce((total, child) => total + 1 + countDescendants(child), 0);
+}
+
+const FAILING = new Set<ManagedObjectHealth>(['failed', 'missing']);
+
+function isFailing(item: ManagedObject): boolean {
+	return FAILING.has(item.health) || (item.children ?? []).some(isFailing);
 }
 
 export interface CollapseState {
@@ -80,7 +89,8 @@ function toNode(item: ManagedObject, state: CollapseState): GraphNode {
 		children,
 		hiddenCount: collapsed ? countDescendants(item) : 0,
 		expandable: Boolean(item.children?.length),
-		collapsed
+		collapsed,
+		failing: isFailing(item)
 	};
 }
 
@@ -105,7 +115,8 @@ export function buildGraph(
 		children: [...items].sort(byKindAndName).map((item) => toNode(item, state)),
 		hiddenCount: 0,
 		expandable: false,
-		collapsed: false
+		collapsed: false,
+		failing: FAILING.has(root.health) || items.some(isFailing)
 	};
 }
 
@@ -145,6 +156,43 @@ export function layoutGraph(root: GraphNode): GraphLayout {
 		width: PADDING * 2 + (maxDepth + 1) * NODE_WIDTH + maxDepth * COLUMN_GAP,
 		height: PADDING * 2 + rows * NODE_HEIGHT + (rows - 1) * ROW_GAP
 	};
+}
+
+/**
+ * The ids to keep in focus when `id` is hovered or selected: the node, the
+ * path up to the root, and everything below it.
+ */
+export function branchIds(layout: GraphLayout, id: string): Set<string> {
+	const parent = new Map<string, string>();
+	const children = new Map<string, string[]>();
+	for (const edge of layout.edges) {
+		parent.set(edge.to.id, edge.from.id);
+		children.set(edge.from.id, [...(children.get(edge.from.id) ?? []), edge.to.id]);
+	}
+	const ids = new Set<string>();
+	for (let current: string | undefined = id; current !== undefined; current = parent.get(current)) {
+		ids.add(current);
+	}
+	const below = [...(children.get(id) ?? [])];
+	while (below.length > 0) {
+		const next = below.pop() as string;
+		ids.add(next);
+		below.push(...(children.get(next) ?? []));
+	}
+	return ids;
+}
+
+/** The short third line of a card: replica counts, Pod phase and restarts, or the health. */
+export function statusLine(node: Pick<GraphNode, 'health' | 'object'>): string {
+	const item = node.object;
+	if (item?.replicas) return `${item.replicas.ready}/${item.replicas.desired} ready`;
+	if (item?.kind === 'Pod' && item.group === '' && item.phase) {
+		const restarts = item.restarts
+			? ` · ${item.restarts} restart${item.restarts === 1 ? '' : 's'}`
+			: '';
+		return `${item.phase}${restarts}`;
+	}
+	return healthLabel(node.health);
 }
 
 /** SVG path for an edge: a horizontal S-curve from the right side of `from` to the left of `to`. */
@@ -237,7 +285,7 @@ export function minimapFrame(
 	};
 }
 
-const MAX_NAME_CHARS = 28;
+const MAX_NAME_CHARS = 25;
 
 export function truncateLabel(text: string, max = MAX_NAME_CHARS): string {
 	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
