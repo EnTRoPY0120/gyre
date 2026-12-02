@@ -80,7 +80,11 @@ LABEL org.opencontainers.image.title="Gyre" \
   org.opencontainers.image.source="https://github.com/EnTRoPY0120/gyre"
 
 # Upgrade OS packages and install CA certificates to pull in security patches.
-RUN apk upgrade --no-cache && \
+# CI passes the date as APK_REFRESH so this layer is rebuilt at least daily;
+# without it the build cache would keep serving a stale upgrade forever.
+ARG APK_REFRESH=local
+RUN echo "Refreshing Alpine packages (${APK_REFRESH})" && \
+  apk upgrade --no-cache && \
   apk add --no-cache ca-certificates
 
 # Copy Kustomize binary from kustomize-builder

@@ -114,6 +114,10 @@ jobs:
         env:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
 
+      - name: Pick the daily package refresh key
+        id: apk-refresh
+        run: echo "value=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
       - name: Build original OCI image archive
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -126,6 +130,9 @@ jobs:
           tags: gyre:verified
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          # Rebuilds the runtime `apk upgrade` layer once a day so Alpine security fixes land.
+          build-args: |
+            APK_REFRESH=${{ steps.apk-refresh.outputs.value }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: true
