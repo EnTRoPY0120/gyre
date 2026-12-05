@@ -63,7 +63,7 @@
 		"tailwind-variants": "^3.3.1",
 		"tailwindcss": "^4.3.5",
 		"yaml": "^2.9.0",
-		"zod": "^4.6.5"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@internationalized/date": "^3.12.4",
