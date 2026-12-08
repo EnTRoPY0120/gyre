@@ -3,12 +3,14 @@ import type { User } from '#lib/server/db/schema.js';
 import {
 	addPasswordHistory,
 	clearRequiresPasswordChange,
+	deleteOtherUserSessions,
 	isPasswordInHistory,
 	verifyPassword
 } from '#lib/server/auth.js';
 import { applyBetterAuthCookies, getBetterAuth } from '#lib/server/auth/better-auth.js';
 import { logAudit } from '#lib/server/audit.js';
 import { assertPasswordStrength } from '#lib/server/auth/password-validation.js';
+import { logger } from '#lib/server/logger.js';
 import { requireCredentialPasswordHash } from './credential-password';
 
 async function ensureCurrentPasswordValid(
@@ -58,6 +60,8 @@ export interface ChangePasswordFlowInput {
 	cookies: Cookies;
 	currentPassword: string;
 	newPassword: string;
+	/** The session making the request: it stays signed in, every other one is revoked. */
+	sessionId: string;
 	ipAddress?: string;
 }
 
@@ -65,6 +69,8 @@ export interface ChangePasswordFlowInput {
  * Run the password rotation sequence after the route has validated its HTTP input.
  * The order is security-sensitive: retain the old hash before rotating it, then
  * record success and clear the first-login flag only after Better Auth succeeds.
+ * Every other session of the user is then signed out, so a session opened with the
+ * old password (or a stolen cookie) stops working.
  */
 export async function executePasswordChange({
 	user,
@@ -72,6 +78,7 @@ export async function executePasswordChange({
 	cookies,
 	currentPassword,
 	newPassword,
+	sessionId,
 	ipAddress
 }: ChangePasswordFlowInput): Promise<void> {
 	const currentCredentialHash = await requireCredentialPasswordHash(user);
@@ -94,11 +101,27 @@ export async function executePasswordChange({
 	});
 	applyBetterAuthCookies(cookies, changePasswordResult.headers);
 
+	// Better Auth's own revokeOtherSessions also replaces the current session, which
+	// would invalidate the CSRF token bound to its id; revoke the others here instead.
+	let otherSessionsRevoked: number | null = null;
+	try {
+		otherSessionsRevoked = await deleteOtherUserSessions(user.id, sessionId);
+	} catch (revokeError) {
+		logger.error(revokeError, 'Failed to revoke other sessions after a password change:');
+	}
+
 	await logAudit(user, 'password_changed', {
 		success: true,
 		ipAddress,
-		details: { userId: user.id }
+		details: { userId: user.id, otherSessionsRevoked }
 	});
 
 	await clearRequiresPasswordChange(user.id);
+
+	if (otherSessionsRevoked === null) {
+		throw error(500, {
+			message:
+				'Your password was changed, but your other sessions could not be signed out. Contact your administrator.'
+		});
+	}
 }

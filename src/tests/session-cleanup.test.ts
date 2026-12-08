@@ -16,6 +16,7 @@ const state: {
 let cleanupExpiredSessions: AuthModule['cleanupExpiredSessions'];
 let deleteUserSessions: AuthModule['deleteUserSessions'];
 let isSessionActive: AuthModule['isSessionActive'];
+let deleteOtherUserSessions: AuthModule['deleteOtherUserSessions'];
 let generateUserId: AuthModule['generateUserId'];
 let nextSessionId = 0;
 
@@ -116,6 +117,7 @@ beforeEach(async () => {
 	cleanupExpiredSessions = authModule.cleanupExpiredSessions;
 	deleteUserSessions = authModule.deleteUserSessions;
 	isSessionActive = authModule.isSessionActive;
+	deleteOtherUserSessions = authModule.deleteOtherUserSessions;
 	generateUserId = authModule.generateUserId;
 });
 
@@ -213,5 +215,27 @@ describe('isSessionActive', () => {
 		await expect(isSessionActive(revoked, userId)).resolves.toBe(true);
 		await deleteUserSessions(userId);
 		await expect(isSessionActive(revoked, userId)).resolves.toBe(false);
+	});
+});
+
+describe('deleteOtherUserSessions', () => {
+	test("deletes the user's other sessions and keeps the current one and other users'", async () => {
+		const db = state.db!;
+		const userId = await insertUser(db);
+		const otherUserId = await insertUser(db);
+		const current = insertSession(db, userId, daysFromNow(1));
+		insertSession(db, userId, daysFromNow(1));
+		insertSession(db, userId, daysFromNow(2));
+		const otherUsers = insertSession(db, otherUserId, daysFromNow(1));
+
+		await expect(deleteOtherUserSessions(userId, current)).resolves.toBe(2);
+
+		const remaining = db
+			.select({ id: sessions.id })
+			.from(sessions)
+			.all()
+			.map(({ id }) => id)
+			.sort();
+		expect(remaining).toEqual([current, otherUsers].sort());
 	});
 });
