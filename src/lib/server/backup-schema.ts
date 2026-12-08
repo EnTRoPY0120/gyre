@@ -164,7 +164,8 @@ const LEGACY_ADDED_COLUMNS: Record<string, string[]> = {
 		'refresh_token_encrypted',
 		'id_token_encrypted'
 	],
-	rate_limits: ['expire_at']
+	rate_limits: ['expire_at'],
+	auth_providers: ['trust_unverified_email']
 };
 const LEGACY_ADDED_TABLES = new Set([
 	'accounts',

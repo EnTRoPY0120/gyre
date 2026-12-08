@@ -10,7 +10,26 @@ vi.mock('../lib/server/kubernetes/error-handler.js', () => ({
 	handleK8sError: mocks.handleK8sError
 }));
 
-import { getControllerLogs } from '../lib/server/kubernetes/flux/logs.js';
+import { filterResourceLogs, getControllerLogs } from '../lib/server/kubernetes/flux/logs.js';
+
+// Lines as source-controller writes them (JSON encoder).
+const reconcileLine = (kind: string, name: string, namespace = 'flux-system') =>
+	JSON.stringify({
+		level: 'info',
+		msg: 'stored artifact',
+		controller: kind.toLowerCase(),
+		controllerKind: kind,
+		[kind]: { name, namespace },
+		namespace,
+		name
+	});
+const eventLine = (kind: string, name: string, namespace = 'flux-system') =>
+	JSON.stringify({
+		level: 'info',
+		logger: 'events',
+		msg: 'artifact up-to-date',
+		object: { kind, name, namespace, apiVersion: 'source.toolkit.fluxcd.io/v1' }
+	});
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -29,12 +48,12 @@ describe('getControllerLogs', () => {
 			}),
 			readNamespacedPodLog: vi
 				.fn()
-				.mockResolvedValue('irrelevant\n{"name":"app","namespace":"flux-system"}\n')
+				.mockResolvedValue(`irrelevant\n${reconcileLine('GitRepository', 'app')}\n`)
 		};
 		mocks.getCoreV1Api.mockResolvedValue(coreApi);
 
 		await expect(getControllerLogs('GitRepository', 'flux-system', 'app')).resolves.toBe(
-			'{"name":"app","namespace":"flux-system"}'
+			reconcileLine('GitRepository', 'app')
 		);
 		expect(coreApi.readNamespacedPodLog).toHaveBeenCalledWith({
 			name: 'running',
@@ -82,5 +101,51 @@ describe('getControllerLogs', () => {
 			'Unknown resource type: unknown-resource'
 		);
 		expect(mocks.getCoreV1Api).not.toHaveBeenCalled();
+	});
+});
+
+describe('filterResourceLogs', () => {
+	const gitRepository = { kind: 'GitRepository', namespace: 'flux-system', name: 'app' };
+
+	test('drops lines about a same-named object of another kind', () => {
+		const logs = [
+			reconcileLine('GitRepository', 'app'),
+			reconcileLine('HelmRepository', 'app'),
+			eventLine('HelmRepository', 'app'),
+			eventLine('GitRepository', 'app')
+		].join('\n');
+
+		expect(filterResourceLogs(logs, gitRepository).split('\n')).toEqual([
+			reconcileLine('GitRepository', 'app'),
+			eventLine('GitRepository', 'app')
+		]);
+	});
+
+	test('needs the name and namespace on the object, not anywhere in the line', () => {
+		const elsewhere = JSON.stringify({
+			controllerKind: 'GitRepository',
+			GitRepository: { name: 'other', namespace: 'apps' },
+			name: 'other',
+			namespace: 'apps',
+			msg: 'dependency "app" in "flux-system" not ready'
+		});
+		expect(filterResourceLogs(elsewhere, gitRepository)).toContain(
+			'No controller log lines matched'
+		);
+		expect(
+			filterResourceLogs(reconcileLine('GitRepository', 'app', 'apps'), gitRepository)
+		).toContain('No controller log lines matched GitRepository flux-system/app');
+	});
+
+	test('matches lines that are not one JSON object by the same fields', () => {
+		// Console-encoded and cut short, so it can't be parsed.
+		const consoleLine = (kind: string) =>
+			`2026-12-08T10:00:00Z\tINFO\tstored artifact\t{"controllerKind": "${kind}", "${kind}": {"name": "app", "namespace": "flux-system"}, "namespace": "flux-system", "name": "app"`;
+		expect(filterResourceLogs(consoleLine('GitRepository'), gitRepository)).toBe(
+			consoleLine('GitRepository')
+		);
+		expect(filterResourceLogs(consoleLine('HelmRepository'), gitRepository)).toContain(
+			'No controller log lines matched'
+		);
 	});
 });

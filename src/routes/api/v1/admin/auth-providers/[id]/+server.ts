@@ -68,6 +68,7 @@ export const _metadata = {
 							userInfoUrl: z.string().nullable().optional(),
 							jwksUrl: z.string().nullable().optional(),
 							autoProvision: z.boolean().optional(),
+							trustUnverifiedEmail: z.boolean().optional(),
 							defaultRole: z.enum(['admin', 'editor', 'viewer']).optional(),
 							roleMapping: z.record(z.string(), z.array(z.string())).nullable().optional(),
 							roleClaim: z.string().optional(),

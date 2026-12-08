@@ -5,11 +5,11 @@ import { handleK8sError } from '../error-handler.js';
 import { OPERATION_TIMEOUTS } from '../timeouts.js';
 import type { CoreV1Api } from '@kubernetes/client-node';
 
-function getControllerName(resourceType: string): string {
+function getResourceDefinition(resourceType: string) {
 	const resourceDef =
 		getResourceDef(resourceType) ?? getResourceDef(getResourceTypeByPlural(resourceType) ?? '');
 	if (!resourceDef) throw new Error(`Unknown resource type: ${resourceType}`);
-	return resourceDef.controller;
+	return resourceDef;
 }
 
 async function findControllerPod(coreApi: CoreV1Api, controllerName: string): Promise<string> {
@@ -36,20 +36,81 @@ async function findControllerPod(coreApi: CoreV1Api, controllerName: string): Pr
 	return podName;
 }
 
-function filterResourceLogs(
-	logs: string,
-	resourceType: string,
-	namespace: string,
-	name: string
-): string {
+interface ResourceIdentity {
+	kind: string;
+	namespace: string;
+	name: string;
+}
+
+type LogRecord = Record<string, unknown>;
+
+function isRecord(value: unknown): value is LogRecord {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseLogRecord(line: string): LogRecord | null {
+	const start = line.indexOf('{');
+	if (start === -1) return null;
+	try {
+		const parsed: unknown = JSON.parse(line.slice(start));
+		return isRecord(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+function isObjectRef(value: unknown, { namespace, name }: ResourceIdentity): boolean {
+	return isRecord(value) && value.name === name && value.namespace === namespace;
+}
+
+/**
+ * Whether a structured controller log record is about this exact object. One
+ * controller reconciles several kinds (source-controller has GitRepository,
+ * HelmRepository, OCIRepository, ...), so the kind must match as well as the
+ * name and namespace, or a same-named object of another kind would show here.
+ */
+function recordMatches(record: LogRecord, resource: ResourceIdentity): boolean {
+	// Reconciler lines: {"controllerKind":"GitRepository","GitRepository":{"name":..,"namespace":..},"name":..,"namespace":..}
+	if (record.controllerKind === resource.kind) {
+		return (
+			isObjectRef(record[resource.kind], resource) ||
+			(record.name === resource.name && record.namespace === resource.namespace)
+		);
+	}
+	// Event recorder lines: {"object":{"kind":"GitRepository","name":..,"namespace":..}}
+	const object = record.object;
+	return isRecord(object) && object.kind === resource.kind && isObjectRef(object, resource);
+}
+
+function escapeRegExp(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function field(key: string, value: string): RegExp {
+	return new RegExp(`"${escapeRegExp(key)}"\\s*:\\s*"${escapeRegExp(value)}"`);
+}
+
+/** For lines that aren't one JSON object: the same fields, matched as text. */
+function textMatches(line: string, resource: ResourceIdentity): boolean {
+	const kindMatches =
+		field('controllerKind', resource.kind).test(line) || field('kind', resource.kind).test(line);
+	return (
+		kindMatches &&
+		field('name', resource.name).test(line) &&
+		field('namespace', resource.namespace).test(line)
+	);
+}
+
+export function filterResourceLogs(logs: string, resource: ResourceIdentity): string {
 	const filteredLines = logs.split('\n').filter((line) => {
 		if (!line.trim()) return false;
-		return line.includes(`"${name}"`) && line.includes(`"${namespace}"`);
+		const record = parseLogRecord(line);
+		return record ? recordMatches(record, resource) : textMatches(line, resource);
 	});
 
 	return filteredLines.length > 0
 		? filteredLines.join('\n')
-		: `No controller log lines matched ${resourceType} ${namespace}/${name}.`;
+		: `No controller log lines matched ${resource.kind} ${resource.namespace}/${resource.name}.`;
 }
 
 /**
@@ -62,7 +123,8 @@ export async function getControllerLogs(
 	context?: string,
 	reqCache?: ReqCache
 ): Promise<string> {
-	const controllerName = getControllerName(resourceType);
+	const resourceDef = getResourceDefinition(resourceType);
+	const controllerName = resourceDef.controller;
 
 	try {
 		const coreApi = await getCoreV1Api(context, reqCache, OPERATION_TIMEOUTS.logs);
@@ -75,7 +137,7 @@ export async function getControllerLogs(
 			tailLines: 1000
 		});
 
-		return filterResourceLogs(logsResponse, resourceType, namespace, name);
+		return filterResourceLogs(logsResponse, { kind: resourceDef.kind, namespace, name });
 	} catch (error) {
 		throw handleK8sError(error, `fetch logs for ${controllerName}`, OPERATION_TIMEOUTS.logs);
 	}

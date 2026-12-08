@@ -733,6 +733,48 @@ describe('OIDCProvider.getUserInfo()', () => {
 		}
 	});
 
+	test('reads email_verified sent as a boolean or as a string', async () => {
+		const uniqueIssuer = `https://verified-test-${Date.now()}.example.com`;
+		const discovery = {
+			...MOCK_DISCOVERY,
+			issuer: uniqueIssuer,
+			authorization_endpoint: `${uniqueIssuer}/auth`,
+			token_endpoint: `${uniqueIssuer}/token`,
+			jwks_uri: `${uniqueIssuer}/.well-known/jwks`,
+			userinfo_endpoint: `${uniqueIssuer}/userinfo`
+		};
+		const provider = makeProvider({ issuerUrl: uniqueIssuer });
+		let emailVerified: unknown;
+		const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+			const urlStr = url.toString();
+			if (urlStr.includes('.well-known/openid-configuration')) {
+				return new Response(JSON.stringify(discovery), { status: 200 });
+			}
+			if (urlStr.includes('/userinfo')) {
+				return new Response(
+					JSON.stringify({ sub: 'u', email: 'u@example.com', email_verified: emailVerified }),
+					{ status: 200 }
+				);
+			}
+			return new Response('not found', { status: 404 });
+		});
+		const verifiedFor = async (value: unknown) => {
+			emailVerified = value;
+			return (await provider.getUserInfo({ accessToken: 'access-token', tokenType: 'Bearer' }))
+				.emailVerified;
+		};
+		try {
+			expect(await verifiedFor(true)).toBe(true);
+			expect(await verifiedFor('true')).toBe(true);
+			expect(await verifiedFor(false)).toBe(false);
+			expect(await verifiedFor('false')).toBe(false);
+			expect(await verifiedFor('yes')).toBeUndefined();
+			expect(await verifiedFor(undefined)).toBeUndefined();
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
 	test('passes an AbortSignal when fetching userinfo', async () => {
 		const uniqueIssuer = `https://userinfo-signal-${Date.now()}.example.com`;
 		const discovery = {

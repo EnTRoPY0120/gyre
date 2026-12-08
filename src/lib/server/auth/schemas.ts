@@ -21,6 +21,10 @@ export const authProviderSchema = z.object({
 	userInfoUrl: z.string().nullable().optional(),
 	jwksUrl: z.string().nullable().optional(),
 	autoProvision: z.boolean(),
+	trustUnverifiedEmail: z.boolean().openapi({
+		description:
+			'Allow provisioning under the domain allowlist without an IdP-verified email (for IdPs that omit email_verified)'
+	}),
 	defaultRole: z.enum(['admin', 'editor', 'viewer']),
 	roleMapping: z.record(z.string(), z.array(z.string())).nullable().optional(),
 	roleClaim: z.string().openapi({ example: 'groups' }),

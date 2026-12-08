@@ -21,6 +21,11 @@ export const authProviders = sqliteTable('auth_providers', {
 
 	// Auto-provisioning settings
 	autoProvision: integer('auto_provision', { mode: 'boolean' }).notNull().default(true),
+	// With a domain allowlist, provisioning needs an email the IdP marks verified.
+	// Set for IdPs that never send email_verified (e.g. Microsoft Entra ID).
+	trustUnverifiedEmail: integer('trust_unverified_email', { mode: 'boolean' })
+		.notNull()
+		.default(false),
 	defaultRole: text('default_role', { enum: ['admin', 'editor', 'viewer'] })
 		.notNull()
 		.default('viewer'),

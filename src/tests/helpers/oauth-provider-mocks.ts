@@ -40,6 +40,7 @@ export function createOAuthProviderConfig(overrides: Record<string, unknown> = {
 		userInfoUrl: null,
 		jwksUrl: null,
 		autoProvision: true,
+		trustUnverifiedEmail: false,
 		defaultRole: 'viewer',
 		roleMapping: null as string | null,
 		roleClaim: 'groups',

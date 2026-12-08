@@ -13,6 +13,7 @@ const DIRECT_UPDATE_FIELDS = [
 	'userInfoUrl',
 	'jwksUrl',
 	'autoProvision',
+	'trustUnverifiedEmail',
 	'defaultRole',
 	'roleClaim',
 	'usernameClaim',
@@ -24,6 +25,11 @@ export function buildAuthProviderUpdate(body: Record<string, unknown>): {
 	appliedUpdate: Record<string, unknown>;
 	changedKeys: string[];
 } {
+	// A security setting: only a real boolean may change it.
+	if (body.trustUnverifiedEmail !== undefined && typeof body.trustUnverifiedEmail !== 'boolean') {
+		throw error(400, { message: 'trustUnverifiedEmail must be a boolean' });
+	}
+
 	const appliedUpdate: Record<string, unknown> = {};
 	for (const field of DIRECT_UPDATE_FIELDS) {
 		if (body[field] !== undefined) appliedUpdate[field] = body[field];

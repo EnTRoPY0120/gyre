@@ -6,7 +6,8 @@ import { sseConnectionsRejectedTotal } from '#lib/server/metrics.js';
 import {
 	SSE_MAX_CONNECTIONS_PER_SESSION,
 	SSE_MAX_CONNECTIONS_PER_USER,
-	SSE_CONNECTION_TIMEOUT_MS
+	SSE_CONNECTION_TIMEOUT_MS,
+	SSE_ACCESS_RECHECK_INTERVAL_MS
 } from '#lib/server/config/constants.js';
 import {
 	acquireSseConnectionSlot,
@@ -16,6 +17,7 @@ import {
 import { flushSseEventQueue } from './sse-queue.js';
 import { getEventConnectionContext, type EventConnectionContext } from './connection-context.js';
 import { createSseCleanup } from './stream-cleanup.js';
+import { hasEventStreamAccess, watchEventStreamAccess } from './stream-access.js';
 
 export const _metadata = {
 	GET: {
@@ -139,6 +141,41 @@ export const GET: RequestHandler = async ({ request, locals, getClientAddress })
 					}, SSE_CONNECTION_TIMEOUT_MS);
 					cleanupController.setTimeoutHandle(timeoutHandle);
 				}
+
+				// Access is checked when the stream opens; keep checking so a revoked
+				// session, a deactivated user or a removed permission ends the stream.
+				cleanupController.addDisposer(
+					watchEventStreamAccess({
+						intervalMs: SSE_ACCESS_RECHECK_INTERVAL_MS,
+						check: () =>
+							hasEventStreamAccess({
+								sessionId: rawSessionId,
+								userId: user.id,
+								clusterId: locals.cluster
+							}),
+						onRevoked: () => {
+							logger.info(
+								{ clusterId, userId: user.id },
+								'[SSE] Access revoked, closing connection'
+							);
+							const revokedEvent: SSEEvent = {
+								type: 'SHUTDOWN',
+								clusterId,
+								message: 'Access to this event stream was revoked',
+								timestamp: new Date().toISOString(),
+								reason: 'access_revoked'
+							};
+							try {
+								controller.enqueue(encoder.encode(`data: ${JSON.stringify(revokedEvent)}\n\n`));
+							} catch {
+								// ignore – cleanup will close the controller
+							}
+							cleanup();
+						},
+						onError: (err) =>
+							logger.warn({ err, clusterId }, '[SSE] Could not re-check event stream access')
+					})
+				);
 
 				// Handle client disconnect
 				request.signal.addEventListener('abort', () => {
