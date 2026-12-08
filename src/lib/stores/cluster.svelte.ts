@@ -1,4 +1,4 @@
-import { invalidate } from '$app/navigation';
+import { invalidateAll } from '$app/navigation';
 import { IN_CLUSTER_ID, normalizeClusterId, type ClusterOption } from '#lib/clusters/identity.js';
 import { requestClusterSwitch } from './cluster-requests';
 
@@ -27,7 +27,9 @@ class ClusterStore {
 		try {
 			const payload = await requestClusterSwitch(requestedId);
 			this.applySwitchResponse(payload);
-			await invalidate('gyre:layout');
+			// Every load on the page read the old cluster: rerun them all, not just the
+			// layout, so the page stops showing (and acting on) the previous cluster's data.
+			await invalidateAll();
 		} catch (error) {
 			this.current = previousId;
 			this.error = error instanceof Error ? error.message : 'Failed to switch cluster';

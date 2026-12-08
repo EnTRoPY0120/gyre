@@ -151,7 +151,7 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders, request,
 		resourceType
 	});
 
-	const etag = computeWeakEtag(result.metadata?.resourceVersion);
+	const etag = computeWeakEtag(result.metadata?.resourceVersion, locals.cluster);
 	const notModified = respondNotModified(request, etag);
 	if (notModified) {
 		return notModified;
