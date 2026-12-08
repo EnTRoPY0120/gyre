@@ -24,6 +24,7 @@
 
 	interface Props {
 		data: {
+			clusterId: string;
 			resourceType: string;
 			namespace: string;
 			name: string;
@@ -95,7 +96,11 @@
 	let rollbackConfirmOpen = $state(false);
 	let pendingRollback = $state<{ historyId: string; revision: string | null } | null>(null);
 
-	const resourceKey = $derived(JSON.stringify([data.resourceType, data.namespace, data.name]));
+	// The cluster is part of the identity: after a cluster switch the same name is a
+	// different object, so the loaded tabs must not carry over.
+	const resourceKey = $derived(
+		JSON.stringify([data.clusterId, data.resourceType, data.namespace, data.name])
+	);
 	const tabs = $derived(getResourceTabs(data.resourceType));
 
 	$effect(() => {

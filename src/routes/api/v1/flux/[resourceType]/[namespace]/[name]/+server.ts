@@ -145,7 +145,7 @@ export const GET: RequestHandler = async ({ params, url, locals, request, setHea
 		statusOnly: getStatus
 	});
 
-	const etag = computeWeakEtag(resource.metadata?.resourceVersion);
+	const etag = computeWeakEtag(resource.metadata?.resourceVersion, locals.cluster);
 	const notModified = respondNotModified(request, etag);
 	if (notModified) {
 		return notModified;

@@ -6,6 +6,7 @@ import {
 	runFluxResourceDiff
 } from '#lib/server/flux/use-cases/resource-diff.js';
 import { authorizeDiffRoute, handleDiffRouteError, validateDiffRoute } from './route-helpers.js';
+import { PRIVATE_CACHE_VARY } from '#lib/server/http/transport.js';
 
 export const _metadata = {
 	GET: {
@@ -100,7 +101,10 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		});
 
 		return json(result, {
-			headers: { 'Cache-Control': getDiffCacheControl(context.forceRefresh) }
+			headers: {
+				'Cache-Control': getDiffCacheControl(context.forceRefresh),
+				Vary: PRIVATE_CACHE_VARY
+			}
 		});
 	} catch (err) {
 		handleDiffRouteError(err);

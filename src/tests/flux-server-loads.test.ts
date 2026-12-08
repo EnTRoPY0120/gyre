@@ -568,6 +568,7 @@ describe('migrated server loads', () => {
 		} as Parameters<typeof load>[0]);
 
 		expect(result).toMatchObject({
+			clusterId: 'cluster-a',
 			resourceType: 'gitrepositories',
 			namespace: 'flux-system',
 			name: 'demo',

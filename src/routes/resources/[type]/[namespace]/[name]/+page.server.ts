@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
+import { normalizeClusterId } from '#lib/clusters/identity.js';
 import { getAllResourceTypes, getResourceInfo } from '#lib/config/resources.js';
 import { getFluxResourceDetail } from '#lib/server/flux/services.js';
 import { requireClusterContext, requireScopedPermission } from '#lib/server/http/guards.js';
@@ -47,6 +48,8 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
 		});
 
 		return {
+			// Which cluster this came from, so the page can reset its tabs after a switch.
+			clusterId: normalizeClusterId(locals.cluster),
 			resourceType: type,
 			resourceInfo,
 			namespace,

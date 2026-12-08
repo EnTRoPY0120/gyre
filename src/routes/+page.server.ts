@@ -12,6 +12,7 @@ import { getFluxOverviewSummary } from '#lib/server/flux/services.js';
 import { requireClusterWideRead } from '#lib/server/http/guards.js';
 import { isPermissionErrorLike } from '#lib/server/http/permission-errors.js';
 import type { AdminReadinessSummary } from '#lib/types/admin-readiness.js';
+import { setPrivateCacheHeaders } from '#lib/server/http/transport.js';
 
 type GroupCounts = Record<
 	string,
@@ -137,9 +138,10 @@ export const load: PageServerLoad = async ({ locals, parent, setHeaders }) => {
 	const requestedCluster = locals.cluster ?? IN_CLUSTER_ID;
 	const isAdmin = locals.user?.role === 'admin';
 
-	setHeaders({
-		'Cache-Control': `private, max-age=${Math.floor(DASHBOARD_CACHE_TTL_MS / 1000)}`
-	});
+	setPrivateCacheHeaders(
+		setHeaders,
+		`private, max-age=${Math.floor(DASHBOARD_CACHE_TTL_MS / 1000)}`
+	);
 
 	let adminReadiness: AdminReadinessSummary | undefined;
 	if (isAdmin) {

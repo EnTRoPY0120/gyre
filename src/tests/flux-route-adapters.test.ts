@@ -107,7 +107,8 @@ describe('flux route adapters', () => {
 		expect(await response.json()).toEqual(listServiceResult.result);
 		expect(headers).toMatchObject({
 			'Cache-Control': 'private, max-age=15, stale-while-revalidate=45',
-			ETag: 'W/"rv-list"'
+			Vary: 'Cookie',
+			ETag: 'W/"cluster-a:rv-list"'
 		});
 		expect(guardCalls).toEqual(
 			expect.arrayContaining(['requireAuthenticatedUser', 'requireClusterWideRead'])
@@ -130,6 +131,27 @@ describe('flux route adapters', () => {
 		);
 	});
 
+	test('detail route ignores an ETag issued for another cluster', async () => {
+		const { GET } = await importFresh<
+			typeof import('../routes/api/v1/flux/[resourceType]/[namespace]/[name]/+server.js')
+		>('../routes/api/v1/flux/[resourceType]/[namespace]/[name]/+server.js');
+		const headers: Record<string, string> = {};
+
+		// Same resourceVersion, but the browser cached it while cluster-b was selected.
+		const response = await GET({
+			params: { resourceType: 'gitrepositories', namespace: 'flux-system', name: 'demo' },
+			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null },
+			request: new Request('http://localhost/api/v1/flux/gitrepositories/flux-system/demo', {
+				headers: { 'if-none-match': 'W/"cluster-b:rv-detail"' }
+			}),
+			setHeaders: (nextHeaders) => Object.assign(headers, nextHeaders),
+			url: new URL('http://localhost/api/v1/flux/gitrepositories/flux-system/demo')
+		} as Parameters<typeof GET>[0]);
+
+		expect(response.status).toBe(200);
+		expect(headers).toMatchObject({ ETag: 'W/"cluster-a:rv-detail"', Vary: 'Cookie' });
+	});
+
 	test('detail route returns 304 when If-None-Match matches the shared-service resourceVersion', async () => {
 		const { GET } = await importFresh<
 			typeof import('../routes/api/v1/flux/[resourceType]/[namespace]/[name]/+server.js')
@@ -139,14 +161,15 @@ describe('flux route adapters', () => {
 			params: { resourceType: 'gitrepositories', namespace: 'flux-system', name: 'demo' },
 			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null },
 			request: new Request('http://localhost/api/v1/flux/gitrepositories/flux-system/demo', {
-				headers: { 'if-none-match': 'W/"rv-detail"' }
+				headers: { 'if-none-match': 'W/"cluster-a:rv-detail"' }
 			}),
 			setHeaders: () => {},
 			url: new URL('http://localhost/api/v1/flux/gitrepositories/flux-system/demo')
 		} as Parameters<typeof GET>[0]);
 
 		expect(response.status).toBe(304);
-		expect(response.headers.get('ETag')).toBe('W/"rv-detail"');
+		expect(response.headers.get('ETag')).toBe('W/"cluster-a:rv-detail"');
+		expect(response.headers.get('Vary')).toBe('Cookie');
 		expect(guardCalls).toEqual(
 			expect.arrayContaining([
 				'requireAuthenticatedUser',
