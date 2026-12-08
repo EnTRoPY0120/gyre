@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { INVALID_SPAN_CONTEXT, trace } from '@opentelemetry/api';
 import type { Cookies } from '@sveltejs/kit';
-import type { User } from '../lib/server/db/schema.js';
+import type { Session, User } from '../lib/server/db/schema.js';
 import { importFresh } from './helpers/import-fresh';
 import { createLoggerModuleStub, createRateLimiterModuleStub } from './helpers/module-stubs';
 
@@ -16,6 +16,8 @@ function createAuthState() {
 		currentPasswordValid: true,
 		newPasswordMatchesCurrent: false,
 		passwordIsReused: false,
+		revokeOthersFails: false,
+		revokedOthers: [] as Array<{ userId: string; keepSessionId: string }>,
 		events: [] as string[]
 	};
 }
@@ -53,7 +55,21 @@ function createUser(): User {
 	};
 }
 
-function buildEvent(): ChangePasswordEvent {
+function createSession(): Session {
+	const now = new Date();
+	return {
+		id: 'session-current',
+		userId: 'user-1',
+		token: 'token-current',
+		expiresAt: new Date(now.getTime() + 60_000),
+		ipAddress: '127.0.0.1',
+		userAgent: null,
+		createdAt: now,
+		updatedAt: now
+	};
+}
+
+function buildEvent(session: Session | null = createSession()): ChangePasswordEvent {
 	const request = new Request('http://localhost/api/v1/auth/change-password', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
@@ -72,7 +88,7 @@ function buildEvent(): ChangePasswordEvent {
 			requestId: 'req-1',
 			cluster: undefined,
 			user: createUser(),
-			session: null
+			session
 		},
 		params: {},
 		platform: undefined,
@@ -106,6 +122,12 @@ beforeEach(async () => {
 		},
 		cleanupSetupTokenFile: () => {},
 		deleteUserSessions: async () => {},
+		deleteOtherUserSessions: async (userId: string, keepSessionId: string) => {
+			authState.events.push('revoke-other-sessions');
+			if (authState.revokeOthersFails) throw new Error('database locked');
+			authState.revokedOthers.push({ userId, keepSessionId });
+			return 2;
+		},
 		getCredentialAccount: async () => authState.credentialAccount,
 		getCredentialPasswordHash: async () => authState.credentialHash,
 		getUserByUsername: async () => null,
@@ -183,9 +205,43 @@ describe('change-password route credential handling', () => {
 			'verify:NewPassword123!',
 			'history',
 			'better-auth-change',
+			'revoke-other-sessions',
 			'audit:password_changed',
 			'clear-password-change'
 		]);
+	});
+
+	test('signs out every other session of the user and keeps the current one', async () => {
+		await POST(buildEvent());
+
+		expect(authState.revokedOthers).toEqual([
+			{ userId: 'user-1', keepSessionId: 'session-current' }
+		]);
+	});
+
+	test('reports a changed password whose other sessions could not be signed out', async () => {
+		authState.revokeOthersFails = true;
+
+		await expect(POST(buildEvent())).rejects.toMatchObject({
+			status: 500,
+			body: {
+				message:
+					'Your password was changed, but your other sessions could not be signed out. Contact your administrator.'
+			}
+		});
+		// The change itself is still recorded and the first-login flag cleared.
+		expect(authState.events).toEqual(
+			expect.arrayContaining([
+				'better-auth-change',
+				'audit:password_changed',
+				'clear-password-change'
+			])
+		);
+	});
+
+	test('requires a session', async () => {
+		await expect(POST(buildEvent(null))).rejects.toMatchObject({ status: 401 });
+		expect(authState.events).toEqual([]);
 	});
 
 	test('audits an invalid current password without rotating credentials', async () => {

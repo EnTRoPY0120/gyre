@@ -20,7 +20,7 @@ kubectl get secret "${GYRE_ADMIN_SECRET_NAME:-gyre-initial-admin-secret}" -n flu
 kubectl port-forward -n flux-system svc/gyre 3000:80
 ```
 
-Open http://localhost:3000 and sign in as `admin`. Keep local port 3000: the chart's default `ORIGIN` is `http://localhost:3000`, and other ports break admin form submissions. In-cluster admin passwords are managed by the Kubernetes Secret and cannot be changed in the UI; rotate one through the [troubleshooting steps](/troubleshooting#cannot-login). Local accounts can change their password from the account menu after signing in.
+Open http://localhost:3000 and sign in as `admin`. Keep local port 3000: the chart's default `ORIGIN` is `http://localhost:3000`, and other ports break admin form submissions. In-cluster admin passwords are managed by the Kubernetes Secret and cannot be changed in the UI; rotate one through the [troubleshooting steps](/troubleshooting#cannot-login). Local accounts can change their password from the account menu after signing in; doing so signs that account out everywhere else.
 
 For the Docker demo, see [Local development and demos](/installation#local-development-and-demos); the admin password comes from `ADMIN_PASSWORD` in `.env.gyre`, and Gyre asks you to change it at first login.
 

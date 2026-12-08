@@ -83,6 +83,10 @@ export const POST: RequestHandler = async ({ request, locals, setHeaders, cookie
 		const inputError = validatePasswordChangeInput(currentPassword, newPassword);
 		if (inputError) throw error(400, { message: inputError });
 
+		if (!locals.session) {
+			throw error(401, { message: 'Authentication required' });
+		}
+
 		if (locals.user.isLocal === false) {
 			throw error(403, {
 				message: 'This account is managed via SSO and has no local password.'
@@ -95,7 +99,8 @@ export const POST: RequestHandler = async ({ request, locals, setHeaders, cookie
 			cookies,
 			currentPassword,
 			newPassword,
-			ipAddress: locals.session?.ipAddress || undefined
+			sessionId: locals.session.id,
+			ipAddress: locals.session.ipAddress || undefined
 		});
 
 		return json({
