@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import type * as Monaco from 'monaco-editor';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
-	import { saveResourceEdit } from './edit-resource';
+	import { saveResourceEdit, startEditDraft, syncEditDraft, type EditDraft } from './edit-resource';
 	import EditResourceModalEditor from './EditResourceModalEditor.svelte';
 	import EditResourceModalError from './EditResourceModalError.svelte';
 	import EditResourceModalFooter from './EditResourceModalFooter.svelte';
@@ -29,15 +30,26 @@
 	}: Props = $props();
 
 	let yamlContent = $state('');
+	// The YAML the editor was started from; refreshes compare against it to tell
+	// whether the user has edited anything.
+	let baseline = '';
+	let sourceChanged = $state(false);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
 	let validationErrors = $state<Monaco.editor.IMarker[]>([]);
 	let modalEl = $state<HTMLDivElement | null>(null);
 	let previousActiveElement: HTMLElement | null = null;
 
+	function applyDraft(draft: EditDraft) {
+		baseline = draft.baseline;
+		yamlContent = draft.content;
+		sourceChanged = draft.sourceChanged;
+	}
+
+	// Opening and closing only: this must not rerun when initialYaml refreshes.
 	$effect(() => {
 		if (open) {
-			yamlContent = initialYaml;
+			untrack(() => applyDraft(startEditDraft(initialYaml)));
 			error = null;
 			validationErrors = [];
 
@@ -49,6 +61,18 @@
 			previousActiveElement.focus();
 			previousActiveElement = null;
 		}
+	});
+
+	// A background refresh (an event or auto-refresh) brings a new initialYaml while
+	// the editor is open: follow it only if the user hasn't edited anything.
+	$effect(() => {
+		const nextYaml = initialYaml;
+		if (!open) return;
+		untrack(() =>
+			applyDraft(
+				syncEditDraft({ baseline, content: yamlContent, sourceChanged }, nextYaml)
+			)
+		);
 	});
 
 	function handleValidation(errors: Monaco.editor.IMarker[]) {
@@ -132,6 +156,16 @@
 				readonly={saving}
 				onValidation={handleValidation}
 			/>
+			{#if sourceChanged}
+				<p
+					class="mx-6 mb-3 rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-300"
+					role="status"
+					data-testid="edit-source-changed"
+				>
+					{name} changed in the cluster after you started editing. Your edits are kept; close and
+					reopen the editor to start from the latest version.
+				</p>
+			{/if}
 			{#if error}
 				<EditResourceModalError {error} />
 			{/if}

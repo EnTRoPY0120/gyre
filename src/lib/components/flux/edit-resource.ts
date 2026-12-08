@@ -106,3 +106,28 @@ export async function saveResourceEdit({
 	await afterSave();
 	return null;
 }
+
+/** The editor's text and the resource YAML it was started from. */
+export interface EditDraft {
+	/** The resource YAML the user started editing from. */
+	baseline: string;
+	/** What is in the editor now. */
+	content: string;
+	/** The resource changed in the cluster while the user had unsaved edits. */
+	sourceChanged: boolean;
+}
+
+/** A fresh draft of the resource YAML, as when the editor opens. */
+export function startEditDraft(yamlContent: string): EditDraft {
+	return { baseline: yamlContent, content: yamlContent, sourceChanged: false };
+}
+
+/**
+ * Apply a refreshed resource YAML to an open draft. An untouched draft follows the
+ * resource; a draft with edits keeps them and is flagged instead of overwritten.
+ */
+export function syncEditDraft(draft: EditDraft, nextYaml: string): EditDraft {
+	if (nextYaml === draft.baseline) return draft;
+	if (draft.content === draft.baseline) return startEditDraft(nextYaml);
+	return draft.sourceChanged ? draft : { ...draft, sourceChanged: true };
+}
