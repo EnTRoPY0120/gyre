@@ -147,7 +147,9 @@
 	let drag: { pointerId: number; x: number; y: number } | null = null;
 
 	function onPointerDown(event: PointerEvent): void {
-		if ((event.target as Element).closest('[data-node]')) return;
+		// Nodes and the overlaid controls handle their own pointers. Capturing one that
+		// starts on a toolbar button would retarget its click to the canvas.
+		if ((event.target as Element).closest('[data-node], [data-graph-control]')) return;
 		drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
 		(event.currentTarget as Element).setPointerCapture?.(event.pointerId);
 	}
@@ -362,6 +364,7 @@
 			</svg>
 
 			<div
+				data-graph-control
 				class="absolute top-3 left-3 flex items-center rounded-lg border border-zinc-200 bg-white/90 text-zinc-600 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-300"
 			>
 				<button
@@ -390,6 +393,7 @@
 
 			{#if layout.nodes.length > 1}
 				<div
+					data-graph-control
 					class="absolute right-3 bottom-3 overflow-hidden rounded-lg border border-zinc-200 bg-white/90 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/90"
 				>
 					<svg

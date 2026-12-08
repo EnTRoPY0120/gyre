@@ -158,6 +158,23 @@ describe('ManagedObjectsGraph', () => {
 		expect(target.querySelector('[data-testid="managed-object-details"]')).toBeNull();
 	});
 
+	test('the canvas captures drags but not pointers on its controls', async () => {
+		const target = await renderGraph();
+		const canvas = target.querySelector<HTMLElement>('[data-testid="managed-objects-graph"]')!;
+		const capture = vi.fn();
+		canvas.setPointerCapture = capture;
+		const press = (element: Element | null) =>
+			element?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+
+		// A captured pointer retargets the button's click to the canvas in browsers.
+		press(button(target, 'Zoom in'));
+		press(button(target, 'Fit to view'));
+		expect(capture).not.toHaveBeenCalled();
+
+		press(canvas.querySelector('svg'));
+		expect(capture).toHaveBeenCalledTimes(1);
+	});
+
 	test('zoom buttons, keyboard and fit change the view', async () => {
 		const target = await renderGraph();
 		const canvas = target.querySelector('[data-testid="managed-objects-graph"]');

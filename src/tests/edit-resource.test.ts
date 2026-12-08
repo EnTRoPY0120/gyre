@@ -2,6 +2,8 @@ import { describe, expect, test, vi } from 'vitest';
 import {
 	getResourceUpdateError,
 	saveResourceEdit,
+	startEditDraft,
+	syncEditDraft,
 	updateResource,
 	validateResourceYaml
 } from '../lib/components/flux/edit-resource.js';
@@ -172,5 +174,25 @@ describe('saveResourceEdit', () => {
 			csrfToken: 'csrf-token'
 		});
 		expect(afterSave).toHaveBeenCalledOnce();
+	});
+});
+
+describe('syncEditDraft', () => {
+	test('an untouched draft follows the refreshed resource', () => {
+		expect(syncEditDraft(startEditDraft('v1'), 'v2')).toEqual(startEditDraft('v2'));
+	});
+
+	test('a draft with edits keeps them and is flagged', () => {
+		const edited = { ...startEditDraft('v1'), content: 'mine' };
+		expect(syncEditDraft(edited, 'v2')).toEqual({
+			baseline: 'v1',
+			content: 'mine',
+			sourceChanged: true
+		});
+	});
+
+	test('the same resource YAML changes nothing', () => {
+		const edited = { ...startEditDraft('v1'), content: 'mine' };
+		expect(syncEditDraft(edited, 'v1')).toBe(edited);
 	});
 });
