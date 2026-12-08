@@ -21,6 +21,7 @@ export interface SSOUserResult {
 	reason?:
 		| 'signup_disabled'
 		| 'domain_not_allowed'
+		| 'email_not_verified'
 		| 'auto_provision_disabled'
 		| 'user_not_found'
 		| 'user_disabled';

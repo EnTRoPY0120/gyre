@@ -59,6 +59,12 @@
 					<span class="text-slate-400">Default Role:</span>
 					<span class="ml-2 text-slate-300 capitalize">{provider.defaultRole}</span>
 				</div>
+				{#if provider.trustUnverifiedEmail}
+					<div>
+						<span class="text-slate-400">Unverified emails:</span>
+						<span class="ml-2 text-amber-300">Trusted</span>
+					</div>
+				{/if}
 				<div>
 					<span class="text-slate-400">PKCE:</span>
 					<span class="ml-2 text-slate-300">Always enabled</span>

@@ -60,6 +60,13 @@ function setDiscoveryCache(issuer: string, discovery: OIDCDiscovery): void {
 	discoveryCache.set(issuer, { discovery, expiresAt: now + DISCOVERY_TTL_MS });
 }
 
+function parseBooleanClaim(value: unknown): boolean | undefined {
+	if (typeof value === 'boolean') return value;
+	if (value === 'true') return true;
+	if (value === 'false') return false;
+	return undefined;
+}
+
 export class OIDCProvider implements IOAuthProvider {
 	public readonly config;
 	private readonly redirectUri: string;
@@ -399,7 +406,8 @@ export class OIDCProvider implements IOAuthProvider {
 		const userInfo: OAuthUserInfo = {
 			sub: claims.sub as string,
 			email: claims.email as string | undefined,
-			emailVerified: claims.email_verified as boolean | undefined,
+			// Some IdPs (e.g. older Amazon Cognito pools) send the boolean as a string.
+			emailVerified: parseBooleanClaim(claims.email_verified),
 			username:
 				(claims[this.config.usernameClaim] as string | undefined) ||
 				(claims.preferred_username as string | undefined) ||

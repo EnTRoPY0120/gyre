@@ -21,6 +21,7 @@ export function initSecurityTables(db: Db, flags: MigrationFlags): void {
 			user_info_url TEXT,
 			jwks_url TEXT,
 			auto_provision INTEGER NOT NULL DEFAULT 1,
+			trust_unverified_email INTEGER NOT NULL DEFAULT 0,
 			default_role TEXT NOT NULL DEFAULT 'viewer',
 			role_mapping TEXT,
 			role_claim TEXT NOT NULL DEFAULT 'groups',
@@ -40,6 +41,14 @@ export function initSecurityTables(db: Db, flags: MigrationFlags): void {
 	if (hasUsePkceColumn) {
 		db.run(sql`ALTER TABLE auth_providers DROP COLUMN use_pkce`);
 	}
+
+	// Migration: the per-provider opt-out from requiring IdP-verified emails when a
+	// domain allowlist is set. Off by default, so existing providers get the check.
+	addColumnsIgnoringDuplicates(
+		db,
+		[sql`ALTER TABLE auth_providers ADD COLUMN trust_unverified_email INTEGER NOT NULL DEFAULT 0`],
+		'[DB] Failed to add auth_providers.trust_unverified_email:'
+	);
 
 	if (hasLegacyUserProviders) {
 		addColumnsIgnoringDuplicates(

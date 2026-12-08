@@ -3,7 +3,8 @@ import {
 	createSSOAccountRecord,
 	createSSOUserRecord,
 	getProvisioningAccessReason,
-	isAllowedDomain
+	isAllowedDomain,
+	isVerifiedEmail
 } from '../lib/server/auth/sso-provisioning-helpers.js';
 import { createOAuthProviderConfig } from './helpers/oauth-provider-mocks.js';
 import type { AuthProvider } from '../lib/server/db/schema.js';
@@ -52,6 +53,58 @@ describe('SSO provisioning helpers', () => {
 				'a@example.com'
 			)
 		).toBeUndefined();
+	});
+
+	test('requires an IdP-verified email when a domain allowlist is set', () => {
+		const settings = { allowSignup: true, domainAllowlist: ['example.com'] };
+		expect(getProvisioningAccessReason(settings, provider, 'a@example.com', true)).toBeUndefined();
+		expect(getProvisioningAccessReason(settings, provider, 'a@example.com', false)).toBe(
+			'email_not_verified'
+		);
+		expect(getProvisioningAccessReason(settings, provider, 'a@example.com', undefined)).toBe(
+			'email_not_verified'
+		);
+		// The domain check still comes first.
+		expect(getProvisioningAccessReason(settings, provider, 'a@other.com', false)).toBe(
+			'domain_not_allowed'
+		);
+	});
+
+	test('lets a provider opt out of the verified-email requirement', () => {
+		const settings = { allowSignup: true, domainAllowlist: ['example.com'] };
+		const trusting = { ...provider, trustUnverifiedEmail: true };
+		expect(
+			getProvisioningAccessReason(settings, trusting, 'a@example.com', undefined)
+		).toBeUndefined();
+		expect(getProvisioningAccessReason(settings, trusting, 'a@other.com', undefined)).toBe(
+			'domain_not_allowed'
+		);
+	});
+
+	test('does not ask for verification without an allowlist', () => {
+		expect(
+			getProvisioningAccessReason(
+				{ allowSignup: true, domainAllowlist: [] },
+				provider,
+				'a@example.com',
+				false
+			)
+		).toBeUndefined();
+	});
+
+	test('counts an email as verified only when it is the verified email claim', () => {
+		expect(
+			isVerifiedEmail({ sub: 's', email: 'A@Example.com', emailVerified: true }, 'a@example.com')
+		).toBe(true);
+		expect(
+			isVerifiedEmail({ sub: 's', email: 'a@example.com', emailVerified: false }, 'a@example.com')
+		).toBe(false);
+		expect(isVerifiedEmail({ sub: 's', email: 'a@example.com' }, 'a@example.com')).toBe(false);
+		// The address came from another claim (say, upn), which email_verified doesn't cover.
+		expect(
+			isVerifiedEmail({ sub: 's', email: 'a@example.com', emailVerified: true }, 'b@example.com')
+		).toBe(false);
+		expect(isVerifiedEmail({ sub: 's', emailVerified: true }, undefined)).toBe(false);
 	});
 
 	test('builds local user and encrypted account records', () => {

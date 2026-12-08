@@ -15,6 +15,7 @@ export interface AuthProviderFormData {
 	clientSecret: string;
 	issuerUrl: string;
 	autoProvision: boolean;
+	trustUnverifiedEmail: boolean;
 	defaultRole: AuthProviderRole;
 	roleMapping: string;
 	roleClaim: string;
@@ -31,6 +32,7 @@ export interface AuthProviderSummary {
 	clientId: string;
 	issuerUrl: string | null;
 	autoProvision: boolean;
+	trustUnverifiedEmail: boolean;
 	defaultRole: AuthProviderRole;
 	scopes: string;
 	/** Redirect URI to register at the identity provider. */
@@ -46,6 +48,7 @@ export function createEmptyAuthProviderFormData(): AuthProviderFormData {
 		clientSecret: '',
 		issuerUrl: '',
 		autoProvision: true,
+		trustUnverifiedEmail: false,
 		defaultRole: 'viewer',
 		roleMapping: '',
 		roleClaim: 'groups',

@@ -27,6 +27,7 @@ function makeDependencies(
 		getUserById: vi.fn().mockResolvedValue({ id: 'target-1', isLocal: true }),
 		hasManagedPassword: vi.fn().mockResolvedValue(true),
 		updateUserPassword: vi.fn().mockResolvedValue(undefined),
+		deleteUserSessions: vi.fn().mockResolvedValue(undefined),
 		logUserManagement: vi.fn().mockResolvedValue(undefined),
 		validatePasswordResetInput: vi.fn(() => null),
 		logger: { error: vi.fn() },
@@ -35,7 +36,7 @@ function makeDependencies(
 }
 
 describe('resetPasswordAction', () => {
-	test('updates a local user password and records the audit event', async () => {
+	test('updates a local user password, signs out their sessions and records the audit event', async () => {
 		const dependencies = makeDependencies();
 
 		await expect(resetPasswordAction(makeEvent(), dependencies)).resolves.toEqual({
@@ -48,12 +49,16 @@ describe('resetPasswordAction', () => {
 			15 * 60 * 1000
 		);
 		expect(dependencies.updateUserPassword).toHaveBeenCalledWith('target-1', 'StrongPassword!1');
+		expect(dependencies.deleteUserSessions).toHaveBeenCalledWith('target-1');
+		expect(vi.mocked(dependencies.deleteUserSessions).mock.invocationCallOrder[0]).toBeGreaterThan(
+			vi.mocked(dependencies.updateUserPassword).mock.invocationCallOrder[0]
+		);
 		expect(dependencies.logUserManagement).toHaveBeenCalledWith(
 			admin,
 			'update',
 			'target-1',
 			'password-reset',
-			{ passwordReset: true }
+			{ passwordReset: true, sessionsRevoked: true }
 		);
 	});
 
@@ -117,5 +122,23 @@ describe('resetPasswordAction', () => {
 
 		expect(result).toMatchObject({ status: 500, data: { error: 'Failed to reset password' } });
 		expect(dependencies.logger.error).toHaveBeenCalledWith(error, 'Error resetting password:');
+		expect(dependencies.deleteUserSessions).not.toHaveBeenCalled();
+	});
+
+	test('says so when the password changed but sessions could not be revoked', async () => {
+		const error = new Error('database locked');
+		const dependencies = makeDependencies({
+			deleteUserSessions: vi.fn().mockRejectedValue(error)
+		});
+
+		const result = await resetPasswordAction(makeEvent(), dependencies);
+
+		expect(result).toMatchObject({
+			status: 500,
+			data: {
+				error: 'The password was reset, but the user could not be signed out of existing sessions'
+			}
+		});
+		expect(dependencies.logUserManagement).not.toHaveBeenCalled();
 	});
 });

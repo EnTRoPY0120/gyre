@@ -204,32 +204,33 @@ The Secret owns the in-cluster `admin` password. It cannot be changed in the UI;
 
 ## Authentication
 
-| Parameter                      | Description                                                                      | Default |
-| ------------------------------ | -------------------------------------------------------------------------------- | ------- |
-| `auth.localLoginEnabled`       | Allow local username/password sign-in                                            | `true`  |
-| `auth.allowSignup`             | Create users on first SSO sign-in; when `false`, only existing users can sign in | `false` |
-| `auth.domainAllowlist`         | Email domains allowed for SSO sign-up (empty = all)                              | `[]`    |
-| `auth.providers`               | SSO providers to seed at startup; see below                                      | `[]`    |
-| `auth.providersExistingSecret` | Secret with provider client secrets; required when `auth.providers` is set       | `""`    |
+| Parameter                      | Description                                                                                                                               | Default |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `auth.localLoginEnabled`       | Allow local username/password sign-in                                                                                                     | `true`  |
+| `auth.allowSignup`             | Create users on first SSO sign-in; when `false`, only existing users can sign in                                                          | `false` |
+| `auth.domainAllowlist`         | Email domains allowed for SSO sign-up (empty = all). The IdP must mark the email verified unless the provider sets `trustUnverifiedEmail` | `[]`    |
+| `auth.providers`               | SSO providers to seed at startup; see below                                                                                               | `[]`    |
+| `auth.providersExistingSecret` | Secret with provider client secrets; required when `auth.providers` is set                                                                | `""`    |
 
 Each `auth.providers` entry accepts these fields. Seeded providers are created if no provider with the same name exists; later changes in the admin UI are not overwritten.
 
-| Field                                                    | Description                                                                                     | Default                         |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- |
-| `name`                                                   | Display name; also determines the client secret key (required)                                  |                                 |
-| `type`                                                   | `oidc`, `oauth2-github`, `oauth2-google`, `oauth2-gitlab`, or `oauth2-generic` (required)       |                                 |
-| `clientId`                                               | OAuth client ID (required)                                                                      |                                 |
-| `enabled`                                                | Show the provider on the login page                                                             | `true`                          |
-| `issuerUrl`                                              | OIDC issuer; required for `oidc` and `oauth2-generic`. For `oauth2-gitlab`, the GitLab base URL | `https://gitlab.com` for GitLab |
-| `authorizationUrl`, `tokenUrl`, `userInfoUrl`, `jwksUrl` | Accepted and stored; endpoints are discovered from `issuerUrl`                                  |                                 |
-| `autoProvision`                                          | Create a Gyre user on first sign-in                                                             | `true`                          |
-| `defaultRole`                                            | `admin`, `editor`, or `viewer`                                                                  | `viewer`                        |
-| `roleClaim`                                              | Claim holding group or role names                                                               | `groups`                        |
-| `roleMapping`                                            | Map of role to claim values, as an object or JSON string                                        |                                 |
-| `usernameClaim`                                          | Claim used for the username                                                                     | `preferred_username`            |
-| `emailClaim`                                             | Claim used for the email address                                                                | `email`                         |
-| `scopes`                                                 | Space-separated scopes                                                                          | `openid profile email`          |
-| `usePkce`                                                | Deprecated and ignored; PKCE is always on                                                       |                                 |
+| Field                                                    | Description                                                                                                                                                            | Default                         |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `name`                                                   | Display name; also determines the client secret key (required)                                                                                                         |                                 |
+| `type`                                                   | `oidc`, `oauth2-github`, `oauth2-google`, `oauth2-gitlab`, or `oauth2-generic` (required)                                                                              |                                 |
+| `clientId`                                               | OAuth client ID (required)                                                                                                                                             |                                 |
+| `enabled`                                                | Show the provider on the login page                                                                                                                                    | `true`                          |
+| `issuerUrl`                                              | OIDC issuer; required for `oidc` and `oauth2-generic`. For `oauth2-gitlab`, the GitLab base URL                                                                        | `https://gitlab.com` for GitLab |
+| `authorizationUrl`, `tokenUrl`, `userInfoUrl`, `jwksUrl` | Accepted and stored; endpoints are discovered from `issuerUrl`                                                                                                         |                                 |
+| `autoProvision`                                          | Create a Gyre user on first sign-in                                                                                                                                    | `true`                          |
+| `trustUnverifiedEmail`                                   | With `auth.domainAllowlist` set, provision users whose email the IdP doesn't mark verified. Only for IdPs that never send `email_verified`, such as Microsoft Entra ID | `false`                         |
+| `defaultRole`                                            | `admin`, `editor`, or `viewer`                                                                                                                                         | `viewer`                        |
+| `roleClaim`                                              | Claim holding group or role names                                                                                                                                      | `groups`                        |
+| `roleMapping`                                            | Map of role to claim values, as an object or JSON string                                                                                                               |                                 |
+| `usernameClaim`                                          | Claim used for the username                                                                                                                                            | `preferred_username`            |
+| `emailClaim`                                             | Claim used for the email address                                                                                                                                       | `email`                         |
+| `scopes`                                                 | Space-separated scopes                                                                                                                                                 | `openid profile email`          |
+| `usePkce`                                                | Deprecated and ignored; PKCE is always on                                                                                                                              |                                 |
 
 Register `<ORIGIN>/api/v1/auth/<providerId>/callback` as the redirect URI at the identity provider. A seeded provider's ID has the form `provider-<16 hex characters>` and is assigned when Gyre first starts. **Admin → Auth Providers** shows each provider's full callback URL with a copy button.
 

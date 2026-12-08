@@ -13,6 +13,7 @@ import {
 	createSSOAccountRecord,
 	createSSOUserRecord,
 	getProvisioningAccessReason,
+	isVerifiedEmail,
 	type AuthSettings
 } from './sso-provisioning-helpers.js';
 
@@ -54,7 +55,12 @@ export async function provisionNewSSOUser({
 	const disabledReason = await findDisabledUser(db, username, email, providerId);
 	if (disabledReason) return { user: null, reason: disabledReason };
 
-	const accessReason = getProvisioningAccessReason(authSettings, providerConfig, email);
+	const accessReason = getProvisioningAccessReason(
+		authSettings,
+		providerConfig,
+		email,
+		isVerifiedEmail(userInfo, email)
+	);
 	if (accessReason) {
 		logger.info(
 			`SSO auto-provisioning denied for user ${userInfo.sub}: ${accessReason} (provider ${providerId})`

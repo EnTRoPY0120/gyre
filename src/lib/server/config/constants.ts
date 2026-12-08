@@ -134,3 +134,15 @@ export const SSE_MAX_CONNECTIONS_PER_USER = parseEnvInt('GYRE_SSE_MAX_CONNECTION
 export const SSE_CONNECTION_TIMEOUT_MS = parseEnvInt('GYRE_SSE_CONNECTION_TIMEOUT_MS', 0, {
 	min: 0
 });
+
+/**
+ * How often an open SSE connection re-checks that its session is still valid and
+ * its user still has cluster-wide read, in milliseconds. The stream closes once
+ * access is revoked, so revocation takes effect within one interval.
+ * env: GYRE_SSE_ACCESS_RECHECK_INTERVAL_MS
+ */
+export const SSE_ACCESS_RECHECK_INTERVAL_MS = parseEnvInt(
+	'GYRE_SSE_ACCESS_RECHECK_INTERVAL_MS',
+	60_000,
+	{ min: 5_000 }
+);

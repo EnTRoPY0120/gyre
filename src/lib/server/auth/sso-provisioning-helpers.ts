@@ -4,6 +4,7 @@ import { generateUserId } from '#lib/server/auth.js';
 import { encryptSecret } from './crypto.js';
 import type { OAuthTokens, OAuthUserInfo } from './oauth/types';
 import type { SSOUserResult } from './sso';
+import { canonicalizeEmail } from './sso-claims';
 
 export type AuthSettings = {
 	allowSignup: boolean;
@@ -13,12 +14,32 @@ export type AuthSettings = {
 export function getProvisioningAccessReason(
 	authSettings: AuthSettings,
 	providerConfig: AuthProvider,
-	email: string | undefined
+	email: string | undefined,
+	emailVerified: boolean | undefined
 ): SSOUserResult['reason'] {
 	if (!authSettings.allowSignup) return 'signup_disabled';
 	if (!providerConfig.autoProvision) return 'auto_provision_disabled';
 	if (!isAllowedDomain(email, authSettings.domainAllowlist)) return 'domain_not_allowed';
+	// The allowlist is only as good as the address: an IdP that lets users set an
+	// unverified email would let anyone claim an allowlisted domain.
+	if (
+		authSettings.domainAllowlist.length > 0 &&
+		emailVerified !== true &&
+		!providerConfig.trustUnverifiedEmail
+	) {
+		return 'email_not_verified';
+	}
 	return undefined;
+}
+
+/**
+ * Whether the IdP vouches for this address. email_verified covers the IdP's
+ * `email` claim only, so an address taken from another claim isn't verified.
+ */
+export function isVerifiedEmail(userInfo: OAuthUserInfo, email: string | undefined): boolean {
+	return (
+		Boolean(email) && userInfo.emailVerified === true && canonicalizeEmail(userInfo.email) === email
+	);
 }
 
 export function isAllowedDomain(email: string | undefined, allowlist: string[]): boolean {

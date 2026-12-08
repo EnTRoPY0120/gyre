@@ -63,6 +63,7 @@ import {
 			clientSecret: '',
 			issuerUrl: provider.issuerUrl || '',
 			autoProvision: provider.autoProvision,
+			trustUnverifiedEmail: provider.trustUnverifiedEmail,
 			defaultRole: provider.defaultRole as AuthProviderRole,
 			roleMapping: stringifyRoleMappingForForm(provider.roleMapping, DEFAULT_ROLE_MAPPING_TEMPLATE),
 			roleClaim: provider.roleClaim,

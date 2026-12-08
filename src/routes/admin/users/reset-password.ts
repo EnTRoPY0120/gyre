@@ -1,6 +1,11 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { logger } from '#lib/server/logger.js';
-import { getUserById, hasManagedPassword, updateUserPassword } from '#lib/server/auth.js';
+import {
+	deleteUserSessions,
+	getUserById,
+	hasManagedPassword,
+	updateUserPassword
+} from '#lib/server/auth.js';
 import { logUserManagement } from '#lib/server/audit.js';
 import { tryCheckRateLimit } from '#lib/server/rate-limiter.js';
 import { requireAdminFormUser } from '../server-helpers';
@@ -13,6 +18,7 @@ export interface ResetPasswordDependencies {
 	getUserById: typeof getUserById;
 	hasManagedPassword: typeof hasManagedPassword;
 	updateUserPassword: typeof updateUserPassword;
+	deleteUserSessions: typeof deleteUserSessions;
 	logUserManagement: typeof logUserManagement;
 	validatePasswordResetInput: typeof validatePasswordResetInput;
 	logger: Pick<typeof logger, 'error'>;
@@ -24,6 +30,7 @@ const defaultDependencies: ResetPasswordDependencies = {
 	getUserById,
 	hasManagedPassword,
 	updateUserPassword,
+	deleteUserSessions,
 	logUserManagement,
 	validatePasswordResetInput,
 	logger
@@ -51,8 +58,26 @@ async function resetUserPasswordAndLog(
 ) {
 	try {
 		await dependencies.updateUserPassword(userId, newPassword);
+	} catch (error) {
+		dependencies.logger.error(error, 'Error resetting password:');
+		return fail(500, { error: 'Failed to reset password' });
+	}
+
+	try {
+		// A reset is how an admin locks out whoever has the old password, so it also
+		// signs out the sessions that password (or a stolen cookie) already opened.
+		await dependencies.deleteUserSessions(userId);
+	} catch (error) {
+		dependencies.logger.error(error, 'Error revoking sessions after password reset:');
+		return fail(500, {
+			error: 'The password was reset, but the user could not be signed out of existing sessions'
+		});
+	}
+
+	try {
 		await dependencies.logUserManagement(user, 'update', userId, 'password-reset', {
-			passwordReset: true
+			passwordReset: true,
+			sessionsRevoked: true
 		});
 		return { success: true };
 	} catch (error) {

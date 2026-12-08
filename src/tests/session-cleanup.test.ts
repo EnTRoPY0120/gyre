@@ -15,6 +15,7 @@ const state: {
 } = { db: null, sqlite: null };
 let cleanupExpiredSessions: AuthModule['cleanupExpiredSessions'];
 let deleteUserSessions: AuthModule['deleteUserSessions'];
+let isSessionActive: AuthModule['isSessionActive'];
 let generateUserId: AuthModule['generateUserId'];
 let nextSessionId = 0;
 
@@ -114,6 +115,7 @@ beforeEach(async () => {
 	const authModule = await importFresh<AuthModule>('../lib/server/auth.js?sut');
 	cleanupExpiredSessions = authModule.cleanupExpiredSessions;
 	deleteUserSessions = authModule.deleteUserSessions;
+	isSessionActive = authModule.isSessionActive;
 	generateUserId = authModule.generateUserId;
 });
 
@@ -185,5 +187,31 @@ describe('deleteUserSessions', () => {
 		const userId = await insertUser(db);
 
 		await expect(deleteUserSessions(userId)).resolves.toBeUndefined();
+	});
+});
+
+describe('isSessionActive', () => {
+	test('is true for an unexpired session of the user', async () => {
+		const db = state.db!;
+		const userId = await insertUser(db);
+		const sessionId = insertSession(db, userId, daysFromNow(1));
+
+		await expect(isSessionActive(sessionId, userId)).resolves.toBe(true);
+	});
+
+	test('is false once the session is revoked, expired, or belongs to someone else', async () => {
+		const db = state.db!;
+		const userId = await insertUser(db);
+		const otherId = await insertUser(db);
+		const revoked = insertSession(db, userId, daysFromNow(1));
+		const expired = insertSession(db, userId, new Date(Date.now() - 1000));
+		const others = insertSession(db, otherId, daysFromNow(1));
+
+		await expect(isSessionActive(expired, userId)).resolves.toBe(false);
+		await expect(isSessionActive(others, userId)).resolves.toBe(false);
+
+		await expect(isSessionActive(revoked, userId)).resolves.toBe(true);
+		await deleteUserSessions(userId);
+		await expect(isSessionActive(revoked, userId)).resolves.toBe(false);
 	});
 });

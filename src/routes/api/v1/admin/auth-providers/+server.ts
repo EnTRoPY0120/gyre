@@ -53,6 +53,7 @@ export const _metadata = {
 							userInfoUrl: z.string().optional(),
 							jwksUrl: z.string().optional(),
 							autoProvision: z.boolean().optional(),
+							trustUnverifiedEmail: z.boolean().optional(),
 							defaultRole: z.enum(['admin', 'editor', 'viewer']).optional(),
 							roleMapping: z.record(z.string(), z.array(z.string())).optional(),
 							roleClaim: z.string().optional(),
@@ -116,6 +117,7 @@ type ProviderRequestBody = {
 	userInfoUrl?: string;
 	jwksUrl?: string;
 	autoProvision?: boolean;
+	trustUnverifiedEmail?: boolean;
 	defaultRole?: NewAuthProvider['defaultRole'];
 	roleMapping?: unknown;
 	roleClaim?: string;
@@ -136,6 +138,7 @@ type ProviderInput = {
 	userInfoUrl?: string;
 	jwksUrl?: string;
 	autoProvision: boolean;
+	trustUnverifiedEmail: boolean;
 	defaultRole: NonNullable<NewAuthProvider['defaultRole']>;
 	roleMapping: Record<string, string[]> | null;
 	roleClaim: string;
@@ -170,6 +173,7 @@ function parseProviderInput(body: unknown): ProviderInput {
 		userInfoUrl,
 		jwksUrl,
 		autoProvision = true,
+		trustUnverifiedEmail = false,
 		defaultRole = 'viewer',
 		roleMapping,
 		roleClaim = 'groups',
@@ -194,6 +198,7 @@ function parseProviderInput(body: unknown): ProviderInput {
 		userInfoUrl,
 		jwksUrl,
 		autoProvision,
+		trustUnverifiedEmail: trustUnverifiedEmail === true,
 		defaultRole,
 		roleMapping: parseValidatedRoleMapping(roleMapping),
 		roleClaim,
@@ -217,6 +222,7 @@ function buildProvider(input: ProviderInput): NewAuthProvider {
 		userInfoUrl: input.userInfoUrl || null,
 		jwksUrl: input.jwksUrl || null,
 		autoProvision: input.autoProvision,
+		trustUnverifiedEmail: input.trustUnverifiedEmail,
 		defaultRole: input.defaultRole,
 		roleMapping: input.roleMapping ? JSON.stringify(input.roleMapping) : null,
 		roleClaim: input.roleClaim,

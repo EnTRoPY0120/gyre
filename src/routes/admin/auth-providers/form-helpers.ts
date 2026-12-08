@@ -29,6 +29,7 @@ export function buildAuthProviderUpdates(
 		clientId: formData.clientId,
 		issuerUrl: formData.issuerUrl,
 		autoProvision: formData.autoProvision,
+		trustUnverifiedEmail: formData.trustUnverifiedEmail,
 		defaultRole: formData.defaultRole,
 		roleMapping,
 		roleClaim: formData.roleClaim,

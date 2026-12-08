@@ -6,6 +6,8 @@ export function getSsoLoginErrorMessage(reason: SSOUserResult['reason']): string
 		signup_disabled:
 			'New account registration is not available. Please contact your administrator.',
 		domain_not_allowed: 'Your email domain is not authorized for this application.',
+		email_not_verified:
+			'Your identity provider has not verified your email address. Verify it there, then sign in again.',
 		auto_provision_disabled:
 			'Account auto-provisioning is disabled. Please contact your administrator.',
 		user_not_found: 'Your user account could not be found. Please contact your administrator.',

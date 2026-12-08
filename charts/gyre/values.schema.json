@@ -302,6 +302,7 @@
                 "anyOf": [{ "const": "" }, { "type": "string", "format": "uri" }]
               },
               "autoProvision": { "type": "boolean" },
+              "trustUnverifiedEmail": { "type": "boolean" },
               "defaultRole": { "type": "string", "enum": ["admin", "editor", "viewer"] },
               "roleMapping": {
                 "oneOf": [
