@@ -496,7 +496,7 @@ jobs:
         id: upload-arm64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-arm64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: sarif/trivy-arm64.sarif
           category: container-scan
@@ -505,7 +505,7 @@ jobs:
         id: upload-amd64
         if: ${{ !cancelled() && hashFiles('sarif/trivy-amd64.sarif') != '' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: sarif/trivy-amd64.sarif
           category: container-scan/amd64
