@@ -281,7 +281,7 @@ describe('migrated server loads', () => {
 		} as Parameters<typeof load>[0]);
 
 		expect(result).toMatchObject({
-			health: { connected: false, currentClusterName: 'cluster-a', availableClusters: [] },
+			health: { connected: false, currentClusterId: IN_CLUSTER_ID, availableClusters: [] },
 			user: null
 		});
 	});

@@ -173,7 +173,6 @@ describe('request pipeline', () => {
 			event: {
 				cookies,
 				getClientAddress: () => '127.0.0.1',
-				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/dashboard', {
 					headers: {

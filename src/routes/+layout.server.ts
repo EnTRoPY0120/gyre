@@ -119,7 +119,7 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 	// The sign-in page runs this too. It needs no cluster details, so it gets none.
 	const health = locals.user
 		? await loadClusterHealth(locals, selectedClusterId)
-		: createHealth(selectedClusterId, [], false);
+		: createHealth(IN_CLUSTER_ID, [], false);
 	const fluxVersion = await loadFluxVersion(locals);
 
 	return {
