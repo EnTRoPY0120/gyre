@@ -2,7 +2,7 @@ import { logger } from '../logger.js';
 import { getDbSync } from '../db/index.js';
 import { createDefaultAdminIfNeeded, setSetupTokenFile } from '../auth.js';
 import { initDatabase } from '../db/migrate.js';
-import { initializeDefaultPolicies, repairUserPolicyBindings } from '../rbac-defaults.js';
+import { initializeDefaultPolicies } from '../rbac-defaults.js';
 import { quarantineInvalidNamespacePatterns } from '../rbac.js';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -131,10 +131,6 @@ async function setupRbacPolicies(): Promise<void> {
 	logger.info('\n🔐 Setting up RBAC policies...');
 	try {
 		await initializeDefaultPolicies();
-		const repairedCount = await repairUserPolicyBindings();
-		if (repairedCount > 0) {
-			logger.info(`   ✓ Repaired RBAC bindings for ${repairedCount} existing user(s)`);
-		}
 		const quarantinedCount = await quarantineInvalidNamespacePatterns();
 		if (quarantinedCount > 0) {
 			logger.warn(

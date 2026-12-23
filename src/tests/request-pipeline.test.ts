@@ -173,6 +173,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies,
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/dashboard', {
 					headers: {
@@ -208,6 +209,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies: createCookies(),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/api/v1/flux/version', {
 					headers: { 'content-length': String(1024 * 1024 + 1) },
@@ -234,6 +236,7 @@ describe('request pipeline', () => {
 				event: {
 					cookies: createCookies(),
 					getClientAddress: () => '127.0.0.1',
+					route: { id: null },
 					locals: {} as App.Locals,
 					request: new Request('http://localhost/api/v1/flux/version', {
 						headers: { 'content-length': contentLength },
@@ -270,6 +273,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies: createCookies({ gyre_session: 'session-cookie' }),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/api/v1/flux/version', {
 					body: stream,
@@ -299,6 +303,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies: createCookies(),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/settings?tab=profile', {
 					headers: { 'content-length': String(1024 * 1024 + 1) },
@@ -320,6 +325,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies: createCookies(),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/dashboard?tab=2'),
 				url: new URL('http://localhost/dashboard?tab=2')
@@ -344,6 +350,7 @@ describe('request pipeline', () => {
 		const event = {
 			cookies,
 			getClientAddress: () => '127.0.0.1',
+			route: { id: null },
 			locals: {} as App.Locals,
 			request: new Request('http://localhost/dashboard'),
 			url: new URL('http://localhost/dashboard')
@@ -386,6 +393,7 @@ describe('request pipeline', () => {
 					gyre_session: 'session-cookie'
 				}),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request(`http://localhost${path}`, {
 					body: '{}',
@@ -427,6 +435,7 @@ describe('request pipeline', () => {
 						gyre_session: 'session-cookie'
 					}),
 					getClientAddress: () => '127.0.0.1',
+					route: { id: null },
 					locals: {} as App.Locals,
 					request: new Request(`http://localhost${path}`, {
 						method,
@@ -448,6 +457,7 @@ describe('request pipeline', () => {
 		const event = {
 			cookies: createCookies({ gyre_session: 'session-cookie' }),
 			getClientAddress: () => '127.0.0.1',
+			route: { id: null },
 			locals: {} as App.Locals,
 			request: new Request('http://localhost/dashboard'),
 			url: new URL('http://localhost/dashboard')
@@ -476,6 +486,7 @@ describe('request pipeline', () => {
 				gyre_session: 'session-cookie'
 			}),
 			getClientAddress: () => '127.0.0.1',
+			route: { id: null },
 			locals: {} as App.Locals,
 			request: new Request('http://localhost/dashboard'),
 			url: new URL('http://localhost/dashboard')
@@ -506,6 +517,7 @@ describe('request pipeline', () => {
 		const event = {
 			cookies,
 			getClientAddress: () => '127.0.0.1',
+			route: { id: null },
 			locals: {} as App.Locals,
 			request: new Request('http://localhost/dashboard'),
 			url: new URL('http://localhost/dashboard')
@@ -543,6 +555,7 @@ describe('request pipeline', () => {
 			event: {
 				cookies: createCookies({ gyre_session: 'session-cookie' }),
 				getClientAddress: () => '127.0.0.1',
+				route: { id: null },
 				locals: {} as App.Locals,
 				request: new Request('http://localhost/api/v1/boom'),
 				url: new URL('http://localhost/api/v1/boom')

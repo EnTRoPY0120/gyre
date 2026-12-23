@@ -12,6 +12,7 @@ const scopedChecks: unknown[][] = [];
 
 let allowClusterWide = true;
 let allowScoped = true;
+const auditedFailures: string[] = [];
 let listGET: FluxListRouteModule['GET'];
 let createPOST: FluxListRouteModule['POST'];
 
@@ -39,8 +40,13 @@ beforeEach(async () => {
 	scopedChecks.length = 0;
 	allowClusterWide = true;
 	allowScoped = true;
+	auditedFailures.length = 0;
 
 	vi.doMock('#lib/server/http/guards.js', () => ({
+		logPrivilegedMutationFailure: async (context: { action: string }) => {
+			auditedFailures.push(context.action);
+		},
+		logPrivilegedMutationSuccess: async () => {},
 		requireAuthenticatedUser: () => {},
 		requireClusterContext: (locals: App.Locals) => locals.cluster ?? 'cluster-a',
 		requireClusterWideRead: async (locals: App.Locals) => {
@@ -116,6 +122,7 @@ describe('flux [resourceType] RBAC boundaries', () => {
 
 		await expect(
 			createPOST({
+				getClientAddress: () => '127.0.0.1',
 				params: { resourceType: 'gitrepositories' },
 				locals,
 				request: new Request('http://localhost/api/v1/flux/gitrepositories', {
@@ -133,6 +140,7 @@ describe('flux [resourceType] RBAC boundaries', () => {
 			status: 403,
 			body: { message: 'Permission denied' }
 		});
+		expect(auditedFailures).toEqual(['write:create']);
 
 		expect(scopedChecks).toEqual([[locals.user, 'write', 'GitRepository', 'default', 'cluster-a']]);
 		expect(clusterWideChecks).toEqual([]);

@@ -272,6 +272,20 @@ describe('migrated server loads', () => {
 		} as Parameters<typeof load>[0]);
 	}
 
+	test('layout load gives signed-out visitors no cluster details', async () => {
+		const { load } = await import('../routes/+layout.server.js');
+
+		const result = await load({
+			depends: () => {},
+			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null }
+		} as Parameters<typeof load>[0]);
+
+		expect(result).toMatchObject({
+			health: { connected: false, currentClusterName: 'cluster-a', availableClusters: [] },
+			user: null
+		});
+	});
+
 	test('layout load uses shared services and preserves health/version fallbacks', async () => {
 		const { load } = await import('../routes/+layout.server.js');
 

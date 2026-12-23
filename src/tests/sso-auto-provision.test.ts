@@ -153,7 +153,7 @@ beforeEach(async () => {
 	}));
 
 	vi.doMock('../lib/server/rbac-defaults.js', () => ({
-		bindUserToDefaultPolicies: async () => {}
+		bindUserToDefaultPoliciesInTx: () => {}
 	}));
 
 	vi.doMock('../lib/server/auth/crypto.js', () => createAuthCryptoModuleStub());

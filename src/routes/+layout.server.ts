@@ -83,7 +83,7 @@ async function loadClusterHealth(
 	try {
 		const healthData = await getFluxHealthSummary({
 			locals,
-			includeDetails: Boolean(locals.user)
+			includeDetails: true
 		});
 		currentContext = healthData.kubernetes?.currentContext ?? null;
 		const connected = healthData.kubernetes?.connected ?? healthData.status === 'healthy';
@@ -116,7 +116,10 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 	depends('gyre:layout');
 
 	const selectedClusterId = locals.cluster ?? IN_CLUSTER_ID;
-	const health = await loadClusterHealth(locals, selectedClusterId);
+	// The sign-in page runs this too. It needs no cluster details, so it gets none.
+	const health = locals.user
+		? await loadClusterHealth(locals, selectedClusterId)
+		: createHealth(selectedClusterId, [], false);
 	const fluxVersion = await loadFluxVersion(locals);
 
 	return {

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { accounts, users, type AuthProvider, type User } from '#lib/server/db/schema.js';
 import { getDb } from '#lib/server/db/index.js';
 import { generateUserId, normalizeUsername } from '#lib/server/auth.js';
-import { bindUserToDefaultPolicies } from '../rbac-defaults.js';
+import { bindUserToDefaultPoliciesInTx } from '../rbac-defaults.js';
 import type { OAuthTokens, OAuthUserInfo } from './oauth/types';
 import type { SSOUserResult } from './sso';
 import type { extractEmail, extractUsername } from './sso-claims';
@@ -76,11 +76,10 @@ export async function provisionNewSSOUser({
 	const userId = generateUserId();
 	const newUser = createSSOUserRecord(userId, finalUsername, email, userInfo, role);
 
-	await insertUserAndAccount(db, newUser, userInfo, providerId, tokens, userId);
+	await insertUserAndAccount(db, newUser, userInfo, providerId, tokens, { id: userId, role });
 	const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
 	if (!user) throw new Error('Failed to create SSO user');
 
-	await bindUserToDefaultPolicies(user);
 	logger.info(
 		`Auto-provisioned new SSO user: ${finalUsername} with role ${role} from provider ${providerId}`
 	);
@@ -133,12 +132,13 @@ async function insertUserAndAccount(
 	userInfo: OAuthUserInfo,
 	providerId: string,
 	tokens: OAuthTokens | undefined,
-	userId: string
+	{ id, role }: Pick<User, 'id' | 'role'>
 ) {
-	const account = createSSOAccountRecord(userId, providerId, userInfo, tokens);
+	const account = createSSOAccountRecord(id, providerId, userInfo, tokens);
 	await db.transaction((tx) => {
 		tx.insert(users).values(newUser).run();
 		tx.insert(accounts).values(account).run();
+		bindUserToDefaultPoliciesInTx(tx, { id, role });
 	});
 }
 

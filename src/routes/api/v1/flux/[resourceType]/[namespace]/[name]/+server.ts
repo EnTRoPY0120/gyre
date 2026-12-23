@@ -19,7 +19,7 @@ import {
 	respondNotModified,
 	setPrivateCacheHeaders
 } from '#lib/server/http/transport.js';
-import { executePrivilegedDelete } from './delete-route-helpers.js';
+import { executePrivilegedMutation } from '#lib/server/http/privileged-mutation.js';
 import { getFluxResourceDetail } from '#lib/server/flux/services.js';
 import {
 	parseFluxResourceUpdateBody,
@@ -165,9 +165,9 @@ export const GET: RequestHandler = async ({ params, url, locals, request, setHea
  *
  * Body: { yaml: string } - The updated resource YAML
  */
-export const PUT: RequestHandler = async ({ params, request, locals }) => {
-	requireAuthenticatedUser(locals);
-	requireClusterContext(locals);
+export const PUT: RequestHandler = async ({ params, request, locals, getClientAddress }) => {
+	const user = requireAuthenticatedUser(locals);
+	const clusterId = requireClusterContext(locals);
 
 	const { resourceType, namespace, name } = params;
 
@@ -176,33 +176,36 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 
 	const resolvedType: FluxResourceType = resolveFluxRouteResourceType(resourceType);
 
-	await requireScopedPermission(locals, 'write', resolvedType, namespace);
-
-	const body = await parseFluxResourceUpdateBody(request);
-	const resource = validateFluxResourceUpdateManifest({
+	const auditContext = {
+		action: 'write:update',
+		user,
+		resourceType: resolvedType,
 		name,
 		namespace,
-		requestBody: body.yaml,
-		resourceType: resolvedType
+		clusterId,
+		ipAddress: getClientAddress()
+	};
+
+	const updated = await executePrivilegedMutation({
+		requirePermission: () => requireScopedPermission(locals, 'write', resolvedType, namespace),
+		mutate: async () => {
+			const body = await parseFluxResourceUpdateBody(request);
+			const resource = validateFluxResourceUpdateManifest({
+				name,
+				namespace,
+				requestBody: body.yaml,
+				resourceType: resolvedType
+			});
+			const reqCache: ReqCache = new Map();
+			return updateFluxResource(resolvedType, namespace, name, resource, clusterId, reqCache);
+		},
+		logFailure: (error) => logPrivilegedMutationFailure({ ...auditContext, error }),
+		logSuccess: () => logPrivilegedMutationSuccess(auditContext),
+		mapError: (error) =>
+			handleApiError(error, `Error updating ${resolvedType} ${namespace}/${name}`)
 	});
 
-	const reqCache: ReqCache = new Map();
-
-	try {
-		// Update the resource
-		const updated = await updateFluxResource(
-			resolvedType,
-			namespace,
-			name,
-			resource,
-			locals.cluster,
-			reqCache
-		);
-
-		return json(updated);
-	} catch (err) {
-		throw handleApiError(err, `Error updating ${resolvedType} ${namespace}/${name}`);
-	}
+	return json(updated);
 };
 
 /**
@@ -220,9 +223,9 @@ export const DELETE: RequestHandler = async ({ params, locals, getClientAddress 
 
 	const resolvedType: FluxResourceType = resolveFluxRouteResourceType(resourceType);
 
-	await executePrivilegedDelete({
+	await executePrivilegedMutation({
 		requirePermission: () => requireScopedPermission(locals, 'admin', resolvedType, namespace),
-		deleteResource: () => deleteResource(resolvedType, namespace, name, clusterId),
+		mutate: () => deleteResource(resolvedType, namespace, name, clusterId),
 		logFailure: (error) =>
 			logPrivilegedMutationFailure({
 				action: 'admin:delete',

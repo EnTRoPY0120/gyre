@@ -77,17 +77,6 @@ export async function initializeDefaultPolicies(): Promise<void> {
 	}
 }
 
-/**
- * Auto-bind a user to their role's default policies
- * Called when a new user is created
- */
-export async function bindUserToDefaultPolicies(user: User): Promise<void> {
-	const db = getDbSync();
-	db.transaction((tx) => {
-		bindUserToDefaultPoliciesInTx(tx, user);
-	});
-}
-
 function getDefaultPolicyIdsForRole(role: User['role']): readonly string[] {
 	switch (role) {
 		case 'viewer':
@@ -111,42 +100,15 @@ function ensurePolicyBinding(tx: Tx, userId: string, policyId: string): void {
 	}
 }
 
-export function bindUserToDefaultPoliciesInTx(tx: Tx, user: User): void {
+/**
+ * Give a user the default policies of their role. Only for a new user or a new role: at any other
+ * time a missing binding is one that an admin removed.
+ */
+export function bindUserToDefaultPoliciesInTx(tx: Tx, user: Pick<User, 'id' | 'role'>): void {
 	// Admin role doesn't need policy bindings (has full access by role)
 	for (const policyId of getDefaultPolicyIdsForRole(user.role)) {
 		ensurePolicyBinding(tx, user.id, policyId);
 	}
-}
-
-/**
- * Fix existing users who don't have default policy bindings
- * Called as a migration/repair function
- */
-export async function repairUserPolicyBindings(): Promise<number> {
-	const db = getDbSync();
-
-	// Get all non-admin users
-	const users = await db.query.users.findMany({
-		where: (users, { ne }) => ne(users.role, 'admin')
-	});
-
-	let repairedCount = 0;
-
-	for (const user of users) {
-		// Check if user has any bindings
-		const bindings = await db.query.rbacBindings.findMany({
-			where: eq(rbacBindings.userId, user.id)
-		});
-
-		// If no bindings, add default ones
-		if (bindings.length === 0) {
-			await bindUserToDefaultPolicies(user);
-			repairedCount++;
-			logger.info(`   ✓ Repaired RBAC bindings for user with role: ${user.role}`);
-		}
-	}
-
-	return repairedCount;
 }
 
 export function syncUserPolicyBindingsInTx(tx: Tx, user: User): void {
