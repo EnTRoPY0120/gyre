@@ -121,6 +121,26 @@ describe('filterResourceLogs', () => {
 		]);
 	});
 
+	test('finds the webhook and notification lines of notification-controller', () => {
+		const webhook = JSON.stringify({
+			level: 'error',
+			msg: 'unable to validate payload',
+			'reconciler kind': 'Receiver',
+			name: 'app',
+			namespace: 'flux-system'
+		});
+		const notification = JSON.stringify({
+			level: 'error',
+			msg: 'failed to send notification',
+			eventInvolvedObject: { kind: 'Kustomization', name: 'web', namespace: 'apps' },
+			alert: { name: 'app', namespace: 'flux-system', providerName: 'slack' }
+		});
+		const logs = `${webhook}\n${notification}`;
+
+		expect(filterResourceLogs(logs, { ...gitRepository, kind: 'Receiver' })).toBe(webhook);
+		expect(filterResourceLogs(logs, { ...gitRepository, kind: 'Alert' })).toBe(notification);
+	});
+
 	test('needs the name and namespace on the object, not anywhere in the line', () => {
 		const elsewhere = JSON.stringify({
 			controllerKind: 'GitRepository',

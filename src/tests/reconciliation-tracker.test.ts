@@ -122,6 +122,35 @@ describe('captureReconciliation', () => {
 		expect(insertValues).toHaveBeenCalledOnce();
 	});
 
+	test('records a resource without a revision again only when its outcome is new', async () => {
+		const ready = {
+			type: 'Ready',
+			status: 'True',
+			reason: 'Succeeded',
+			message: 'Latest tag is 1.0.0',
+			lastTransitionTime: '2026-01-01T00:00:00Z'
+		};
+		const capture = (condition: Partial<typeof ready>) =>
+			captureReconciliation(
+				captureOptions(makeResource({ status: { conditions: [{ ...ready, ...condition }] } }))
+			);
+
+		await capture({});
+		findFirst.mockResolvedValue(insertValues.mock.calls[0][0]);
+		await capture({});
+		expect(insertValues).toHaveBeenCalledOnce();
+
+		await capture({ message: 'Latest tag is 1.1.0' });
+		await capture({ lastTransitionTime: '2026-01-02T00:00:00Z' });
+		expect(insertValues).toHaveBeenCalledTimes(3);
+
+		// An Alert has no status at all.
+		await captureReconciliation(captureOptions(makeResource({ status: undefined })));
+		findFirst.mockResolvedValue(insertValues.mock.calls[3][0]);
+		await captureReconciliation(captureOptions(makeResource({ status: undefined })));
+		expect(insertValues).toHaveBeenCalledTimes(4);
+	});
+
 	test('persists trigger-only entries without stale resource state', async () => {
 		await captureReconciliation({
 			...captureOptions(),

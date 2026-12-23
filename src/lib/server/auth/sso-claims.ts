@@ -22,7 +22,10 @@ export function canonicalizeEmail(email: string | null | undefined): string | un
 	return canonicalEmail || undefined;
 }
 
-function extractClaim(userInfo: Record<string, unknown>, claimPath: string): string | undefined {
+export function extractClaim(
+	userInfo: Record<string, unknown>,
+	claimPath: string
+): string | undefined {
 	const parts = claimPath.split('.');
 	let value: unknown = userInfo;
 

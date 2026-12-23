@@ -22,6 +22,9 @@ import type {
 import { OAuthError } from '../types';
 import { generateCodeChallenge } from '#lib/server/auth/pkce.js';
 import { decryptSecret } from '#lib/server/auth/crypto.js';
+import { hasMappedGroups } from '#lib/server/auth/role-mapping.js';
+import { extractClaim } from '#lib/server/auth/sso-claims.js';
+import { logger } from '#lib/server/logger.js';
 import { assertSafeIssuerUrl, assertSafeOidcDiscoveryDocument } from '../url-security';
 
 /**
@@ -287,44 +290,72 @@ export class OIDCProvider implements IOAuthProvider {
 	 * Get user info from ID token or userinfo endpoint
 	 */
 	async getUserInfo(tokens: OAuthTokens): Promise<OAuthUserInfo> {
-		// If we have an ID token, extract claims from it
-		if (tokens.idToken) {
-			const claims = jose.decodeJwt(tokens.idToken);
-			return this.mapClaimsToUserInfo(claims);
-		}
+		const claims = tokens.idToken
+			? await this.addUserInfoClaims(jose.decodeJwt(tokens.idToken), tokens.accessToken)
+			: await this.fetchUserInfoClaims(tokens.accessToken);
+		return this.mapClaimsToUserInfo(claims);
+	}
 
-		// Otherwise, fetch from userinfo endpoint
+	/**
+	 * A provider may leave email and groups out of the ID token, and return them only from the
+	 * userinfo endpoint.
+	 */
+	private async addUserInfoClaims(
+		claims: Record<string, unknown>,
+		accessToken: string
+	): Promise<Record<string, unknown>> {
+		const { emailClaim, roleClaim, roleMapping } = this.config;
+		const needsGroups = hasMappedGroups(roleMapping) && claims[roleClaim] === undefined;
+		const isComplete = !needsGroups && extractClaim(claims, emailClaim) !== undefined;
+		if (isComplete || !(await this.discover()).userinfo_endpoint) return claims;
+
+		try {
+			const userInfo = await this.fetchUserInfoClaims(accessToken);
+			// Only the ID token proves who signed in, so the answer must be about the same user.
+			if (userInfo.sub === claims.sub) return { ...userInfo, ...claims };
+			logger.warn('[OIDC] Ignoring userinfo claims: their subject differs from the ID token');
+		} catch (error) {
+			// The provider can't be asked right now. Going on without groups would take the role away.
+			const isAnswered = error instanceof OAuthError && error.code === 'USERINFO_UNUSABLE';
+			if (needsGroups && !isAnswered) throw error;
+			logger.warn(error, '[OIDC] No userinfo claims; continuing with those of the ID token');
+		}
+		return claims;
+	}
+
+	private async fetchUserInfoClaims(accessToken: string): Promise<Record<string, unknown>> {
 		const discovery = await this.discover();
 		if (!discovery.userinfo_endpoint) {
 			throw new OAuthError('No ID token and no userinfo endpoint available', 'NO_USER_INFO');
 		}
 
-		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
 		try {
 			const response = await fetch(discovery.userinfo_endpoint, {
 				headers: {
-					Authorization: `Bearer ${tokens.accessToken}`
+					Authorization: `Bearer ${accessToken}`
 				},
-				signal: controller.signal,
+				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 				redirect: 'error'
 			});
 
-			if (!response.ok) {
-				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+			const isTemporary = response.status >= 500 || response.status === 429;
+			if (!response.ok && isTemporary) throw new Error(`HTTP ${response.status}`);
+			// A signed response is a JWT, which Gyre does not read.
+			const claims: unknown = response.ok ? await response.json().catch(() => null) : null;
+			if (typeof claims !== 'object' || claims === null) {
+				throw new OAuthError(
+					`The userinfo endpoint returned no claims: HTTP ${response.status}`,
+					'USERINFO_UNUSABLE'
+				);
 			}
-
-			const claims = await response.json();
-			return this.mapClaimsToUserInfo(claims);
+			return claims as Record<string, unknown>;
 		} catch (error) {
+			if (error instanceof OAuthError) throw error;
 			throw new OAuthError(
 				`Failed to fetch user info: ${error instanceof Error ? error.message : 'Unknown error'}`,
 				'USERINFO_FAILED',
 				error
 			);
-		} finally {
-			clearTimeout(timeoutId);
 		}
 	}
 
