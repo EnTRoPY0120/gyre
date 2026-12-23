@@ -594,6 +594,14 @@ describe('migrated server loads', () => {
 			resource: { metadata: { name: 'demo', namespace: 'flux-system' } }
 		});
 
+		await expect(
+			load({
+				depends: () => {},
+				locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: createUser() },
+				params: { type: 'gitrepositories', namespace: 'apps/gitrepositories/a', name: 'demo' }
+			} as Parameters<typeof load>[0])
+		).rejects.toMatchObject({ status: 400 });
+
 		detailServiceError = { status: 404, body: { message: 'upstream missing' } };
 		const { load: load404 } =
 			await import('../routes/resources/[type]/[namespace]/[name]/+page.server.js');

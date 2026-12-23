@@ -5,6 +5,7 @@ import { rbacPolicies, rbacBindings } from './db/schema.js';
 import { getPaginatedItems, sanitizeSearchInput } from './db/utils.js';
 import { eq, and, or, sql, inArray } from 'drizzle-orm';
 import { logger } from './logger.js';
+import { K8S_NAME_REGEX } from './validation.js';
 
 /**
  * RBAC Actions
@@ -103,6 +104,11 @@ export async function checkPermission(
 	// Admin role has full access to everything
 	if (user.role === 'admin') {
 		return true;
+	}
+
+	// Patterns are only meaningful for real namespace names.
+	if (namespace && !K8S_NAME_REGEX.test(namespace)) {
+		return false;
 	}
 
 	const db = getDbSync();

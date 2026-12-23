@@ -4,6 +4,7 @@ import { normalizeClusterId } from '#lib/clusters/identity.js';
 import { getAllResourceTypes, getResourceInfo } from '#lib/config/resources.js';
 import { getFluxResourceDetail } from '#lib/server/flux/services.js';
 import { requireClusterContext, requireScopedPermission } from '#lib/server/http/guards.js';
+import { validateK8sName, validateK8sNamespace } from '#lib/server/validation.js';
 
 function isHttpErrorLike(error: unknown): error is {
 	body?: { error?: string; message?: string };
@@ -38,6 +39,8 @@ export const load: PageServerLoad = async ({ params, locals, depends }) => {
 
 	try {
 		requireClusterContext(locals);
+		validateK8sNamespace(namespace);
+		validateK8sName(name);
 		await requireScopedPermission(locals, 'read', resourceInfo.kind, namespace);
 		const { resource } = await getFluxResourceDetail({
 			locals,
