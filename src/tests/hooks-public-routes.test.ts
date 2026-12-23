@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { User } from '../lib/server/db/schema.js';
 import { isPublicRoute } from '../lib/isPublicRoute.js';
-import { enforceAuthenticationGate } from '../lib/server/request/access.js';
+import { enforceAdminRouteGate, enforceAuthenticationGate } from '../lib/server/request/access.js';
 import { enforceCsrfProtection } from '../lib/server/request/csrf.js';
 import * as actualConfig from '../lib/server/config.js';
 import * as actualConstants from '../lib/server/config/constants.js';
@@ -109,6 +109,23 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.resetModules();
 	checkPermissionSpy = undefined;
+});
+
+describe('admin pages', () => {
+	const visit = (routeId: string, role: User['role']) =>
+		enforceAdminRouteGate({
+			locals: { user: createUser(role) } as App.Locals,
+			route: { id: routeId } as never,
+			url: new URL('https://gyre.example.com/')
+		});
+
+	// The layout's own check is not enough: a data request can skip the layout.
+	test('are closed to everyone but admins before any load function runs', () => {
+		expect(visit('/admin/users', 'editor')?.headers.get('location')).toBe('/?error=not-admin');
+		expect(visit('/admin', 'viewer')?.status).toBe(302);
+		expect(visit('/admin/users', 'admin')).toBeNull();
+		expect(visit('/resources/[type]', 'viewer')).toBeNull();
+	});
 });
 
 describe('hooks public auth route detection', () => {

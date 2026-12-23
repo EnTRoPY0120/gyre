@@ -90,8 +90,15 @@ export function enforceStaleClusterWriteGate(
 }
 
 export function enforceAdminRouteGate(
-	event: Pick<RequestEvent, 'locals' | 'url'>
+	event: Pick<RequestEvent, 'locals' | 'route' | 'url'>
 ): Response | null {
+	// Pages are checked here, not only in the admin layout: SvelteKit can run a page's load
+	// function without running the layout's.
+	const isAdminPage = event.route.id === '/admin' || event.route.id?.startsWith('/admin/');
+	if (isAdminPage && event.locals.user?.role !== 'admin') {
+		return new Response(null, { status: 302, headers: { Location: '/?error=not-admin' } });
+	}
+
 	const path = getRoutedPathname(event.url) ?? event.url.pathname;
 	const isAdminRoute = ADMIN_ROUTE_PREFIXES.some(
 		(prefix) => path === prefix || path.startsWith(prefix + '/')

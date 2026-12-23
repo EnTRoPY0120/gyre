@@ -44,7 +44,8 @@ export function finalizeResponse(
 ): Response {
 	if (!context.path.startsWith('/metrics')) {
 		const duration = (Date.now() - context.startTimeMs) / 1000;
-		const routeTemplate = event.route?.id || context.path;
+		// Never label with the raw path: anyone could add time series without limit.
+		const routeTemplate = event.route?.id ?? 'unmatched';
 		httpRequestDurationMicroseconds
 			.labels(event.request.method, routeTemplate, response.status.toString())
 			.observe(duration);

@@ -1,10 +1,10 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
-	executePrivilegedDelete,
+	executePrivilegedMutation,
 	isPermissionDeniedError
-} from '../routes/api/v1/flux/[resourceType]/[namespace]/[name]/delete-route-helpers.js';
+} from '../lib/server/http/privileged-mutation.js';
 
-describe('Flux delete route helpers', () => {
+describe('privileged mutations', () => {
 	test('recognizes only HTTP 403 permission errors', () => {
 		expect(isPermissionDeniedError({ status: 403 })).toBe(true);
 		expect(isPermissionDeniedError({ status: 401 })).toBe(false);
@@ -17,9 +17,9 @@ describe('Flux delete route helpers', () => {
 		const logFailure = vi.fn<(error: unknown) => Promise<void>>().mockResolvedValue(undefined);
 
 		await expect(
-			executePrivilegedDelete({
+			executePrivilegedMutation({
 				requirePermission: vi.fn().mockRejectedValue(permissionError),
-				deleteResource,
+				mutate: deleteResource,
 				logFailure,
 				logSuccess: vi.fn().mockResolvedValue(undefined),
 				mapError: vi.fn()
@@ -33,9 +33,9 @@ describe('Flux delete route helpers', () => {
 	test('audits successful deletion after the delete completes', async () => {
 		const events: string[] = [];
 
-		await executePrivilegedDelete({
+		await executePrivilegedMutation({
 			requirePermission: async () => events.push('permission'),
-			deleteResource: async () => events.push('delete'),
+			mutate: async () => events.push('delete'),
 			logFailure: async () => events.push('failure'),
 			logSuccess: async () => events.push('success'),
 			mapError: (error) => error
@@ -50,9 +50,9 @@ describe('Flux delete route helpers', () => {
 		const logFailure = vi.fn<(error: unknown) => Promise<void>>().mockResolvedValue(undefined);
 
 		await expect(
-			executePrivilegedDelete({
+			executePrivilegedMutation({
 				requirePermission: vi.fn().mockResolvedValue(undefined),
-				deleteResource: vi.fn().mockRejectedValue(deleteError),
+				mutate: vi.fn().mockRejectedValue(deleteError),
 				logFailure,
 				logSuccess: vi.fn().mockResolvedValue(undefined),
 				mapError: (error) => {

@@ -86,7 +86,7 @@ describe('Pagination Logic', () => {
 			schema
 		}));
 		vi.doMock('../lib/server/rbac-defaults.js', () => ({
-			bindUserToDefaultPolicies: async () => {},
+			bindUserToDefaultPoliciesInTx: () => {},
 			syncUserPolicyBindings: async () => {}
 		}));
 		vi.doMock('bcryptjs', () => ({
@@ -226,7 +226,7 @@ describe('Pagination – empty database', () => {
 			schema
 		}));
 		vi.doMock('../lib/server/rbac-defaults.js', () => ({
-			bindUserToDefaultPolicies: async () => {},
+			bindUserToDefaultPoliciesInTx: () => {},
 			syncUserPolicyBindings: async () => {}
 		}));
 		vi.doMock('bcryptjs', () => ({

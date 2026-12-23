@@ -9,10 +9,13 @@ import {
 } from '#lib/server/kubernetes/client.js';
 import { handleApiError } from '#lib/server/kubernetes/errors.js';
 import {
+	logPrivilegedMutationFailure,
+	logPrivilegedMutationSuccess,
 	requireAuthenticatedUser,
 	requireClusterWideRead,
 	requireScopedPermission
 } from '#lib/server/http/guards.js';
+import { executePrivilegedMutation } from '#lib/server/http/privileged-mutation.js';
 import { VALID_SORT_BY, VALID_SORT_ORDER } from '#lib/config/sorting.js';
 import {
 	computeWeakEtag,
@@ -169,8 +172,8 @@ export const GET: RequestHandler = async ({ params, locals, setHeaders, request,
  * POST /api/flux/{resourceType}
  * Create a new resource
  */
-export const POST: RequestHandler = async ({ params, locals, request }) => {
-	requireAuthenticatedUser(locals);
+export const POST: RequestHandler = async ({ params, locals, request, getClientAddress }) => {
+	const user = requireAuthenticatedUser(locals);
 
 	const { resourceType } = params;
 
@@ -186,21 +189,24 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		resourceType
 	);
 
-	await requireScopedPermission(locals, 'write', resolvedType, namespace);
-
+	const auditContext = {
+		action: 'write:create',
+		user,
+		resourceType: resolvedType,
+		name: body.metadata.name,
+		namespace,
+		clusterId: locals.cluster,
+		ipAddress: getClientAddress()
+	};
 	const reqCache: ReqCache = new Map();
 
-	try {
-		const result = await createFluxResource(
-			resolvedType,
-			namespace,
-			body,
-			locals.cluster,
-			reqCache
-		);
+	const created = await executePrivilegedMutation({
+		requirePermission: () => requireScopedPermission(locals, 'write', resolvedType, namespace),
+		mutate: () => createFluxResource(resolvedType, namespace, body, locals.cluster, reqCache),
+		logFailure: (error) => logPrivilegedMutationFailure({ ...auditContext, error }),
+		logSuccess: () => logPrivilegedMutationSuccess(auditContext),
+		mapError: (error) => handleApiError(error, `Error creating ${resolvedType} resource`)
+	});
 
-		return json(result, { status: 201 });
-	} catch (err) {
-		handleApiError(err, `Error creating ${resolvedType} resource`);
-	}
+	return json(created, { status: 201 });
 };

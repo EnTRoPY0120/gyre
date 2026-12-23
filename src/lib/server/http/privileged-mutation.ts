@@ -1,6 +1,6 @@
-export interface PrivilegedDeleteOptions {
+export interface PrivilegedMutationOptions<T> {
 	requirePermission: () => Promise<void>;
-	deleteResource: () => Promise<void>;
+	mutate: () => Promise<T>;
 	logFailure: (error: unknown) => Promise<void>;
 	logSuccess: () => Promise<void>;
 	mapError: (error: unknown) => unknown;
@@ -15,13 +15,14 @@ export function isPermissionDeniedError(error: unknown): boolean {
 	);
 }
 
-export async function executePrivilegedDelete({
+/** Check permission, make the change, and record the outcome in the audit log either way. */
+export async function executePrivilegedMutation<T>({
 	requirePermission,
-	deleteResource,
+	mutate,
 	logFailure,
 	logSuccess,
 	mapError
-}: PrivilegedDeleteOptions): Promise<void> {
+}: PrivilegedMutationOptions<T>): Promise<T> {
 	try {
 		await requirePermission();
 	} catch (error) {
@@ -30,8 +31,9 @@ export async function executePrivilegedDelete({
 	}
 
 	try {
-		await deleteResource();
+		const result = await mutate();
 		await logSuccess();
+		return result;
 	} catch (error) {
 		await logFailure(error);
 		throw mapError(error);
