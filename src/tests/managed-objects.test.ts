@@ -119,6 +119,16 @@ describe('getManagedObjects', () => {
 		);
 	});
 
+	test('only lists the objects of another cluster', async () => {
+		getFluxResource.mockResolvedValue({
+			...withInventory('apps_settings__ConfigMap'),
+			spec: { kubeConfig: { secretRef: { name: 'remote' } } }
+		});
+		const { items } = await getManagedObjects(params);
+		expect(items).toMatchObject([{ kind: 'ConfigMap', name: 'settings', health: 'not-read' }]);
+		expect(read).not.toHaveBeenCalled();
+	});
+
 	test('expands a Deployment into its active ReplicaSets and their Pods', async () => {
 		getFluxResource.mockResolvedValue(withInventory('apps_web_apps_Deployment'));
 		objects.set(key('apps/v1', 'Deployment', 'apps', 'web'), {

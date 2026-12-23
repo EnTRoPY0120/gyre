@@ -121,12 +121,18 @@ describe('managed objects view helpers', () => {
 		expect(describeManagedObject({ ...pod, restarts: 0, message: undefined })).toBe('');
 	});
 
-	test('Flux objects link to their Gyre page; other kinds do not', () => {
-		expect(
-			fluxResourceRoute(
-				object({ kind: 'HelmRelease', group: 'helm.toolkit.fluxcd.io', name: 'podinfo' })
-			)
-		).toEqual({ type: 'helmreleases', namespace: 'apps', name: 'podinfo' });
+	test('Flux objects of this cluster link to their Gyre page; others do not', () => {
+		const release = object({
+			kind: 'HelmRelease',
+			group: 'helm.toolkit.fluxcd.io',
+			name: 'podinfo'
+		});
+		expect(fluxResourceRoute(release)).toEqual({
+			type: 'helmreleases',
+			namespace: 'apps',
+			name: 'podinfo'
+		});
+		expect(fluxResourceRoute({ ...release, health: 'not-read' })).toBeNull();
 		expect(fluxResourceRoute(deployment)).toBeNull();
 		expect(
 			fluxResourceRoute(object({ kind: 'Widget', group: 'example.toolkit.fluxcd.io', name: 'x' }))

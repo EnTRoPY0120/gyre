@@ -254,7 +254,7 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 			expect(headers.authorization).toBe('Bearer diff-token');
 			expect(headers['content-type']).toContain('application/apply-patch+yaml');
 			expect(url).toContain('dryRun=All');
-			expect(url).toContain('fieldManager=gyre-drift-check');
+			expect(url).toContain('fieldManager=kustomize-controller');
 			expect(url).toContain('force=true');
 		}
 		expect(requests.some(({ url }) => url.includes('secrets'))).toBe(false);

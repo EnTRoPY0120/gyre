@@ -347,11 +347,19 @@ export async function getManagedObjects({
 	};
 	if (!inventory || inventory.length === 0) return response;
 
+	const entries = inventory.slice(0, MAX_MANAGED_OBJECTS);
+	if (resource.spec?.kubeConfig) {
+		response.items = entries.map((entry) => ({
+			...baseObject(entry, entry.id),
+			health: 'not-read',
+			message: 'Runs in the cluster that spec.kubeConfig points to'
+		}));
+		return response;
+	}
+
 	const api = await getKubernetesObjectApi(clusterId, reqCache);
-	response.items = await mapWithConcurrency(
-		inventory.slice(0, MAX_MANAGED_OBJECTS),
-		FETCH_CONCURRENCY,
-		(entry) => describeEntry(api, entry)
+	response.items = await mapWithConcurrency(entries, FETCH_CONCURRENCY, (entry) =>
+		describeEntry(api, entry)
 	);
 	return response;
 }
