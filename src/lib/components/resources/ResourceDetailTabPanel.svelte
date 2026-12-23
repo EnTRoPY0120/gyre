@@ -12,6 +12,7 @@
 	import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 	import type { DiffResponse, K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
+	import type { UsedByResponse } from '#lib/utils/resource-references.js';
 	import { formatLogLine } from './log-formatting';
 	import type { ManagedObjectsView } from './managed-objects-view.js';
 	import { getResourceHealth } from '#lib/utils/flux.js';
@@ -29,6 +30,7 @@
 		history,
 		diff,
 		managed,
+		usedBy,
 		managedView = 'table',
 		onManagedViewChange = () => {},
 		showRawLogs = $bindable(false),
@@ -43,6 +45,7 @@
 		history: TabLoader<{ timeline: ReconciliationEntry[] }, RequestError>;
 		diff: TabLoader<DiffResponse, DiffError>;
 		managed?: TabLoader<ManagedObjectsResponse, RequestError>;
+		usedBy?: TabLoader<UsedByResponse, RequestError>;
 		managedView?: ManagedObjectsView;
 		onManagedViewChange?: (view: ManagedObjectsView) => void;
 		showRawLogs: boolean;
@@ -77,7 +80,7 @@
 	<div class="pt-2">
 		{#if activeTab === 'overview'}
 			<div id="overview-panel" role="tabpanel" aria-labelledby="overview-tab">
-				<OverviewTab {resource} {resourceType} {conditions} />
+				<OverviewTab {resource} {resourceType} {conditions} {usedBy} />
 			</div>
 		{:else if activeTab === 'managed' && managed}
 			<div id="managed-panel" role="tabpanel" aria-labelledby="managed-tab">

@@ -23,7 +23,7 @@
 </script>
 
 <div class="space-y-6">
-	<AlertConfiguration {providerRef} {eventSeverity} {suspend} {summary} />
+	<AlertConfiguration namespace={resource.metadata.namespace ?? ''} {providerRef} {eventSeverity} {suspend} {summary} />
 	<AlertEventSources {eventSources} />
 	<AlertEventFilters {inclusionList} {exclusionList} />
 </div>

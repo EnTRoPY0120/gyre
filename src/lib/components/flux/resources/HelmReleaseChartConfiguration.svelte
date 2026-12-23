@@ -1,7 +1,15 @@
 <script lang="ts">
+	import ResourceLink from '#lib/components/flux/ResourceLink.svelte';
 	import type { HelmReleaseChart } from './helm-release-detail-types';
 
-	let { chart }: { chart: HelmReleaseChart | undefined } = $props();
+	let {
+		namespace,
+		chart
+	}: {
+		/** The namespace of the HelmRelease, where references point by default. */
+		namespace: string;
+		chart: HelmReleaseChart | undefined;
+	} = $props();
 </script>
 
 
@@ -52,7 +60,11 @@
 							{chart.spec.sourceRef.kind}
 						</span>
 						<span class="text-sm text-gray-900 dark:text-zinc-100">
-							{chart.spec.sourceRef.name}
+							<ResourceLink
+								kind={chart.spec.sourceRef.kind}
+								namespace={chart.spec.sourceRef.namespace || namespace}
+								name={chart.spec.sourceRef.name}
+							/>
 							{#if chart.spec.sourceRef.namespace}
 								<span class="text-gray-500 dark:text-zinc-400"
 									>({chart.spec.sourceRef.namespace})</span

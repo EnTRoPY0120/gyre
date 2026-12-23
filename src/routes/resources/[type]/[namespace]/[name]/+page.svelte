@@ -40,6 +40,8 @@
 
 	createAutoRefresh({
 		invalidate: async () => {
+			// The other tabs have their own refresh button.
+			if (activeTab === 'overview') loaders.usedBy.refresh();
 			await Promise.all([
 				invalidate(`flux:resource:${data.resourceType}:${data.namespace}:${data.name}`),
 				invalidate('gyre:layout')
@@ -218,6 +220,7 @@
 			history={loaders.history}
 			diff={loaders.diff}
 			managed={loaders.managed}
+			usedBy={loaders.usedBy}
 			{managedView}
 			onManagedViewChange={setManagedView}
 			bind:showRawLogs

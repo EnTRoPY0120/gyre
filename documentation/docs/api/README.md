@@ -140,12 +140,17 @@ GET /api/v1/flux/{resourceType}/{namespace}/{name}/history
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/logs
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/diff
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/managed
+GET /api/v1/flux/{resourceType}/{namespace}/{name}/used-by
 ```
 
 `managed` is for `kustomizations` and `helmreleases`. It lists the objects in the resource's
 `status.inventory` (at most 500) with their live health, and expands Deployments, StatefulSets,
 DaemonSets and Jobs down to their Pods. Secrets are listed by name only and never read. Objects
 that Gyre's Kubernetes identity may not read come back with health `no-access`.
+
+`used-by` lists the Flux resources that point at this one: as their source, dependency, image
+repository or notification provider, or as something an Alert or Receiver covers. Resources that the
+user may not read are left out.
 
 ### Overview / Health / Version
 

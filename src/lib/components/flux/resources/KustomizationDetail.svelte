@@ -21,6 +21,7 @@
 	const spec = $derived(resource.spec || {});
 	const status = $derived(resource.status || {});
 
+	const namespace = $derived(resource.metadata.namespace ?? '');
 	const sourceRef = $derived(spec.sourceRef as KustomizationSourceRef | undefined);
 	const path = $derived(spec.path as string | undefined);
 	const interval = $derived(spec.interval as string | undefined);
@@ -42,13 +43,13 @@
 </script>
 
 <div class="space-y-6">
-	<KustomizationSourceDetails {sourceRef} {path} {interval} {timeout} {targetNamespace} />
+	<KustomizationSourceDetails {namespace} {sourceRef} {path} {interval} {timeout} {targetNamespace} />
 	<KustomizationSettings {prune} {force} {suspend} />
 	<KustomizationRevisionStatus
 		{lastAppliedRevision}
 		{lastAttemptedRevision}
 		{lastHandledReconcileAt}
 	/>
-	<KustomizationReferences {dependsOn} {healthChecks} />
+	<KustomizationReferences {namespace} {dependsOn} {healthChecks} />
 	<KustomizationBuildDetails {patches} {postBuild} />
 </div>

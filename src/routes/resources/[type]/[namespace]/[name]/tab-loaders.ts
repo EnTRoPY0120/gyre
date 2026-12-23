@@ -2,14 +2,17 @@ import { resolve } from '$app/paths';
 import { TabLoader, TabRequestSlot } from '#lib/components/resources/tab-loader.svelte.js';
 import type { TabId } from '#lib/config/tabs.js';
 import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
+import type { UsedByResponse } from '#lib/utils/resource-references.js';
 import type { DiffResponse } from '#lib/types/resource.js';
 import { loadResourceDiff, type ResourceDiffError } from './diff-request';
 import {
 	emptyManagedObjects,
+	emptyUsedBy,
 	loadManagedObjects,
 	loadResourceEvents,
 	loadResourceHistory,
 	loadResourceLogs,
+	loadUsedBy,
 	type ResourceEventsResponse,
 	type ResourceHistoryResponse,
 	type ResourceLogsResponse,
@@ -33,6 +36,8 @@ const ENDPOINTS = {
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/diff', params),
 	managed: (params: ResourceIdentity) =>
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/managed', params),
+	usedBy: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/used-by', params),
 	rollback: (params: ResourceIdentity) =>
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/rollback', params)
 };
@@ -51,6 +56,7 @@ export interface ResourceTabLoaders {
 	history: TabLoader<ResourceHistoryResponse, ResourceRequestError>;
 	diff: TabLoader<DiffResponse, ResourceDiffError>;
 	managed: TabLoader<ManagedObjectsResponse, ResourceRequestError>;
+	usedBy: TabLoader<UsedByResponse, ResourceRequestError>;
 	/** Start loading the data behind a tab, if it has any and it is not loaded yet. */
 	loadTab(tab: TabId): void;
 	/** Cancel the in-flight request and forget everything loaded so far. */
@@ -97,7 +103,14 @@ export function createResourceTabLoaders(
 		fetch: (signal) => loadManagedObjects(resourceEndpoint(getResource(), 'managed'), signal)
 	});
 
+	const usedBy = new TabLoader<UsedByResponse, ResourceRequestError>({
+		slot,
+		initial: emptyUsedBy,
+		fetch: (signal) => loadUsedBy(resourceEndpoint(getResource(), 'usedBy'), signal)
+	});
+
 	const byTab: Partial<Record<TabId, { load(): Promise<void> }>> = {
+		overview: usedBy,
 		events,
 		logs,
 		history,
@@ -111,12 +124,13 @@ export function createResourceTabLoaders(
 		history,
 		diff,
 		managed,
+		usedBy,
 		loadTab(tab) {
 			void byTab[tab]?.load();
 		},
 		reset() {
 			slot.cancel();
-			for (const loader of [events, logs, history, diff, managed]) loader.reset();
+			for (const loader of [events, logs, history, diff, managed, usedBy]) loader.reset();
 		}
 	};
 }
