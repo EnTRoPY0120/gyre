@@ -129,6 +129,13 @@
 		return resources.filter((resource) => resource.searchText.includes(query));
 	});
 
+	/** What was typed can be used as it is: `*`, or a resource that does not exist yet. */
+	const options = $derived.by((): ReferenceOption[] => {
+		const name = searchQuery.trim();
+		if (!name || resources.some((resource) => resource.name === name)) return filteredResources;
+		return [...filteredResources, { key: '', kind: '', name, label: `Use "${name}"`, searchText: '' }];
+	});
+
 	const selectedResource = $derived.by(findSelectedResource);
 
 	const displayValue = $derived.by(() => {
@@ -234,7 +241,7 @@
 				focusedIndex = nextIndex as number;
 			},
 			select: (selectedIndex) => {
-				handleSelect(filteredResources[selectedIndex as number]);
+				handleSelect(options[selectedIndex as number]);
 			},
 			close: () => {
 				open = false;
@@ -250,7 +257,7 @@
 			e.key,
 			open,
 			focusedIndex,
-			filteredResources.length
+			options.length
 		);
 		if (action.preventDefault) e.preventDefault();
 		applyReferenceKeyAction(action, 'index' in action ? action.index : undefined);
@@ -268,7 +275,7 @@
 	{displayValue}
 	{open}
 	{loading}
-	{filteredResources}
+	filteredResources={options}
 	{focusedIndex}
 	{isSelectedResource}
 	bind:searchQuery

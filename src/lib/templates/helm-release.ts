@@ -278,22 +278,12 @@ spec:
 					path: 'name',
 					type: 'string'
 				},
-				{
-					name: 'namespace',
-					label: 'Namespace',
-					path: 'namespace',
-					type: 'string',
-					placeholder: 'flux-system',
-					description:
-						'Namespace of the referenced resource. Leave blank to use the HelmRelease namespace.'
-				},
 				{ name: 'valuesKey', label: 'Values Key', path: 'valuesKey', type: 'string' },
 				{ name: 'targetPath', label: 'Target Path', path: 'targetPath', type: 'string' },
 				{ name: 'optional', label: 'Optional', path: 'optional', type: 'boolean' }
 			],
-			description: 'References to ConfigMaps or Secrets containing Helm values.',
-			helpText:
-				"Security: valuesFrom can reference resources from any namespace if the controller's RBAC permits it. Prefer referencing Secrets and ConfigMaps in the same namespace as the HelmRelease to limit exposure."
+			description:
+				'ConfigMaps or Secrets with Helm values. They must be in the namespace of the HelmRelease.'
 		},
 		{
 			name: 'dependsOn',

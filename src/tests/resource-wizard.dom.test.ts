@@ -24,10 +24,10 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function renderWizard(template: ResourceTemplate) {
+function renderWizard(template: ResourceTemplate, items: unknown[] = []) {
 	const posted: Array<Record<string, unknown>> = [];
 	vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
-		if (init?.method !== 'POST') return Response.json({ items: [] });
+		if (init?.method !== 'POST') return Response.json({ items });
 		posted.push(JSON.parse(String(init.body)));
 		return Response.json({});
 	});
@@ -91,6 +91,53 @@ describe('ResourceWizard', () => {
 			expect(emptyPaths(posted[0])).toEqual([]);
 		}
 	);
+
+	test('refers to a picked resource in its namespace, and to a typed name', async () => {
+		const template = templates.find(({ kind }) => kind === 'Alert')!;
+		const { target, posted } = renderWizard(template, [
+			{ kind: 'Kustomization', metadata: { name: 'webapp', namespace: 'apps' } }
+		]);
+		await tick();
+		const fields = <T extends HTMLElement>(name: string) => [
+			...target.querySelectorAll<T>(`[id^="item-"][id$="-${name}"]`)
+		];
+		const type = (field: HTMLInputElement, value: string) => {
+			field.value = value;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+			flushSync();
+		};
+		const button = (text: string) =>
+			[...target.querySelectorAll('button')].find((candidate) =>
+				candidate.textContent?.includes(text)
+			)!;
+		const pick = async (index: number, search: string, option: string) => {
+			button('Add Entry').click();
+			flushSync();
+			type(fields<HTMLInputElement>('kind')[index], 'Kustomization');
+			fields('name')[index].click();
+			flushSync();
+			type(target.querySelector<HTMLInputElement>('#resource-listbox input')!, search);
+			await vi.waitFor(() => expect(button(option)).toBeDefined());
+			button(option).click();
+			flushSync();
+		};
+
+		type(target.querySelector<HTMLInputElement>('#field-name')!, 'my-alert');
+		await pick(0, 'web', 'webapp (apps)');
+		await pick(1, '*', 'Use "*"');
+		button('Create Alert').click();
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+
+		expect(posted[0]).toMatchObject({
+			spec: {
+				eventSources: [
+					{ kind: 'Kustomization', name: 'webapp', namespace: 'apps' },
+					{ kind: 'Kustomization', name: '*' }
+				]
+			}
+		});
+		expect(emptyPaths(posted[0])).toEqual([]);
+	});
 
 	test('creates structured values from the form', async () => {
 		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
