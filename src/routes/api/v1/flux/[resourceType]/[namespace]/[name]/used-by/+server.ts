@@ -9,7 +9,7 @@ export const _metadata = {
 	GET: {
 		summary: 'List the Flux resources that use this one',
 		description:
-			'Finds the Flux resources that point at this one: as their source, dependency, image repository or notification provider, or as something an Alert or Receiver covers. Only resources the user may read are returned.',
+			'Finds the Flux resources that point at this one: as their source, included repository, dependency, image repository or notification provider, or as something an Alert or Receiver covers. Only resources the user may read are returned.',
 		tags: ['Flux'],
 		request: {
 			params: z.object({
@@ -29,6 +29,7 @@ export const _metadata = {
 									relation: z.enum([
 										'source',
 										'dependency',
+										'include',
 										'image-repository',
 										'provider',
 										'event-source',

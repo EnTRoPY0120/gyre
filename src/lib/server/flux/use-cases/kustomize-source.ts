@@ -1,0 +1,165 @@
+import { error } from '@sveltejs/kit';
+import * as yaml from 'js-yaml';
+import { access, readdir, readFile, writeFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+
+type JsonMap = Record<string, unknown>;
+
+const KUSTOMIZATION_FILES = ['kustomization.yaml', 'kustomization.yml', 'Kustomization'];
+const SUBSTITUTE_KEY = 'kustomize.toolkit.fluxcd.io/substitute';
+
+function isMap(value: unknown): value is JsonMap {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function list(value: unknown): unknown[] {
+	return Array.isArray(value) ? value : [];
+}
+
+/** The preview would show drift that isn't there, so it says why it can't be made instead. */
+function unsupported(message: string): never {
+	throw error(400, { message, code: 'BadRequest' });
+}
+
+async function exists(path: string): Promise<boolean> {
+	return access(path).then(
+		() => true,
+		() => false
+	);
+}
+
+async function findKustomizationFile(directory: string): Promise<string | undefined> {
+	for (const file of KUSTOMIZATION_FILES) {
+		if (await exists(join(directory, file))) return join(directory, file);
+	}
+	return undefined;
+}
+
+/** Every manifest below the directory. A folder with a kustomization of its own is one resource. */
+async function scanManifests(root: string, directory = root): Promise<string[]> {
+	const paths: string[] = [];
+	const entries = await readdir(directory, { withFileTypes: true });
+	for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+		const path = join(directory, entry.name);
+		if (entry.isDirectory()) {
+			if (await findKustomizationFile(path)) paths.push(relative(root, path));
+			else paths.push(...(await scanManifests(root, path)));
+		} else if (entry.isFile() && /\.ya?ml$/.test(entry.name)) {
+			paths.push(relative(root, path));
+		}
+	}
+	return paths;
+}
+
+/** Override images by name, as Flux does. A tag and a digest replace each other. */
+function mergeImages(images: unknown[], overrides: unknown[]): unknown[] {
+	const merged = images.filter(isMap).map((image) => ({ ...image }));
+	for (const override of overrides.filter(isMap)) {
+		const { name, newName, newTag, digest } = override;
+		let image = merged.find((candidate) => candidate.name === name);
+		if (!image) merged.push((image = { name }));
+		if (newName) image.newName = newName;
+		if (newTag || digest) {
+			delete image.newTag;
+			delete image.digest;
+			if (newTag) image.newTag = newTag;
+			if (digest) image.digest = digest;
+		}
+	}
+	return merged;
+}
+
+/**
+ * Prepare a source folder the way kustomize-controller does before building it: generate the
+ * kustomization when there is none, and add what the Flux Kustomization overrides.
+ * See `GenerateManifest` in https://github.com/fluxcd/pkg/tree/main/kustomize.
+ */
+export async function writeFluxKustomization(directory: string, spec: JsonMap): Promise<void> {
+	const existing = await findKustomizationFile(directory);
+	const loaded = existing ? yaml.load(await readFile(existing, 'utf8')) : null;
+	const kustomization: JsonMap = isMap(loaded)
+		? loaded
+		: {
+				apiVersion: 'kustomize.config.k8s.io/v1beta1',
+				kind: 'Kustomization',
+				resources: existing ? [] : await scanManifests(directory)
+			};
+
+	if (spec.targetNamespace) kustomization.namespace = spec.targetNamespace;
+	if (spec.namePrefix) kustomization.namePrefix = spec.namePrefix;
+	if (spec.nameSuffix) kustomization.nameSuffix = spec.nameSuffix;
+
+	const patches = [...list(kustomization.patches), ...list(spec.patches)];
+	if (patches.length > 0) kustomization.patches = patches;
+
+	const components = [...list(kustomization.components)];
+	for (const component of list(spec.components).map(String)) {
+		if (component.startsWith('/') || component.includes('://')) {
+			unsupported(`Component path "${component}" must be local and relative`);
+		}
+		if (spec.ignoreMissingComponents === true && !(await exists(join(directory, component)))) {
+			continue;
+		}
+		components.push(component);
+	}
+	if (components.length > 0) kustomization.components = components;
+
+	const images = mergeImages(list(kustomization.images), list(spec.images));
+	if (images.length > 0) kustomization.images = images;
+
+	await writeFile(
+		existing ?? join(directory, 'kustomization.yaml'),
+		yaml.dump(kustomization, { noRefs: true })
+	);
+}
+
+function substitute(text: string, variables: Record<string, string>): string {
+	return text.replace(/\$?\$\{([^}]*)\}/g, (match, expression: string) => {
+		// `$${VAR}` is an escaped `${VAR}`.
+		if (match.startsWith('$$')) return match.slice(1);
+		const parts = /^([A-Za-z_]\w*)(?::?[-=]([^$]*))?$/.exec(expression);
+		if (!parts) {
+			unsupported(`The preview does not support the substitution "${match}"`);
+		}
+		return variables[parts[1]] || parts[2] || '';
+	});
+}
+
+function addCommonMetadata(resource: JsonMap, commonMetadata: unknown): void {
+	if (!isMap(commonMetadata)) return;
+	const metadata = isMap(resource.metadata) ? resource.metadata : (resource.metadata = {});
+	for (const key of ['labels', 'annotations']) {
+		const common = commonMetadata[key];
+		if (!isMap(common)) continue;
+		(metadata as JsonMap)[key] = { ...((metadata as JsonMap)[key] as JsonMap), ...common };
+	}
+}
+
+/** Parse the output of kustomize and apply what Flux changes after the build. */
+export function applyPostBuild(buildOutput: string, spec: JsonMap): JsonMap[] {
+	const postBuild = isMap(spec.postBuild) ? spec.postBuild : {};
+	if (list(postBuild.substituteFrom).length > 0) {
+		unsupported(
+			'This Kustomization takes substitutions from ConfigMaps or Secrets. Gyre does not read those, so a preview would show drift that is not there.'
+		);
+	}
+	const variables = Object.fromEntries(
+		Object.entries(isMap(postBuild.substitute) ? postBuild.substitute : {}).map(([key, value]) => [
+			key,
+			String(value).replaceAll('\n', '')
+		])
+	);
+
+	return (yaml.loadAll(buildOutput) as unknown[]).filter(isMap).map((loaded) => {
+		let resource = loaded;
+		const metadata = isMap(resource.metadata) ? resource.metadata : {};
+		const isDisabled = [metadata.labels, metadata.annotations].some(
+			(values) => isMap(values) && values[SUBSTITUTE_KEY] === 'disabled'
+		);
+		if (Object.keys(variables).length > 0 && !isDisabled) {
+			resource = yaml.load(substitute(yaml.dump(resource, { noRefs: true }), variables)) as JsonMap;
+		}
+		addCommonMetadata(resource, spec.commonMetadata);
+		return resource;
+	});
+}

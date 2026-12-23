@@ -702,7 +702,7 @@ async function clusterAndFlux(image, platform) {
 	const archiveDir = join(tempDir, 'flux-artifact');
 	const archivePath = join(tempDir, 'flux-artifact.tar.gz');
 	const artifacts = [
-		'apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - desired.yaml\n  - invalid.yaml\n',
+		'apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - desired.yaml\n  - invalid.yaml\n  - config.yaml\n',
 		JSON.stringify(
 			{
 				apiVersion: 'apps/v1',
@@ -744,6 +744,15 @@ async function clusterAndFlux(image, platform) {
 	writeFileSync(join(archiveDir, 'kustomization.yaml'), artifacts[0]);
 	writeFileSync(join(archiveDir, 'desired.yaml'), artifacts[1]);
 	writeFileSync(join(archiveDir, 'invalid.yaml'), artifacts[2]);
+	writeFileSync(
+		join(archiveDir, 'config.yaml'),
+		[
+			{ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'preview-config', namespace } },
+			{ apiVersion: 'v1', kind: 'Secret', metadata: { name: 'preview-secret', namespace } }
+		]
+			.map((document) => JSON.stringify(document))
+			.join('\n---\n')
+	);
 	await runAsync('tar', ['-czf', archivePath, '-C', archiveDir, '.']);
 	await kubectl([
 		'-n',
@@ -1346,6 +1355,16 @@ async function clusterAndFlux(image, platform) {
 		failedDiff?.error && /replicas/i.test(failedDiff.error) && /-1/.test(failedDiff.error),
 		'Invalid resource schema did not produce a per-resource SSA preview error'
 	);
+	const configDiff = diffResponse.payload.diffs?.find((diff) => diff.name === 'preview-config');
+	assert(
+		configDiff && !configDiff.error && configDiff.live === null,
+		`Core resource preview failed: ${configDiff?.error ?? 'missing'}`
+	);
+	assert(
+		diffResponse.payload.skippedSecrets === 1 &&
+			!diffResponse.payload.diffs.some((diff) => diff.kind === 'Secret'),
+		'Secrets were not left out of the preview'
+	);
 	const afterPreview = JSON.parse(
 		await kubectl(['-n', namespace, 'get', 'deployment', 'preview-target', '-o', 'json'])
 	);
@@ -1716,9 +1735,11 @@ async function clusterAndFlux(image, platform) {
 	const readonlyDiffs = readonlyDiff.payload.diffs ?? [];
 	assert(
 		readonlyDiff.status === 200 &&
-			readonlyDiffs.length === 2 &&
-			['preview-target', 'preview-invalid'].every((name) =>
-				readonlyDiffs.some((diff) => diff.name === name && /forbidden/i.test(diff.error ?? ''))
+			readonlyDiffs.length === 3 &&
+			['preview-target', 'preview-invalid', 'preview-config'].every((name) =>
+				readonlyDiffs.some(
+					(diff) => diff.name === name && /not allowed to preview/i.test(diff.error ?? '')
+				)
 			),
 		'Read-only Kubernetes credentials did not surface SSA preview permission failures'
 	);
