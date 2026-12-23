@@ -515,10 +515,10 @@ describe('OIDCProvider.validateCallback() — ID token validation', () => {
 		return { issuer, provider };
 	}
 
-	function mockTokenEndpoint(issuer: string, idToken: string) {
+	function mockTokenEndpoint(issuer: string, idToken: string, discoveredIssuer = issuer) {
 		const discovery = {
 			...MOCK_DISCOVERY,
-			issuer,
+			issuer: discoveredIssuer,
 			authorization_endpoint: `${issuer}/auth`,
 			token_endpoint: `${issuer}/token`,
 			jwks_uri: `${issuer}/.well-known/jwks`,
@@ -565,20 +565,15 @@ describe('OIDCProvider.validateCallback() — ID token validation', () => {
 		}
 	});
 
-	test('passes the normalized issuer and client ID to jwtVerify', async () => {
-		const { issuer } = setupIssuer('options');
+	// Auth0 is one of the providers that spell their issuer this way.
+	test('accepts an issuer that ends in a slash', async () => {
+		const { issuer } = setupIssuer('slash');
 		const provider = makeProvider({ issuerUrl: `${issuer}/`, clientId: CLIENT_ID });
-		const calls: unknown[][] = [];
-		jwtVerifyImpl = async (...args) => {
-			calls.push(args);
-			return { payload: {}, protectedHeader: {} };
-		};
-		const spy = mockTokenEndpoint(issuer, 'opaque-id-token');
+		const idToken = await signIdToken({ iss: `${issuer}/`, aud: CLIENT_ID });
+		const spy = mockTokenEndpoint(issuer, idToken, `${issuer}/`);
 		try {
-			await provider.validateCallback('auth-code', 'verifier');
-			expect(calls).toHaveLength(1);
-			expect(calls[0][0]).toBe('opaque-id-token');
-			expect(calls[0][2]).toMatchObject({ issuer, audience: CLIENT_ID });
+			const tokens = await provider.validateCallback('auth-code', 'verifier');
+			expect(tokens.idToken).toBe(idToken);
 		} finally {
 			spy.mockRestore();
 		}

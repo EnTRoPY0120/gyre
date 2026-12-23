@@ -13,9 +13,9 @@ import { GitLab } from 'arctic';
 import type { IOAuthProvider, OAuthTokens, OAuthUserInfo, OAuthProviderOptions } from '../types';
 import { OAuthError } from '../types';
 import { decryptSecret } from '#lib/server/auth/crypto.js';
+import { ProviderApiError, readGroupsForRole } from '#lib/server/auth/oauth/group-lookup.js';
 import { exchangeOAuthTokenWithBasicAuth } from '#lib/server/auth/oauth/token-exchange.js';
 import { generateCodeChallenge } from '#lib/server/auth/pkce.js';
-import { logger } from '#lib/server/logger.js';
 
 interface GitLabUser {
 	id: number;
@@ -58,7 +58,7 @@ async function fetchGitLabAPI<T>(
 
 		if (!response.ok) {
 			const errorText = await response.text();
-			throw new Error(`GitLab API error: ${response.status} ${errorText}`);
+			throw new ProviderApiError('GitLab', response, errorText);
 		}
 
 		const data = (await response.json()) as T;
@@ -72,36 +72,21 @@ async function fetchGitLabAPI<T>(
 /**
  * Fetch user's groups from GitLab API with full pagination
  */
-async function fetchGitLabGroups(
-	baseURL: string,
-	accessToken: string,
-	userSub: string,
-	providerId: string
-): Promise<string[]> {
-	try {
-		const allGroups: GitLabGroup[] = [];
-		let nextPage: string | null = '1';
+async function fetchGitLabGroups(baseURL: string, accessToken: string): Promise<string[]> {
+	const allGroups: GitLabGroup[] = [];
+	let nextPage: string | null = '1';
 
-		// Loop calling /api/v4/groups?min_access_level=10&per_page=100 and follow pagination headers
-		while (nextPage) {
-			const gitLabGroupsUrl: string = `${baseURL}/api/v4/groups?min_access_level=10&per_page=100&page=${nextPage}`;
-			const result: { data: GitLabGroup[]; headers: Headers } = await fetchGitLabAPI<GitLabGroup[]>(
-				gitLabGroupsUrl,
-				accessToken
-			);
-
-			allGroups.push(...result.data);
-
-			// GitLab pagination headers: x-next-page or Link
-			const next: string | null = result.headers.get('x-next-page');
-			nextPage = next && next !== '' ? next : null;
-		}
-
-		return allGroups.map((g) => g.full_path);
-	} catch (error) {
-		logger.error(error, `[GitLabProvider] Failed to fetch groups for provider ${providerId}`);
-		return [];
+	// Loop calling /api/v4/groups?min_access_level=10&per_page=100 and follow pagination headers
+	while (nextPage) {
+		const result: { data: GitLabGroup[]; headers: Headers } = await fetchGitLabAPI<GitLabGroup[]>(
+			`${baseURL}/api/v4/groups?min_access_level=10&per_page=100&page=${nextPage}`,
+			accessToken
+		);
+		allGroups.push(...result.data);
+		nextPage = result.headers.get('x-next-page') || null;
 	}
+
+	return allGroups.map((g) => g.full_path);
 }
 
 /**
@@ -264,11 +249,8 @@ export function GitLabProvider(options: OAuthProviderOptions): IOAuthProvider {
 				// Fetch groups if role mapping is configured
 				let groups: string[] = [];
 				if (config.roleMapping) {
-					groups = await fetchGitLabGroups(
-						baseURL,
-						tokens.accessToken,
-						user.id.toString(),
-						config.id
+					groups = await readGroupsForRole('GitLabProvider', () =>
+						fetchGitLabGroups(baseURL, tokens.accessToken)
 					);
 				}
 

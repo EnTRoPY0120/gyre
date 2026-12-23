@@ -76,9 +76,11 @@ beforeEach(async () => {
 		ensureBetterAuthOAuthAccount: async () => {}
 	}));
 	vi.doMock('#lib/server/auth/oauth/index.js', () => ({
-		getOAuthProvider: async () => ({
+		getOAuthProvider: async (_providerId: string, redirectUri?: string) => ({
 			config: { id: PROVIDER_ID },
-			validateCallback,
+			// Some providers use the URI they were created with, others the one passed here.
+			validateCallback: (code: string, verifier: string, uri: string) =>
+				validateCallback(code, verifier, uri, redirectUri),
 			getUserInfo: async () => ({ sub: 'user-sub', email: 'user@example.com' })
 		})
 	}));
@@ -147,6 +149,7 @@ describe('handleOAuthCallback — PKCE verifier', () => {
 		expect(validateCallback).toHaveBeenCalledWith(
 			'auth-code',
 			'stored-verifier',
+			`https://gyre.example.com/api/v1/auth/${PROVIDER_ID}/callback`,
 			`https://gyre.example.com/api/v1/auth/${PROVIDER_ID}/callback`
 		);
 		expect(createSession).toHaveBeenCalledOnce();

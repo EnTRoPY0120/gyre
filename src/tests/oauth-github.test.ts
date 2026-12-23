@@ -303,12 +303,15 @@ describe('GitHubProvider.getUserInfo() — no email in profile', () => {
 
 describe('GitHubProvider.getUserInfo() — fetchGroups with roleMapping', () => {
 	let fetchSpy: ReturnType<typeof vi.spyOn>;
+	let teamsResponse: ((page: number) => Response) | undefined;
 
 	beforeEach(() => {
+		teamsResponse = undefined;
 		fetchSpy = vi
 			.spyOn(globalThis, 'fetch')
 			.mockImplementation(async (input: string | URL | Request) => {
-				const urlStr = input.toString();
+				const url = new URL(input.toString());
+				const urlStr = url.origin + url.pathname;
 				if (urlStr === 'https://api.github.com/user') {
 					return new Response(
 						JSON.stringify({
@@ -332,6 +335,7 @@ describe('GitHubProvider.getUserInfo() — fetchGroups with roleMapping', () => 
 					);
 				}
 				if (urlStr === 'https://api.github.com/user/teams') {
+					if (teamsResponse) return teamsResponse(Number(url.searchParams.get('page')));
 					return new Response(
 						JSON.stringify([
 							{ name: 'Backend Team', slug: 'backend-team', organization: { login: 'my-org' } },
@@ -360,6 +364,31 @@ describe('GitHubProvider.getUserInfo() — fetchGroups with roleMapping', () => 
 		const info = await provider.getUserInfo({ accessToken: 'tok', tokenType: 'Bearer' });
 		expect(info.groups).toContain('my-org/backend-team');
 		expect(info.groups).toContain('another-org/all-team');
+	});
+
+	test('reads every page of teams', async () => {
+		const team = (slug: string) => ({ name: slug, slug, organization: { login: 'my-org' } });
+		teamsResponse = (page) =>
+			Response.json(
+				page === 1 ? Array.from({ length: 100 }, (_, i) => team(`t${i}`)) : [team('platform')]
+			);
+		const provider = makeProvider({ roleMapping: '{}' });
+		const info = await provider.getUserInfo({ accessToken: 'tok', tokenType: 'Bearer' });
+		expect(info.groups).toContain('my-org/platform');
+	});
+
+	test('stops the sign-in when teams are unavailable, but not when access is denied', async () => {
+		const provider = makeProvider({ roleMapping: '{}' });
+		const signIn = () => provider.getUserInfo({ accessToken: 'tok', tokenType: 'Bearer' });
+
+		teamsResponse = () => new Response('bad gateway', { status: 502 });
+		await expectOAuthErrorCode(signIn(), 'USERINFO_FAILED');
+		teamsResponse = () =>
+			new Response('rate limit', { status: 403, headers: { 'x-ratelimit-remaining': '0' } });
+		await expectOAuthErrorCode(signIn(), 'USERINFO_FAILED');
+
+		teamsResponse = () => new Response('missing scope', { status: 403 });
+		expect((await signIn()).groups).toEqual(['my-org', 'another-org']);
 	});
 });
 

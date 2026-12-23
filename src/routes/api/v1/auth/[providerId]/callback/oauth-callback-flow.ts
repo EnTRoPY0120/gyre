@@ -69,8 +69,9 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 		throw error(400, { message: 'Missing PKCE verifier' });
 	}
 
-	const provider = await getOAuthProvider(providerId);
+	// It has to be the same URI as in the login step, or the provider rejects the exchange.
 	const redirectUri = getOAuthRedirectUri(url.origin, providerId);
+	const provider = await getOAuthProvider(providerId, redirectUri);
 	const tokens = await provider.validateCallback(code, codeVerifier, redirectUri);
 	const userInfo = await provider.getUserInfo(tokens);
 	const result = await createOrUpdateSSOUser(providerId, userInfo, provider.config, tokens);

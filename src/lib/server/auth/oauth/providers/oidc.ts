@@ -268,7 +268,9 @@ export class OIDCProvider implements IOAuthProvider {
 			const JWKS = jose.createRemoteJWKSet(new URL(discovery.jwks_uri));
 
 			await jose.jwtVerify(idToken, JWKS, {
-				issuer: this.normalizedIssuer,
+				// Exactly as the provider spells it: the trailing slash counts here. Discovery has
+				// already checked it against the configured issuer.
+				issuer: discovery.issuer,
 				audience: this.config.clientId,
 				clockTolerance: 30 // 30 seconds clock skew tolerance
 			});

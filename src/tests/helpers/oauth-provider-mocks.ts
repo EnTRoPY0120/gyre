@@ -66,7 +66,11 @@ export function createArcticProviderMocks(options: ArcticMockOptions = {}) {
 				if (options.google?.shouldThrow?.()) throw new Error('invalid_grant');
 				return {
 					accessToken: () => 'google-access-token',
-					refreshToken: () => 'google-refresh-token',
+					// As with Arctic: Google sends no refresh token, and reading it throws.
+					hasRefreshToken: () => false,
+					refreshToken: () => {
+						throw new Error("Missing or invalid 'refresh_token' field");
+					},
 					idToken: () => 'google-id-token',
 					accessTokenExpiresAt: () => null
 				};
