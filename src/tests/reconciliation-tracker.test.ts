@@ -108,13 +108,18 @@ describe('captureReconciliation', () => {
 		});
 	});
 
-	test('skips duplicate outcome entries by revision, status, and reason', async () => {
-		findFirst.mockResolvedValue({ id: 'existing' });
-
+	test('skips a recorded outcome only while the spec is still the latest one', async () => {
+		const specSnapshot = JSON.stringify({ interval: '5m' });
+		findFirst.mockResolvedValue({ id: 'existing', specSnapshot });
 		await captureReconciliation(captureOptions(makeResource()));
-
-		expect(findFirst).toHaveBeenCalledOnce();
 		expect(insertValues).not.toHaveBeenCalled();
+
+		// The same outcome again, but another spec was in place in between.
+		findFirst
+			.mockResolvedValueOnce({ id: 'existing', specSnapshot })
+			.mockResolvedValueOnce({ id: 'latest', specSnapshot: JSON.stringify({ interval: '1m' }) });
+		await captureReconciliation(captureOptions(makeResource()));
+		expect(insertValues).toHaveBeenCalledOnce();
 	});
 
 	test('persists trigger-only entries without stale resource state', async () => {

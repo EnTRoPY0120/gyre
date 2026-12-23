@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 import { logger } from '../../logger.js';
 import { getDbSync, type NewReconciliationHistory } from '../../db/index.js';
 import { reconciliationHistory } from '../../db/schema.js';
@@ -10,6 +10,7 @@ export type { CaptureReconciliationOptions } from './reconciliation-entry.js';
 
 type ReconciliationDb = ReturnType<typeof getDbSync>;
 
+/** An outcome is recorded once, but again when the spec has changed since the last one. */
 async function isDuplicateOutcome(
 	db: ReconciliationDb,
 	options: CaptureReconciliationOptions,
@@ -17,23 +18,37 @@ async function isDuplicateOutcome(
 ): Promise<boolean> {
 	if (!entry.revision || !options.resource) return false;
 
-	const readyReasonCondition = entry.readyReason
-		? eq(reconciliationHistory.readyReason, entry.readyReason)
-		: isNull(reconciliationHistory.readyReason);
+	const sameResource = and(
+		eq(reconciliationHistory.resourceType, options.resourceType),
+		eq(reconciliationHistory.namespace, options.namespace),
+		eq(reconciliationHistory.name, options.name),
+		eq(reconciliationHistory.clusterId, options.clusterId)
+	);
+	const equalsOrNull = <T extends string>(
+		column: typeof reconciliationHistory.readyReason | typeof reconciliationHistory.specSnapshot,
+		value: T | null | undefined
+	) => (value ? eq(column, value) : isNull(column));
 
 	const existing = await db.query.reconciliationHistory.findFirst({
 		where: and(
-			eq(reconciliationHistory.resourceType, options.resourceType),
-			eq(reconciliationHistory.namespace, options.namespace),
-			eq(reconciliationHistory.name, options.name),
-			eq(reconciliationHistory.clusterId, options.clusterId),
+			sameResource,
 			eq(reconciliationHistory.revision, entry.revision),
 			eq(reconciliationHistory.status, entry.status),
-			readyReasonCondition
+			equalsOrNull(reconciliationHistory.readyReason, entry.readyReason),
+			equalsOrNull(reconciliationHistory.specSnapshot, entry.specSnapshot)
 		)
 	});
+	if (!existing) return false;
 
-	return Boolean(existing);
+	// Going back to an earlier spec, for example with a rollback, is a new version too.
+	const latest = await db.query.reconciliationHistory.findFirst({
+		where: and(sameResource, isNotNull(reconciliationHistory.specSnapshot)),
+		orderBy: [
+			desc(reconciliationHistory.createdAt),
+			desc(reconciliationHistory.reconcileCompletedAt)
+		]
+	});
+	return !latest || latest.specSnapshot === entry.specSnapshot;
 }
 
 /**
@@ -98,7 +113,11 @@ export async function getReconciliationHistory(
 
 	const history = await db.query.reconciliationHistory.findMany({
 		where: and(...conditions),
-		orderBy: [desc(reconciliationHistory.reconcileCompletedAt)],
+		// Editing a source keeps its artifact, and with it the completion time.
+		orderBy: [
+			desc(reconciliationHistory.reconcileCompletedAt),
+			desc(reconciliationHistory.createdAt)
+		],
 		limit: options.limit || 100
 	});
 

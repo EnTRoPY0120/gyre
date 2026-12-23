@@ -5,6 +5,7 @@ import { setHeaderOptions } from '@kubernetes/client-node';
 import type { FluxResourceType } from './resources.js';
 import { getReconciliationHistory } from './reconciliation-tracker.js';
 import { getResourceDef } from './resources.js';
+import type { FluxResource } from './types.js';
 import {
 	buildRollbackPatch,
 	findRollbackHistoryEntry,
@@ -44,25 +45,28 @@ export async function rollbackResource(
 		throw new Error(`Unknown resource type: ${type}`);
 	}
 
-	const patch = buildRollbackPatch(spec, historyEntry.revision);
+	const api = await getCustomObjectsApi(context);
+	const target = {
+		group: resourceDef.group,
+		version: resourceDef.version,
+		namespace,
+		plural: resourceDef.plural,
+		name
+	};
+
+	// 4. Build the patch. It replaces the annotations as a whole, so it needs the current ones.
+	const current = (await api.getNamespacedCustomObject(target)) as FluxResource;
+	const patch = buildRollbackPatch(spec, historyEntry.revision, current.metadata.annotations);
 
 	// 5. If dry-run, return the patch without applying it
 	if (dryRun) {
 		return { patch, historyEntry: { id: historyEntry.id, revision: historyEntry.revision } };
 	}
 
-	// 6. Patch the resource using merge-patch strategy
-	const api = await getCustomObjectsApi(context);
+	// 6. Patch the resource
 	await api.patchNamespacedCustomObject(
-		{
-			group: resourceDef.group,
-			version: resourceDef.version,
-			namespace,
-			plural: resourceDef.plural,
-			name,
-			body: patch
-		},
-		setHeaderOptions('Content-Type', 'application/merge-patch+json')
+		{ ...target, body: patch },
+		setHeaderOptions('Content-Type', 'application/json-patch+json')
 	);
 
 	logger.info(

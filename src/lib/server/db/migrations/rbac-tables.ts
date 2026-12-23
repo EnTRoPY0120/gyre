@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { resourceGroups } from '#lib/config/resources.js';
 import type { getDbSync } from '../index.js';
 
 type Db = ReturnType<typeof getDbSync>;
@@ -39,4 +40,9 @@ export function initRbacTables(db: Db): void {
 	db.run(
 		sql`CREATE INDEX IF NOT EXISTS idx_rbac_policies_cluster_id ON rbac_policies (cluster_id)`
 	);
+
+	// The create form used to save the plural name, which permission checks never match.
+	for (const { type, kind } of resourceGroups.flatMap((group) => group.resources)) {
+		db.run(sql`UPDATE rbac_policies SET resource_type = ${kind} WHERE resource_type = ${type}`);
+	}
 }

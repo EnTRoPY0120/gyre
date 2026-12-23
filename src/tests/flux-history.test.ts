@@ -39,18 +39,26 @@ describe('Flux rollback helpers', () => {
 		).toThrow('Invalid spec snapshot in history entry history-1. Cannot rollback.');
 	});
 
-	test('builds a merge patch with rollback annotations', () => {
+	test('replaces the whole spec and keeps existing annotations', () => {
 		expect(
-			buildRollbackPatch({ path: './apps' }, 'main@sha1:abc', '2024-01-01T00:00:00.000Z')
-		).toEqual({
-			spec: { path: './apps' },
-			metadata: {
-				annotations: {
+			buildRollbackPatch(
+				{ path: './apps' },
+				'main@sha1:abc',
+				{ owner: 'sre' },
+				'2024-01-01T00:00:00.000Z'
+			)
+		).toEqual([
+			{ op: 'replace', path: '/spec', value: { path: './apps' } },
+			{
+				op: 'add',
+				path: '/metadata/annotations',
+				value: {
+					owner: 'sre',
 					'reconcile.fluxcd.io/requestedAt': '2024-01-01T00:00:00.000Z',
 					'gyre.io/rolledBackFrom': 'main@sha1:abc',
 					'gyre.io/rolledBackAt': '2024-01-01T00:00:00.000Z'
 				}
 			}
-		});
+		]);
 	});
 });

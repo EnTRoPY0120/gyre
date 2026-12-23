@@ -52,9 +52,10 @@
 		goto(buildAdminPageUrl(newOffset));
 	}
 
-	// Must stay in sync with passwordSchema in #lib/utils/validation.ts
+	// Must stay in sync with passwordSchema in #lib/utils/validation.ts. The brackets and the pipe are
+	// escaped because browsers ignore a `pattern` attribute that is not valid with the `v` flag.
 	const PASSWORD_PATTERN =
-		'(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[!@#$%^&*(),.?":{}|<>]).{8,}';
+		'(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[!@#$%^&*\\(\\),.?":\\{\\}\\|<>]).{8,}';
 	const PASSWORD_TITLE =
 		'At least 8 characters with one uppercase, one lowercase, one number, and one special character (!@#$%^&*(),.?":{}|<>)';
 

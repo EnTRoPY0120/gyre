@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { refreshAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import type { PageData } from './$types';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
@@ -32,11 +33,19 @@
 		try {
 			await saveAdminSettings(
 				{ localLoginEnabled, allowSignup, domainAllowlistText, auditRetentionDays },
+				{
+					localLoginEnabled: data.settings.localLoginEnabled.overriddenByEnv,
+					allowSignup: data.settings.allowSignup.overriddenByEnv,
+					domainAllowlist: data.settings.domainAllowlist.overriddenByEnv,
+					auditRetentionDays: data.settings.auditRetentionDays.overriddenByEnv
+				},
 				getCsrfToken()
 			);
 
-			toast.success('Settings saved successfully');
+			// Load what was saved first. Once the form is clean, it shows `data` again.
+			await refreshAll();
 			isDirty = false;
+			toast.success('Settings saved successfully');
 		} catch (err) {
 			toast.error(err instanceof Error ? err.message : 'Failed to save settings');
 		} finally {
