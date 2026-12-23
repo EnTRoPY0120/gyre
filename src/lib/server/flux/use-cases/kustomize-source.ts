@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
-import { access, readdir, readFile, writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { access, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
 
 type JsonMap = Record<string, unknown>;
 
@@ -111,6 +111,84 @@ export async function writeFluxKustomization(directory: string, spec: JsonMap): 
 		existing ?? join(directory, 'kustomization.yaml'),
 		yaml.dump(kustomization, { noRefs: true })
 	);
+}
+
+const REMOTE_FILE = /^\s*https?:|^[^=\n]*=\s*https?:/i;
+/** Text that can hold the configuration of a built-in generator or transformer, also escaped. */
+const BUILTIN_CONFIG = /builtin|\\(?:[xuU]|\r?\n)/;
+/** Fields whose text is content, never a file to load. */
+const CONTENT_FIELDS = new Set([
+	'annotations',
+	'commonAnnotations',
+	'commonLabels',
+	'labels',
+	'literals',
+	'metadata',
+	'patch'
+]);
+
+function collectStrings(value: unknown): string[] {
+	if (typeof value === 'string') return [value];
+	if (Array.isArray(value)) return value.flatMap(collectStrings);
+	if (!isMap(value)) return [];
+	return Object.entries(value).flatMap(([key, child]) =>
+		CONTENT_FIELDS.has(key) ? [] : collectStrings(child)
+	);
+}
+
+function parseBuiltinConfigs(text: string): unknown[] {
+	if (!BUILTIN_CONFIG.test(text)) return [];
+	try {
+		return yaml.loadAll(text).filter((config) => isMap(config) && config.apiVersion === 'builtin');
+	} catch {
+		// Kustomize can only use it as plain content.
+		return [];
+	}
+}
+
+/**
+ * Refuse a build that needs anything but the files of its source. Follows every reference from the
+ * folder to build, so the rest of a shared repository does not matter.
+ */
+export async function assertLocalBuild(root: string, directory: string): Promise<void> {
+	const visited = new Set<string>();
+
+	async function visitConfig(config: unknown, base: string): Promise<void> {
+		for (const text of collectStrings(config)) {
+			if (REMOTE_FILE.test(text)) {
+				unsupported(
+					`This Kustomization loads "${text.trim()}". Gyre does not fetch remote files, so it cannot preview it.`
+				);
+			}
+			for (const inline of parseBuiltinConfigs(text)) await visitConfig(inline, base);
+			// Generators can name their files: `config.json=files/prod.json`.
+			for (const path of new Set([text, text.slice(text.indexOf('=') + 1)])) {
+				await visitPath(resolve(base, path), base);
+			}
+		}
+	}
+
+	async function visitPath(path: string, base: string): Promise<void> {
+		const key = JSON.stringify([base, path]);
+		if (visited.has(key)) return;
+		visited.add(key);
+
+		const info = await stat(path).catch(() => null);
+		if (!info) return;
+		if (path !== root && !path.startsWith(root + sep)) {
+			unsupported('This Kustomization uses files outside its source, so Gyre cannot preview it.');
+		}
+		if (info.isDirectory()) {
+			const file = await findKustomizationFile(path);
+			if (file) await visitConfig(yaml.loadAll(await readFile(file, 'utf8')), path);
+		} else {
+			for (const config of parseBuiltinConfigs(await readFile(path, 'utf8'))) {
+				await visitConfig(config, base);
+			}
+		}
+	}
+
+	await visitPath(resolve(directory), resolve(directory));
 }
 
 function substitute(text: string, variables: Record<string, string>): string {

@@ -6,9 +6,12 @@ import {
 	getKubernetesObjectApi,
 	type ReqCache
 } from '#lib/server/kubernetes/client.js';
+import { getKubernetesErrorDetails } from '#lib/server/kubernetes/error-classification.js';
 import { validateFluxArtifactUrl } from '#lib/server/kubernetes/flux/artifact-url-security.js';
 import type { FluxResourceType } from '#lib/server/kubernetes/flux/resources.js';
 import type { FluxResource } from '#lib/server/kubernetes/flux/types.js';
+import { readInventory } from '#lib/server/kubernetes/managed-objects/inventory.js';
+import { K8S_NAME_REGEX, validateK8sName, validateK8sNamespace } from '#lib/server/validation.js';
 import * as k8s from '@kubernetes/client-node';
 import { setHeaderOptions } from '@kubernetes/client-node';
 import * as yaml from 'js-yaml';
@@ -23,7 +26,7 @@ import {
 	getDesiredResourceComparison,
 	type DesiredResourceComparison
 } from './resource-diff-helpers.js';
-import { applyPostBuild, writeFluxKustomization } from './kustomize-source.js';
+import { applyPostBuild, assertLocalBuild, writeFluxKustomization } from './kustomize-source.js';
 import { getSourceControllerPodName } from './source-controller-pod.js';
 
 const execFileAsync = promisify(execFile);
@@ -69,7 +72,11 @@ const GENERATED_LABEL_FIELDS = [
 	'kustomize.toolkit.fluxcd.io/namespace'
 ];
 
+/** May the user read this kind? The namespace is null for a cluster-scoped kind. */
+export type CanReadObject = (kind: string, namespace: string | null) => Promise<boolean>;
+
 export interface RunFluxResourceDiffParams {
+	canRead: CanReadObject;
 	clusterId: string | undefined;
 	fluxNamespace: string;
 	name: string;
@@ -340,17 +347,22 @@ export function validateGzipArtifact(buffer: Buffer): void {
 }
 
 async function validateTarArchive(artifactPath: string): Promise<void> {
-	try {
-		await execFileAsync('tar', ['-tzf', artifactPath], {
-			timeout: 5000,
-			maxBuffer: 50 * 1024 * 1024
+	const { stdout } = await execFileAsync('tar', ['-tvzf', artifactPath], {
+		timeout: 5000,
+		maxBuffer: 50 * 1024 * 1024
+	}).catch((tarCheckErr: Error) => {
+		throw new Error(`Downloaded file is not a valid tar.gz archive: ${tarCheckErr.message}`);
+	});
+
+	// GNU tar and BusyBox start each line with the mode, and show where a link points to.
+	const isPlainEntry = (line: string) => /^[-d]/.test(line) && !/ (?:->|link to) /.test(line);
+	if (!stdout.split('\n').filter(Boolean).every(isPlainEntry)) {
+		throw error(400, {
+			message: 'The source contains links or special files, so Gyre cannot preview it.',
+			code: 'BadRequest'
 		});
-		logger.info('✓ Tarball validation passed');
-	} catch (tarCheckErr) {
-		throw new Error(
-			`Downloaded file is not a valid tar.gz archive: ${(tarCheckErr as Error).message}`
-		);
 	}
+	logger.info('✓ Tarball validation passed');
 }
 
 async function extractArtifact(tempDir: string, buffer: Buffer): Promise<void> {
@@ -374,8 +386,15 @@ async function buildKustomization(
 ): Promise<Array<Record<string, unknown>>> {
 	const kustomizePath = validateKustomizationArtifactPath(tempDir, spec.path);
 	await writeFluxKustomization(kustomizePath, spec);
+	await assertLocalBuild(tempDir, kustomizePath);
 	logger.info({ path: kustomizePath }, 'Running kustomize build');
 	const { stdout } = await execFileAsync('kustomize', ['build', kustomizePath], {
+		// A build needs no network and none of Gyre's settings: these proxies lead nowhere.
+		env: {
+			PATH: process.env.PATH,
+			HTTP_PROXY: 'http://127.0.0.1:9',
+			HTTPS_PROXY: 'http://127.0.0.1:9'
+		},
 		timeout: 30000,
 		maxBuffer: 10 * 1024 * 1024
 	});
@@ -390,6 +409,43 @@ interface KubernetesClients {
 	grouped: k8s.CustomObjectsApi;
 	/** What the cluster knows about a group, looked up once for each group version. */
 	discover: (group: string, version: string) => Promise<k8s.V1APIResourceList>;
+	assertReadable: (object: ObjectIdentity) => Promise<void>;
+}
+
+interface ObjectIdentity {
+	group: string;
+	kind: string;
+	/** Empty for a cluster-scoped object. */
+	namespace: string;
+	name: string;
+}
+
+class NotReadableError extends Error {}
+
+/**
+ * Live content is for objects that Flux applied for this Kustomization, which everyone who can see
+ * the Kustomization may see, and for objects the user may read.
+ */
+function createReadCheck(
+	kustomization: FluxResource,
+	canRead: CanReadObject
+): KubernetesClients['assertReadable'] {
+	const toKey = ({ group, kind, namespace, name }: ObjectIdentity) =>
+		JSON.stringify([group, kind, namespace, name]);
+	const applied = new Set((readInventory(kustomization) ?? []).map(toKey));
+	const decisions = new Map<string, Promise<boolean>>();
+
+	return async (object) => {
+		if (applied.has(toKey(object))) return;
+		const { kind, namespace } = object;
+		const key = JSON.stringify([kind, namespace]);
+		const decision = decisions.get(key) ?? canRead(kind, namespace || null);
+		decisions.set(key, decision);
+		if (await decision) return;
+		throw new NotReadableError(
+			`Flux has not applied this resource for this Kustomization yet, and you may not read ${kind} resources ${namespace ? `in namespace "${namespace}"` : 'of the whole cluster'}. Only the Git version is shown.`
+		);
+	};
 }
 
 const CORE_CLUSTER_KINDS = new Set(['Namespace', 'Node', 'PersistentVolume']);
@@ -406,6 +462,7 @@ function createDiscovery(api: k8s.CustomObjectsApi): KubernetesClients['discover
 
 async function compareDesiredResources(params: {
 	desiredResources: Array<Record<string, unknown>>;
+	assertReadable: KubernetesClients['assertReadable'];
 	clusterId: string | undefined;
 	namespace: string;
 	reqCache: ReqCache;
@@ -416,7 +473,8 @@ async function compareDesiredResources(params: {
 	const clients: KubernetesClients = {
 		core: await getKubernetesObjectApi(params.clusterId, params.reqCache),
 		grouped,
-		discover: createDiscovery(grouped)
+		discover: createDiscovery(grouped),
+		assertReadable: params.assertReadable
 	};
 
 	const diffs = await Promise.all(
@@ -427,6 +485,19 @@ async function compareDesiredResources(params: {
 }
 
 const PREVIEW = { dryRun: 'All', fieldManager: 'gyre-drift-check', force: true };
+
+function getApiMessage(err: k8s.ApiException<unknown>): string {
+	return getKubernetesErrorDetails(err).statusBody?.message ?? err.message;
+}
+
+/** Kubernetes 1.31 and older leave out what is missing: `configmaps "app" is forbidden:`. */
+function lacksCreatePermission(err: unknown): boolean {
+	return (
+		err instanceof k8s.ApiException &&
+		err.code === 403 &&
+		/cannot create resource|is forbidden:$/.test(getApiMessage(err))
+	);
+}
 
 async function nullWhenMissing<T>(live: Promise<T>): Promise<T | null> {
 	try {
@@ -441,16 +512,34 @@ function withNamespace(desired: Record<string, unknown>, namespace: string) {
 	return { ...desired, metadata: { ...(desired.metadata as object), namespace } };
 }
 
-function readCoreResource(
-	{ core }: KubernetesClients,
+/**
+ * Pair the live object with the dry run. When the resource does not exist, a dry run also needs the
+ * "create" permission. Gyre does without: the Git version is all there is to show.
+ */
+async function pairWithPreview(
+	desired: Record<string, unknown>,
+	liveRequest: Promise<unknown>,
+	previewRequest: Promise<unknown>
+): Promise<[live: unknown, preview: unknown]> {
+	const [live, preview] = await Promise.allSettled([nullWhenMissing(liveRequest), previewRequest]);
+	if (live.status === 'rejected') throw live.reason;
+	if (preview.status === 'fulfilled') return [live.value, preview.value];
+	if (live.value === null && lacksCreatePermission(preview.reason)) return [null, desired];
+	throw preview.reason;
+}
+
+async function readCoreResource(
+	{ core, assertReadable }: KubernetesClients,
 	{ apiVersion, kind, name, namespace }: DesiredResourceComparison,
 	desired: Record<string, unknown>
 ): Promise<[live: unknown, preview: unknown]> {
 	const isNamespaced = !CORE_CLUSTER_KINDS.has(kind);
 	const header = { apiVersion, kind, metadata: { name, namespace: isNamespaced ? namespace : '' } };
 	const body = isNamespaced ? withNamespace(desired, namespace) : desired;
-	return Promise.all([
-		nullWhenMissing(core.read(header)),
+	await assertReadable({ group: '', kind, ...header.metadata });
+	return pairWithPreview(
+		desired,
+		core.read(header),
 		core.patch(
 			body as k8s.KubernetesObject,
 			undefined,
@@ -459,11 +548,11 @@ function readCoreResource(
 			PREVIEW.force,
 			k8s.PatchStrategy.ServerSideApply
 		)
-	]);
+	);
 }
 
 async function readGroupedResource(
-	{ grouped, discover }: KubernetesClients,
+	{ grouped, discover, assertReadable }: KubernetesClients,
 	{ apiVersion, kind, name, namespace }: DesiredResourceComparison,
 	desired: Record<string, unknown>
 ): Promise<[live: unknown, preview: unknown]> {
@@ -475,37 +564,43 @@ async function readGroupedResource(
 	const resource = resources.find((entry) => entry.kind === kind && !entry.name.includes('/'));
 	if (!resource) throw new Error(`The cluster has no kind ${kind} in ${apiVersion}`);
 
+	await assertReadable({ group, kind, namespace: resource.namespaced ? namespace : '', name });
+
 	const target = { group, version, plural: resource.name, name };
 	const options = setHeaderOptions('Content-Type', 'application/apply-patch+yaml');
 	if (!resource.namespaced) {
-		return Promise.all([
-			nullWhenMissing(grouped.getClusterCustomObject(target)),
+		return pairWithPreview(
+			desired,
+			grouped.getClusterCustomObject(target),
 			grouped.patchClusterCustomObject({ ...target, ...PREVIEW, body: desired }, options)
-		]);
+		);
 	}
-	return Promise.all([
-		nullWhenMissing(grouped.getNamespacedCustomObject({ ...target, namespace })),
+	return pairWithPreview(
+		desired,
+		grouped.getNamespacedCustomObject({ ...target, namespace }),
 		grouped.patchNamespacedCustomObject(
 			{ ...target, ...PREVIEW, namespace, body: withNamespace(desired, namespace) },
 			options
 		)
-	]);
+	);
 }
 
 function getPreviewErrorMessage(err: unknown, { kind }: DesiredResourceComparison): string {
-	if (err instanceof k8s.ApiException && err.code === 403) {
+	if (!(err instanceof k8s.ApiException)) return err instanceof Error ? err.message : String(err);
+	const message = getApiMessage(err);
+	if (err.code === 403 && /cannot (?:get|patch) resource/.test(message)) {
 		return `Gyre is not allowed to preview changes to ${kind} resources. Its Kubernetes identity needs the "get" and "patch" permissions for them: see "Diff preview" in the Helm chart reference. A preview never changes the cluster.`;
 	}
-	return err instanceof Error ? err.message : String(err);
+	return message;
 }
 
-/** Server-side apply asks for "create", on top of "patch", only when the resource does not exist. */
-function isMissingWithoutCreatePermission(err: unknown): boolean {
-	return (
-		err instanceof k8s.ApiException &&
-		err.code === 403 &&
-		err.message.includes('cannot create resource')
-	);
+/** Only plain Kubernetes names and versions can be looked up. */
+function assertPlainIdentity({ apiVersion, name, namespace }: DesiredResourceComparison): void {
+	const isPlain =
+		/^(?:[a-z0-9.-]+\/[a-z0-9]+|v1)$/.test(apiVersion) &&
+		K8S_NAME_REGEX.test(namespace) &&
+		!/[/%]/.test(name);
+	if (!isPlain) throw new Error('The apiVersion, name or namespace of this resource is not valid.');
 }
 
 async function compareDesiredResource(
@@ -518,6 +613,7 @@ async function compareDesiredResource(
 
 	const { kind, name, namespace } = comparison;
 	try {
+		assertPlainIdentity(comparison);
 		const read = comparison.apiVersion.includes('/') ? readGroupedResource : readCoreResource;
 		const [live, preview] = await read(clients, comparison, desired);
 		return {
@@ -528,10 +624,9 @@ async function compareDesiredResource(
 			live: live ? yaml.dump(cleanDiffObject(live)) : null
 		};
 	} catch (err) {
-		if (isMissingWithoutCreatePermission(err)) {
-			return { kind, name, namespace, desired: yaml.dump(desired), live: null };
+		if (!(err instanceof NotReadableError)) {
+			logger.error(err, 'Error diffing resource', { kind, name });
 		}
-		logger.error(err, 'Error diffing resource', { kind, name });
 		return {
 			kind,
 			name,
@@ -546,7 +641,35 @@ async function compareDesiredResource(
 const isSecret = ({ apiVersion, kind }: Record<string, unknown>) =>
 	apiVersion === 'v1' && kind === 'Secret';
 
+/** Did Flux accept and apply the Kustomization as it is now? */
+function isApplied({ metadata, status }: FluxResource): boolean {
+	const ready = status?.conditions?.find(({ type }) => type === 'Ready');
+	const generation = ready?.observedGeneration ?? status?.observedGeneration;
+	return ready?.status === 'True' && generation !== undefined && generation === metadata.generation;
+}
+
+/**
+ * A source in another namespace needs read access there. Once Flux applied it for this
+ * Kustomization, its content is visible to everyone who can see the Kustomization anyway.
+ */
+async function assertSourceReadable(
+	kustomization: FluxResource,
+	{ kind, name }: SourceRef,
+	sourceNamespace: string,
+	canRead: CanReadObject
+): Promise<void> {
+	validateK8sName(name);
+	validateK8sNamespace(sourceNamespace);
+	if (sourceNamespace === kustomization.metadata.namespace || isApplied(kustomization)) return;
+	if (await canRead(kind, sourceNamespace)) return;
+	throw error(403, {
+		message: `This Kustomization uses ${kind} "${name}" from namespace "${sourceNamespace}". Flux has not applied it, and you may not read that namespace.`,
+		code: 'Forbidden'
+	});
+}
+
 export async function runFluxResourceDiff({
+	canRead,
 	clusterId,
 	fluxNamespace,
 	name,
@@ -563,8 +686,16 @@ export async function runFluxResourceDiff({
 	)) as FluxResource;
 	const sourceRef = assertKustomizationSourceRef(kustomization);
 	const spec = kustomization.spec ?? {};
+	if (spec.kubeConfig) {
+		throw error(400, {
+			message:
+				'This Kustomization deploys to another cluster (spec.kubeConfig). Gyre would compare it with the wrong one, so it cannot preview it.',
+			code: 'BadRequest'
+		});
+	}
 	const currentRevision = kustomization.status?.lastAppliedRevision;
 	const sourceNamespace = sourceRef.namespace || namespace;
+	await assertSourceReadable(kustomization, sourceRef, sourceNamespace, canRead);
 
 	const source = (await getFluxResource(
 		sourceRef.kind as FluxResourceType,
@@ -592,6 +723,7 @@ export async function runFluxResourceDiff({
 		const desiredResources = built.filter((resource) => !isSecret(resource));
 		const diffs = await compareDesiredResources({
 			desiredResources,
+			assertReadable: createReadCheck(kustomization, canRead),
 			clusterId,
 			namespace,
 			reqCache,

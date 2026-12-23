@@ -222,6 +222,13 @@ rbac:
 
 Gyre never compares Secrets. A resource that is in Git but not in the cluster shows as new. For remote clusters, the kubeconfig needs the same permissions.
 
+What a user sees also depends on their Gyre policies:
+
+- The running version of a resource shows once Flux has applied it for this Kustomization, or when the user's policies let them read that kind in its namespace. Cluster-scoped kinds need a policy that reads everything in the cluster. Otherwise only the Git version shows.
+- A source in another namespace needs read access there until Flux has applied the current version of the Kustomization.
+
+Gyre cannot preview a Kustomization that loads remote files, such as `https://` entries in `resources`, takes values from `substituteFrom`, deploys to another cluster with `spec.kubeConfig`, or has links in its source. The tab says which of these applies.
+
 ## Admin Configuration
 
 | Parameter            | Description                                                                    | Default                     |

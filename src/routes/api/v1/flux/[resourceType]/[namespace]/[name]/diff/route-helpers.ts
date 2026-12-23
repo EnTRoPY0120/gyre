@@ -2,6 +2,8 @@ import { error, isHttpError, isRedirect } from '@sveltejs/kit';
 import { logger } from '#lib/server/logger.js';
 import { getResourceTypeByPlural } from '#lib/server/kubernetes/flux/resources.js';
 import { requireAuthenticatedUser, requireScopedPermission } from '#lib/server/http/guards.js';
+import type { CanReadObject } from '#lib/server/flux/use-cases/resource-diff.js';
+import { checkClusterWideReadPermission, checkPermission } from '#lib/server/rbac.js';
 import { classifyDiffError } from '#lib/server/kubernetes/flux/diff-errors.js';
 import { validateK8sNamespace, validateK8sName } from '#lib/server/validation.js';
 
@@ -58,6 +60,15 @@ export function validateDiffRoute(params: {
 export async function authorizeDiffRoute(locals: App.Locals, namespace: string): Promise<void> {
 	requireAuthenticatedUser(locals);
 	await requireScopedPermission(locals, 'read', 'Kustomization', namespace);
+}
+
+/** What the user's own policies let them read on the current cluster. */
+export function createObjectReadCheck(locals: App.Locals): CanReadObject {
+	const user = requireAuthenticatedUser(locals);
+	return (kind, namespace) =>
+		namespace === null
+			? checkClusterWideReadPermission(user, locals.cluster)
+			: checkPermission(user, 'read', kind, namespace, locals.cluster);
 }
 
 /** Convert unexpected diff failures into the endpoint's stable public error shape. */
