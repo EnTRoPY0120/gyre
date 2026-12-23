@@ -39,10 +39,10 @@ export function scheduleSessionCleanup(): void {
 
 	logger.info(`[SessionCleanup] Scheduling session cleanup to run every hour`);
 
-	// Run every hour
+	// Run every hour. Unreferenced timers don't keep the process alive after a stop signal.
 	setInterval(() => {
 		performCleanup();
-	}, CLEANUP_INTERVAL_MS);
+	}, CLEANUP_INTERVAL_MS).unref();
 
 	cleanupScheduled = true;
 
@@ -53,5 +53,5 @@ export function scheduleSessionCleanup(): void {
 	setTimeout(() => {
 		logger.info('[SessionCleanup] Running initial session cleanup...');
 		performCleanup();
-	}, startupDelayWithJitter);
+	}, startupDelayWithJitter).unref();
 }

@@ -54,7 +54,7 @@
 	}
 
 	const allResourceTypes = resourceGroups.flatMap((g) =>
-		g.resources.map((r) => ({ label: r.displayName, value: r.type }))
+		g.resources.map((r) => ({ label: r.displayName, value: r.kind }))
 	);
 
 	function openCreateModal() {

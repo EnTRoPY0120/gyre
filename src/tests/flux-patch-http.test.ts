@@ -143,7 +143,7 @@ describe('Flux patch requests through the Kubernetes SDK', () => {
 		});
 	});
 
-	test('rollback sends its Merge Patch through the selected cluster client', async () => {
+	test('rollback replaces the whole spec through the selected cluster client', async () => {
 		const { rollbackResource } = await importFresh<
 			typeof import('../lib/server/kubernetes/flux/history.js')
 		>('../lib/server/kubernetes/flux/history.ts');
@@ -151,12 +151,13 @@ describe('Flux patch requests through the Kubernetes SDK', () => {
 		await rollbackResource('Kustomization', 'flux-system', 'my-app', 'history-1', 'clusterB');
 
 		expect(selectedContexts).toEqual(['clusterB']);
-		expect(requests).toHaveLength(1);
-		expect(requests[0].headers.authorization).toBe('Bearer cluster-b-token');
-		expect(requests[0].headers['content-type']).toBe('application/merge-patch+json');
-		expect(JSON.parse(requests[0].body)).toMatchObject({
-			spec: { path: './previous' },
-			metadata: { annotations: { 'gyre.io/rolledBackFrom': 'main@sha1:abc' } }
-		});
+		expect(requests.map(({ method }) => method)).toEqual(['GET', 'PATCH']);
+		const patchRequest = requests[1];
+		expect(patchRequest.headers.authorization).toBe('Bearer cluster-b-token');
+		expect(patchRequest.headers['content-type']).toBe('application/json-patch+json');
+		expect(JSON.parse(patchRequest.body)).toMatchObject([
+			{ op: 'replace', path: '/spec', value: { path: './previous' } },
+			{ op: 'add', value: { 'gyre.io/rolledBackFrom': 'main@sha1:abc' } }
+		]);
 	});
 });

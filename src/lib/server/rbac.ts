@@ -1,3 +1,4 @@
+import { resolveResourceKind } from '#lib/config/resources.js';
 import type { User } from './db/schema.js';
 import { getDbSync } from './db/index.js';
 import { rbacPolicies, rbacBindings } from './db/schema.js';
@@ -266,6 +267,11 @@ export async function createPolicy(policy: {
 			'Invalid namespace pattern: must contain only lowercase alphanumeric characters, hyphens, and wildcards (* ?)'
 		);
 	}
+	// Permission checks compare the kind, so any other spelling would never match.
+	const resourceType = policy.resourceType ? resolveResourceKind(policy.resourceType) : null;
+	if (policy.resourceType && !resourceType) {
+		throw new Error(`Unknown resource type: ${policy.resourceType}`);
+	}
 
 	const db = getDbSync();
 	const id = crypto.randomUUID();
@@ -276,7 +282,7 @@ export async function createPolicy(policy: {
 		description: policy.description || null,
 		role: policy.role,
 		action: policy.action,
-		resourceType: policy.resourceType || null,
+		resourceType,
 		namespacePattern: policy.namespacePattern || null,
 		clusterId: policy.clusterId || null,
 		isActive: true

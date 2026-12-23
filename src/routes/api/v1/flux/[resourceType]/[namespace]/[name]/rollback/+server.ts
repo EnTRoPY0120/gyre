@@ -53,7 +53,7 @@ export const _metadata = {
 							z.object({ success: z.boolean(), message: z.string() }),
 							z.object({
 								dryRun: z.literal(true),
-								patch: z.record(z.string(), z.unknown()),
+								patch: z.array(z.object({ op: z.string(), path: z.string(), value: z.unknown() })),
 								historyEntry: z.object({ id: z.string(), revision: z.string().nullable() })
 							})
 						])

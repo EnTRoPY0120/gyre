@@ -291,8 +291,8 @@ export function scheduleAuditLogCleanup(): void {
 			runCleanupOnce().catch((err) => {
 				logger.error('[AuditCleanup] Periodic cleanup failed:', err);
 			});
-		}, MS_PER_DAY);
-	}, initialDelay);
+		}, MS_PER_DAY).unref();
+	}, initialDelay).unref();
 
 	// Also run an initial cleanup shortly after startup
 	// This ensures that even if the server is restarted frequently, old logs are still pruned
@@ -305,7 +305,7 @@ export function scheduleAuditLogCleanup(): void {
 		runCleanupOnce().catch((err) => {
 			logger.error('[AuditCleanup] Startup cleanup task failed:', err);
 		});
-	}, startupDelayWithJitter);
+	}, startupDelayWithJitter).unref();
 
 	cleanupScheduled = true;
 }

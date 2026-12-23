@@ -1,4 +1,5 @@
 import type { ClusterOption } from '#lib/clusters/identity.js';
+import { getCsrfToken } from '#lib/utils/csrf.js';
 
 export interface ClusterSwitchResponse {
 	currentClusterId?: string;
@@ -13,7 +14,7 @@ export async function requestClusterSwitch(
 ): Promise<ClusterSwitchResponse> {
 	const response = await fetcher('/api/v1/user/cluster', {
 		method: 'PUT',
-		headers: { 'Content-Type': 'application/json' },
+		headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
 		body: JSON.stringify({ clusterId })
 	});
 

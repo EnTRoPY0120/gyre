@@ -198,6 +198,8 @@ async function handleModifiedResource(
 
 		if (shouldNotify) {
 			resourceUpdatesTotal.labels(context.clusterId, resourceType, 'modified').inc();
+		}
+		if (shouldNotify || (decision.specChanged && !decision.isTransientState)) {
 			await captureReconciliationSafely(context, resourceType, resource);
 
 			if (!context.isActive) return false;
@@ -316,7 +318,9 @@ function buildNotificationState(resource: FluxResource): string {
 		revision: getResourceRevision(resource),
 		readyStatus: readyCondition?.status,
 		readyReason: readyCondition?.reason,
-		messagePreview: readyCondition?.message?.substring(0, 100) || ''
+		messagePreview: readyCondition?.message?.substring(0, 100) || '',
+		// Changes once a controller has processed an edited spec.
+		observedGeneration: resource.status?.observedGeneration
 	});
 }
 
@@ -345,7 +349,7 @@ function isResourceSettled(context: ClusterContext, key: string, now: number): b
 function shouldNotifyModified(
 	previousNotificationState: string | undefined,
 	notificationState: string
-): { shouldNotify: boolean; isTransientState: boolean } {
+): { shouldNotify: boolean; specChanged: boolean; isTransientState: boolean } {
 	const prevState = previousNotificationState ? JSON.parse(previousNotificationState) : {};
 	const currState = JSON.parse(notificationState);
 
@@ -356,6 +360,7 @@ function shouldNotifyModified(
 
 	return {
 		shouldNotify: revisionChanged || becameFailed || becameHealthy,
+		specChanged: prevState.observedGeneration !== currState.observedGeneration,
 		isTransientState
 	};
 }

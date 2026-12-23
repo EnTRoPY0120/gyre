@@ -1247,7 +1247,7 @@ async function clusterAndFlux(image, platform) {
 		'action-fixture',
 		'--type=merge',
 		'-p',
-		JSON.stringify({ spec: { path: './alternate' } })
+		JSON.stringify({ spec: { path: './alternate', targetNamespace: 'added-later' } })
 	]);
 	await kubectl([
 		'-n',
@@ -1304,7 +1304,8 @@ async function clusterAndFlux(image, platform) {
 		}
 	);
 	assert(
-		rollbackPreview.status === 200 && rollbackPreview.payload.patch?.spec?.path === './',
+		rollbackPreview.status === 200 &&
+			rollbackPreview.payload.patch?.find(({ path }) => path === '/spec')?.value.path === './',
 		'Rollback dry-run did not preview the historical spec'
 	);
 	const afterDryRun = JSON.parse(
@@ -1323,7 +1324,10 @@ async function clusterAndFlux(image, platform) {
 	const afterRollback = JSON.parse(
 		await kubectl(['-n', namespace, 'get', 'kustomization', 'action-fixture', '-o', 'json'])
 	);
-	assert(afterRollback.spec.path === './', 'Rollback apply did not restore the historical spec');
+	assert(
+		isDeepStrictEqual(afterRollback.spec, JSON.parse(originalHistory.specSnapshot)),
+		'Rollback apply did not restore exactly the historical spec'
+	);
 	console.log('Flux suspend/resume/reconcile/rollback and SSE-backed history passed.');
 
 	const beforePreview = JSON.parse(

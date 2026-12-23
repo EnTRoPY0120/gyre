@@ -6,16 +6,7 @@ export interface RollbackHistoryEntry {
 	specSnapshot: string | null;
 }
 
-export interface RollbackPatch {
-	spec: unknown;
-	metadata: {
-		annotations: {
-			'reconcile.fluxcd.io/requestedAt': string;
-			'gyre.io/rolledBackFrom': string;
-			'gyre.io/rolledBackAt': string;
-		};
-	};
-}
+export type RollbackPatch = Array<{ op: 'replace' | 'add'; path: string; value: unknown }>;
 
 export function findRollbackHistoryEntry(
 	history: readonly RollbackHistoryEntry[],
@@ -55,19 +46,27 @@ export function parseRollbackSnapshot(
 	}
 }
 
+/**
+ * Build a JSON Patch that replaces the whole spec. A merge patch would keep every field that was
+ * added after the snapshot.
+ */
 export function buildRollbackPatch(
 	spec: unknown,
 	revision: string | null,
+	currentAnnotations: Record<string, string> | undefined,
 	now = new Date().toISOString()
 ): RollbackPatch {
-	return {
-		spec,
-		metadata: {
-			annotations: {
+	return [
+		{ op: 'replace', path: '/spec', value: spec },
+		{
+			op: 'add',
+			path: '/metadata/annotations',
+			value: {
+				...currentAnnotations,
 				'reconcile.fluxcd.io/requestedAt': now,
 				'gyre.io/rolledBackFrom': revision || 'unknown',
 				'gyre.io/rolledBackAt': now
 			}
 		}
-	};
+	];
 }
