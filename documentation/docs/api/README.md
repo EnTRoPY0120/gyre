@@ -156,6 +156,9 @@ GET /api/v1/flux/health
 GET /api/v1/flux/version
 ```
 
+`/api/v1/flux/overview` returns the counts for each kind and, in `failures`, the failed resources
+with their reason and message (most recent first, at most 50).
+
 `/api/v1/flux/health` is public and does not require a session.
 
 ## SSE Stream

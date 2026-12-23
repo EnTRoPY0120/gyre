@@ -38,3 +38,16 @@ export function evaluateHealthConditions(conditions: K8sCondition[]): ResourceHe
 
 	return null;
 }
+
+/** The condition that best explains a failed resource, or undefined when none does. */
+export function findFailureCondition(
+	conditions: K8sCondition[] | undefined
+): K8sCondition | undefined {
+	for (const type of HEALTH_TYPES) {
+		const condition = conditions?.find((candidate) => candidate.type === type);
+		if (condition?.status === 'False') return condition;
+	}
+	return conditions?.find(
+		({ type, status }) => status === 'True' && (type === 'Stalled' || type === 'Failed')
+	);
+}
