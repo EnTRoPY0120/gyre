@@ -113,7 +113,8 @@ export class GoogleProvider implements IOAuthProvider {
 
 			return {
 				accessToken: tokens.accessToken(),
-				refreshToken: tokens.refreshToken(), // May be undefined
+				// Google sends one only for offline access, and reading a missing one throws.
+				refreshToken: tokens.hasRefreshToken() ? tokens.refreshToken() : undefined,
 				idToken: tokens.idToken(), // Google returns ID token
 				tokenType: 'Bearer',
 				expiresIn: tokens.accessTokenExpiresAt()

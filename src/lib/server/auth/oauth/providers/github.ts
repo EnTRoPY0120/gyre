@@ -12,8 +12,11 @@ import { GitHub } from 'arctic';
 import type { IOAuthProvider, OAuthTokens, OAuthUserInfo, OAuthProviderOptions } from '../types';
 import { OAuthError } from '../types';
 import { decryptSecret } from '#lib/server/auth/crypto.js';
+import { ProviderApiError, readGroupsForRole } from '#lib/server/auth/oauth/group-lookup.js';
 import { exchangeOAuthTokenWithBasicAuth } from '#lib/server/auth/oauth/token-exchange.js';
 import { generateCodeChallenge } from '#lib/server/auth/pkce.js';
+
+const GITHUB_PAGE_SIZE = 100;
 
 interface GitHubUser {
 	id: number;
@@ -209,43 +212,31 @@ export class GitHubProvider implements IOAuthProvider {
 	 * Returns groups in format: "org/team" or "org" (for org membership)
 	 */
 	private async fetchGroups(accessToken: string): Promise<string[]> {
-		const groups: string[] = [];
+		const [orgs, teams] = await Promise.all([
+			readGroupsForRole('GitHubProvider', async () =>
+				(await this.fetchAllPages<GitHubOrg>('https://api.github.com/user/orgs', accessToken)).map(
+					(org) => org.login
+				)
+			),
+			readGroupsForRole('GitHubProvider', async () =>
+				(
+					await this.fetchAllPages<GitHubTeam>('https://api.github.com/user/teams', accessToken)
+				).map((team) => `${team.organization.login}/${team.slug}`)
+			)
+		]);
+		return [...orgs, ...teams];
+	}
 
-		try {
-			// Fetch organizations
-			const orgs = await this.fetchGitHubAPI<GitHubOrg[]>(
-				'https://api.github.com/user/orgs',
+	private async fetchAllPages<T>(url: string, accessToken: string): Promise<T[]> {
+		const items: T[] = [];
+		for (let page = 1; ; page++) {
+			const batch = await this.fetchGitHubAPI<T[]>(
+				`${url}?per_page=${GITHUB_PAGE_SIZE}&page=${page}`,
 				accessToken
 			);
-
-			for (const org of orgs) {
-				// Add organization membership
-				groups.push(org.login);
-
-				// Fetch teams within organization
-				try {
-					const teams = await this.fetchGitHubAPI<GitHubTeam[]>(
-						`https://api.github.com/user/teams`,
-						accessToken
-					);
-
-					// Filter teams for this org and add in format "org/team"
-					teams
-						.filter((t) => t.organization.login === org.login)
-						.forEach((team) => {
-							groups.push(`${org.login}/${team.slug}`);
-						});
-				} catch {
-					// Teams endpoint might fail if user doesn't have read:org scope
-					// Continue without teams
-				}
-			}
-		} catch {
-			// Orgs endpoint might fail - return empty groups
-			return [];
+			items.push(...batch);
+			if (batch.length < GITHUB_PAGE_SIZE) return items;
 		}
-
-		return groups;
 	}
 
 	/**
@@ -263,7 +254,7 @@ export class GitHubProvider implements IOAuthProvider {
 
 		if (!response.ok) {
 			const errorText = await response.text();
-			throw new Error(`GitHub API error: ${response.status} ${errorText}`);
+			throw new ProviderApiError('GitHub', response, errorText);
 		}
 
 		return response.json() as Promise<T>;
