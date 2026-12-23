@@ -91,28 +91,32 @@ describe('prepareLocalBuild', () => {
 	test('brings in files from outside the folder, which Flux also loads', async () => {
 		await check({
 			'app/kustomization.yaml': yaml.dump({
-				resources: ['../common/app.yaml', '../base', 'own.yaml'],
+				resources: ['../common/app.yaml', '../base', 'own.yaml', '../common/a=b.yaml'],
 				configMapGenerator: [{ files: ['../common/app.conf', 'x=../common/app.conf'] }],
-				patches: [{ patch: '../common/app.yaml' }]
+				patches: [{ patch: '../common/app.yaml', options: { note: '../common/app.yaml' } }]
 			}),
 			'app/own.yaml': '',
 			'base/kustomization.yaml': 'resources: []',
 			'common/app.yaml': 'kind: ConfigMap',
+			'common/a=b.yaml': '',
 			'common/app.conf': 'a=b'
 		});
 		const built = await readFile(join(directory, 'app', 'kustomization.yaml'), 'utf8');
 		const { resources, configMapGenerator, patches } = yaml.load(built) as Record<string, never[]>;
 		const [{ files }] = configMapGenerator as Array<{ files: string[] }>;
 		expect(resources).toEqual([
-			expect.stringMatching(/^\.gyre-files\/\d\/app\.yaml$/),
+			expect.stringMatching(/^\.gyre-\w+\/app\.yaml$/),
 			'../base',
-			'own.yaml'
+			'own.yaml',
+			expect.stringMatching(/^\.gyre-\w+\/a=b\.yaml$/)
 		]);
 		expect(files).toEqual([
-			expect.stringMatching(/^\.gyre-files\/\d\/app\.conf$/),
-			expect.stringMatching(/^x=\.gyre-files\/\d\/app\.conf$/)
+			expect.stringMatching(/^\.gyre-\w+\/app\.conf$/),
+			expect.stringMatching(/^x=\.gyre-\w+\/app\.conf$/)
 		]);
-		expect(patches).toEqual([{ patch: '../common/app.yaml' }]);
+		expect(patches).toEqual([
+			{ patch: '../common/app.yaml', options: { note: '../common/app.yaml' } }
+		]);
 		expect(await readFile(join(directory, 'app', resources[0]), 'utf8')).toBe('kind: ConfigMap');
 	});
 

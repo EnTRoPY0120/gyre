@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
-import { access, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 type JsonMap = Record<string, unknown>;
@@ -124,6 +124,7 @@ const CONTENT_FIELDS = new Set([
 	'labels',
 	'literals',
 	'metadata',
+	'options',
 	'patch',
 	'sourceValue'
 ]);
@@ -166,7 +167,7 @@ async function bringFilesIn(
 	kustomization: unknown
 ): Promise<void> {
 	const folder = dirname(kustomizationFile);
-	let count = 0;
+	let isRewritten = false;
 
 	async function rewrite(value: unknown): Promise<unknown> {
 		if (Array.isArray(value)) return Promise.all(value.map(rewrite));
@@ -179,19 +180,22 @@ async function bringFilesIn(
 		}
 		if (typeof value !== 'string' || !value.includes('..')) return value;
 
-		const pathStart = value.indexOf('=') + 1;
-		const source = resolve(folder, value.slice(pathStart));
-		if (isInside(folder, source) || !isInside(root, source)) return value;
-		if (!(await stat(source).catch(() => null))?.isFile()) return value;
-		// Generators use the name of the file as its key, so keep it.
-		const copy = join('.gyre-files', String(count++), basename(source));
-		await mkdir(dirname(join(folder, copy)), { recursive: true });
-		await copyFile(source, join(folder, copy));
-		return value.slice(0, pathStart) + copy;
+		// A name can contain "=", which also separates a key from its file.
+		for (const pathStart of new Set([0, value.indexOf('=') + 1])) {
+			const source = resolve(folder, value.slice(pathStart));
+			if (isInside(folder, source) || !isInside(root, source)) continue;
+			if (!(await stat(source).catch(() => null))?.isFile()) continue;
+			// Generators use the name of the file as its key, so only the folder is new.
+			const copy = join(await mkdtemp(join(folder, '.gyre-')), basename(source));
+			await copyFile(source, copy);
+			isRewritten = true;
+			return value.slice(0, pathStart) + relative(folder, copy);
+		}
+		return value;
 	}
 
 	const rewritten = await rewrite(kustomization);
-	if (count > 0) await writeFile(kustomizationFile, yaml.dump(rewritten, { noRefs: true }));
+	if (isRewritten) await writeFile(kustomizationFile, yaml.dump(rewritten, { noRefs: true }));
 }
 
 /**
