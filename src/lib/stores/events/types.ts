@@ -16,7 +16,7 @@ export interface ResourceEvent {
 		status?: {
 			conditions?: Array<{
 				type: string;
-				status: string;
+				status: 'True' | 'False' | 'Unknown';
 				reason?: string;
 				message?: string;
 			}>;

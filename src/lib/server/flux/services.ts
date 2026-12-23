@@ -225,12 +225,14 @@ export async function getFluxOverviewSummary({ locals }: { locals: App.Locals })
 				let healthy = 0;
 				let failed = 0;
 				let suspended = 0;
+				let unknown = 0;
 
 				for (const item of items) {
 					const status = getResourceStatus(item);
 					if (status === 'ready') healthy++;
 					else if (status === 'failed') failed++;
 					else if (status === 'suspended') suspended++;
+					else if (!item.status?.conditions?.length) unknown++;
 				}
 
 				return {
@@ -238,11 +240,12 @@ export async function getFluxOverviewSummary({ locals }: { locals: App.Locals })
 					total: items.length,
 					healthy,
 					failed,
-					suspended
+					suspended,
+					unknown
 				};
 			} catch (err) {
 				logger.warn({ type, err }, 'Failed to list Flux resources for overview');
-				return { type, total: 0, healthy: 0, failed: 0, suspended: 0, error: true };
+				return { type, total: 0, healthy: 0, failed: 0, suspended: 0, unknown: 0, error: true };
 			}
 		})
 	);

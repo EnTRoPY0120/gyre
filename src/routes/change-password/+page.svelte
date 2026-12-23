@@ -97,7 +97,7 @@
 		display: flex;
 		min-height: 100svh;
 		background: #080809;
-		font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+		font-family: var(--font-sans);
 		position: relative;
 		overflow: hidden;
 	}
@@ -149,7 +149,7 @@
 	}
 
 	.logo-name {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: -0.03em;
@@ -186,7 +186,7 @@
 	}
 
 	.form-title {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: -0.035em;

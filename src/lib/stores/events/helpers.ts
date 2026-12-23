@@ -1,3 +1,4 @@
+import { getResourceHealth } from '#lib/utils/flux.js';
 import type { NotificationMessage, ResourceEvent } from './types.js';
 
 export interface NotificationState {
@@ -95,9 +96,11 @@ export function getNotificationType(event: ResourceEvent): NotificationMessage['
 	if (event.type === 'ERROR') return 'error';
 	if (event.type === 'DELETED') return 'warning';
 
-	const readyCondition = event.resource?.status?.conditions?.find(
-		(condition) => condition.type === 'Ready'
-	);
+	const conditions = event.resource?.status?.conditions;
+	if (getResourceHealth(conditions) === 'failed') return 'error';
+
+	// Not ready yet, for example while it waits for a dependency.
+	const readyCondition = conditions?.find((condition) => condition.type === 'Ready');
 	if (readyCondition?.status === 'False') return 'warning';
 	if (event.type === 'ADDED') return 'success';
 	return 'info';

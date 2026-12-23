@@ -12,6 +12,7 @@ import {
 	prepareNotification,
 	parseStoredNotificationState
 } from '../lib/stores/events/helpers.js';
+import { shouldShowNotification } from '../lib/stores/notification-preferences.js';
 import type { ResourceEvent } from '../lib/stores/events/types.js';
 
 const event: ResourceEvent = {
@@ -59,7 +60,7 @@ describe('notification helpers', () => {
 
 	test('derives stable notification metadata from a resource event', () => {
 		expect(getNotificationKey(event, 'cluster-a')).toBe('cluster-a/Kustomization/flux-system/app');
-		expect(getNotificationType(event)).toBe('warning');
+		expect(getNotificationType(event)).toBe('error');
 		expect(getNotificationTitle(event)).toBe('Kustomization Updated');
 		expect(getNotificationMessage(event)).toBe('app in flux-system: failed');
 		expect(getNotificationState(event, 20)).toEqual({
@@ -68,6 +69,17 @@ describe('notification helpers', () => {
 			readyReason: 'ReconciliationFailed',
 			messagePreview: 'failed'
 		});
+	});
+
+	test('shows failures to users who only asked for failures', () => {
+		const onlyFailures = (resourceType: string, namespace: string, type: string) =>
+			shouldShowNotification({ events: ['failure'] }, resourceType, namespace, type);
+		const waiting = structuredClone(event);
+		waiting.resource!.status!.conditions![0].reason = 'DependencyNotReady';
+
+		expect(prepareNotification(event, new Map(), onlyFailures, 20, 'in-cluster')).not.toBeNull();
+		expect(getNotificationType(waiting)).toBe('warning');
+		expect(prepareNotification(waiting, new Map(), onlyFailures, 20, 'in-cluster')).toBeNull();
 	});
 
 	test('classifies SSE control messages without applying store side effects', () => {
@@ -116,7 +128,7 @@ describe('notification helpers', () => {
 		expect(candidate).toMatchObject({
 			clusterId: 'cluster-a',
 			resourceKey: 'cluster-a/Kustomization/flux-system/app',
-			type: 'warning',
+			type: 'error',
 			isDuplicate: false
 		});
 		expect(states).toHaveLength(0);

@@ -25,7 +25,8 @@ export const _metadata = {
 									total: z.number(),
 									healthy: z.number(),
 									failed: z.number(),
-									suspended: z.number()
+									suspended: z.number(),
+									unknown: z.number()
 								})
 							)
 						})

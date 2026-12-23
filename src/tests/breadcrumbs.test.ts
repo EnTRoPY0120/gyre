@@ -24,10 +24,10 @@ describe('buildBreadcrumbs', () => {
 			{ label: 'Administration', href: '/admin' },
 			{ label: 'Auth Providers', href: '/admin/auth-providers' }
 		]);
-		expect(buildBreadcrumbs('/create/helmrelease')).toEqual([
+		expect(buildBreadcrumbs('/create/helm-release-base')).toEqual([
 			{ label: 'Dashboard', href: '/' },
 			{ label: 'Create Resource', href: '/create' },
-			{ label: 'helmrelease', href: '/create/helmrelease' }
+			{ label: 'Helm Release', href: '/create/helm-release-base' }
 		]);
 		expect(buildBreadcrumbs('/change-password')).toEqual([
 			{ label: 'Dashboard', href: '/' },

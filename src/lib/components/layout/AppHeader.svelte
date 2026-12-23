@@ -35,53 +35,53 @@ import { buildBreadcrumbs } from './breadcrumbs';
 
 	// Build breadcrumbs from current path
 	const breadcrumbs = $derived(buildBreadcrumbs(page.url.pathname));
+
+	/** Parent links give way first, outermost before innermost, so the current page stays readable. */
+	function getParentVisibility(index: number): string {
+		if (breadcrumbs.length <= 2) return 'md:flex';
+		return index === 0 ? '2xl:flex' : 'xl:flex';
+	}
 </script>
 
 <header
-	class="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-border/60 bg-background/80 px-6 backdrop-blur-xl transition-all duration-300 supports-[backdrop-filter]:bg-background/60"
+	class="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-border/60 bg-background/80 px-3 backdrop-blur-xl transition-all duration-300 sm:px-6 supports-[backdrop-filter]:bg-background/60"
 >
-	<div class="flex items-center gap-4">
+	<div class="flex min-w-0 flex-1 items-center gap-4">
 		<!-- Mobile Hamburger Menu -->
 		<button
 			type="button"
-			class="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-95 lg:hidden"
+			class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-all hover:bg-accent hover:text-foreground active:scale-95 lg:hidden"
 			onclick={() => sidebarOpen.toggle()}
 			aria-label="Toggle Menu"
 		>
 			<Menu class="size-5" />
 		</button>
 
-		<!-- Breadcrumb Navigation -->
-		<nav class="flex min-w-0 items-center" aria-label="Breadcrumb">
-			<ol class="flex items-center space-x-1 overflow-hidden text-ellipsis sm:space-x-2">
+		<!-- Breadcrumb Navigation. Phones have no room for it, and each page repeats its title. -->
+		<nav class="hidden min-w-0 items-center sm:flex" aria-label="Breadcrumb">
+			<ol class="flex min-w-0 items-center space-x-1 overflow-hidden p-1 sm:space-x-2">
 				{#each breadcrumbs as crumb, i (crumb.href)}
-					{#if i > 0}
-						<li
-							class={cn(
-								'flex shrink-0 items-center text-muted-foreground/50',
-								i < breadcrumbs.length - 1 && 'hidden md:flex'
-							)}
-						>
-							<ChevronRight class="size-3.5" />
-						</li>
-					{/if}
-					<li class={cn(i < breadcrumbs.length - 1 && 'hidden md:block', 'min-w-0')}>
-						{#if i === breadcrumbs.length - 1}
+					{#if i === breadcrumbs.length - 1}
+						<li class="min-w-0">
 							<span
-								class="animate-in fade-in slide-in-from-left-2 xs:max-w-[120px] flex items-center gap-2 truncate rounded-md bg-secondary/50 px-2 py-1 text-[10px] font-bold text-foreground shadow-sm ring-1 ring-border duration-300 sm:max-w-[150px] sm:text-xs md:max-w-none"
+								class="animate-in fade-in slide-in-from-left-2 block truncate rounded-md bg-secondary/50 px-2 py-1 text-[10px] font-bold text-foreground shadow-sm ring-1 ring-border duration-300 sm:text-xs"
+								aria-current="page"
 							>
 								{crumb.label}
 							</span>
-						{:else}
+						</li>
+					{:else}
+						<li class={cn('hidden shrink-0 items-center gap-2', getParentVisibility(i))}>
 							<!-- eslint-disable-next-line -->
 							<a
 								href={crumb.href}
-								class="max-w-[100px] truncate text-[10px] font-semibold tracking-wide text-muted-foreground uppercase transition-all hover:text-primary hover:underline hover:underline-offset-4 sm:text-xs md:max-w-none"
+								class="text-[10px] font-semibold tracking-wide text-muted-foreground uppercase transition-all hover:text-primary hover:underline hover:underline-offset-4 sm:text-xs"
 							>
 								{crumb.label}
 							</a>
-						{/if}
-					</li>
+							<ChevronRight class="size-3.5 text-muted-foreground/50" />
+						</li>
+					{/if}
 				{/each}
 			</ol>
 		</nav>
@@ -120,7 +120,7 @@ import { buildBreadcrumbs } from './breadcrumbs';
 
 		<!-- Flux Version Badge -->
 		{#if fluxVersion}
-			<div class="hidden lg:block">
+			<div class="hidden xl:block">
 				<span
 					class="inline-flex items-center rounded-md border border-emerald-500/20 bg-emerald-500/5 px-2 py-1 font-mono text-[10px] font-bold text-emerald-500"
 					title="Flux CD Version"

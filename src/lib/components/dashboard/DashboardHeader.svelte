@@ -1,9 +1,10 @@
 <script lang="ts">
 	interface Props {
 		isLoading: boolean;
+		connected: boolean;
 	}
 
-	let { isLoading }: Props = $props();
+	let { isLoading, connected }: Props = $props();
 </script>
 
 <!-- Welcome Header -->
@@ -23,6 +24,11 @@
 			></div>
 			<span class="text-xs leading-none font-black tracking-[0.2em] text-muted-foreground uppercase"
 				>Initializing...</span
+			>
+		{:else if !connected}
+			<div class="size-2.5 rounded-full bg-destructive"></div>
+			<span class="text-xs leading-none font-black tracking-[0.2em] text-destructive uppercase"
+				>Cluster offline</span
 			>
 		{:else}
 			<div
