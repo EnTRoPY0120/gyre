@@ -9,7 +9,7 @@
 	import { filterAuditLogs } from './page-filters';
 	import type { AuditLog } from './audit-log-types';
 
-	let { data } = $props<{
+	let { data }: {
 		data: {
 			logs: AuditLog[];
 			total: number;
@@ -19,7 +19,7 @@
 			sortOrder: 'asc' | 'desc';
 			successFilter: string;
 		};
-	}>();
+	} = $props();
 
 	let searchQuery = $state('');
 	let debouncedQuery = $state('');

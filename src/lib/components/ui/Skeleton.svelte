@@ -6,7 +6,7 @@
 		return twMerge(clsx(inputs));
 	}
 
-	let { class: className, ...props } = $props<{ class?: string }>();
+	let { class: className, ...props }: { class?: string } = $props();
 </script>
 
 <div class={cn('animate-pulse rounded-md bg-muted dark:bg-gray-700', className)} {...props}></div>
