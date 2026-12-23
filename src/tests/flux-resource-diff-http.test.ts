@@ -2,7 +2,7 @@ import * as dns from 'node:dns';
 import http from 'node:http';
 import * as k8s from '@kubernetes/client-node';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -48,6 +48,8 @@ let artifact = Buffer.alloc(0);
 let requests: CapturedRequest[] = [];
 let patchStatus = 200;
 let patchMessage: string;
+let spec: object;
+let status: object;
 let selectedContexts: string[] = [];
 let api: k8s.CustomObjectsApi;
 let objectApi: k8s.KubernetesObjectApi;
@@ -69,6 +71,8 @@ beforeEach(async () => {
 	requests = [];
 	patchStatus = 200;
 	patchMessage = 'server-side apply rejected';
+	spec = {};
+	status = {};
 	liveStatus = 200;
 	selectedContexts = [];
 	fixtureDir = await mkdtemp(join(tmpdir(), 'gyre-diff-http-test-'));
@@ -170,9 +174,9 @@ beforeEach(async () => {
 				? {
 						apiVersion: 'kustomize.toolkit.fluxcd.io/v1',
 						kind: 'Kustomization',
-						metadata: { name: 'app', namespace: 'flux-system' },
-						spec: { sourceRef: { kind: 'GitRepository', name: 'source' }, path: './' },
-						status: { lastAppliedRevision: 'main@sha1:abc' }
+						metadata: { name: 'app', namespace: 'flux-system', generation: 2 },
+						spec: { sourceRef: { kind: 'GitRepository', name: 'source' }, path: './', ...spec },
+						status: { lastAppliedRevision: 'main@sha1:abc', ...status }
 					}
 				: {
 						apiVersion: 'source.toolkit.fluxcd.io/v1',
@@ -182,6 +186,7 @@ beforeEach(async () => {
 							conditions: [{ type: 'Ready', status: 'True' }],
 							artifact: {
 								url: artifactUrl,
+								revision: 'main@sha1:abc',
 								path: 'gitrepository/flux-system/source/abc.tar.gz'
 							}
 						}
@@ -215,8 +220,12 @@ afterEach(async () => {
 });
 
 describe('runFluxResourceDiff SDK dry-run requests', () => {
+	const canRead = vi.fn<(kind: string, namespace: string | null) => Promise<boolean>>();
+	beforeEach(() => canRead.mockReset().mockResolvedValue(true));
+
 	async function runDiff() {
 		return resourceDiff.runFluxResourceDiff({
+			canRead,
 			clusterId: 'cluster-diff',
 			fluxNamespace: 'flux-system',
 			name: 'app',
@@ -259,21 +268,80 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		expect(missing.diffs[0].error).toBeUndefined();
 
 		patchStatus = 403;
-		const denied = await runDiff();
-		expect(denied.diffs[0].error).toContain('needs the "get" and "patch" permissions');
+		patchMessage = 'configmaps "app-config" is forbidden: User "gyre" cannot patch resource';
+		expect((await runDiff()).diffs[0].error).toContain('needs the "get" and "patch" permissions');
 
-		// Kubernetes only asks for "create" when "patch" is allowed and the resource is missing.
-		patchMessage =
-			'configmaps "app-config" is forbidden: User "gyre" cannot create resource "configmaps" in API group ""';
-		const missingWithoutCreate = await runDiff();
-		expect(missingWithoutCreate.diffs[0]).toMatchObject({ live: null });
-		expect(missingWithoutCreate.diffs[0].error).toBeUndefined();
-		expect(missingWithoutCreate.diffs[0].desired).toContain('name: app-config');
+		patchMessage = 'admission webhook "policy" denied the request: no owner label';
+		expect((await runDiff()).diffs[0].error).toBe(patchMessage);
+
+		// Only a missing resource needs "create". Kubernetes 1.31 and older do not name it.
+		for (const reason of [' User "gyre" cannot create resource "configmaps"', ' ']) {
+			patchMessage = `configmaps "app-config" is forbidden:${reason}`;
+			const [created] = (await runDiff()).diffs;
+			expect(created).toMatchObject({ live: null });
+			expect(created.error).toBeUndefined();
+			expect(created.desired).toContain('name: app-config');
+		}
 
 		patchStatus = 422;
 		patchMessage = 'server-side apply rejected';
 		const rejected = await runDiff();
 		expect(rejected.diffs[0].error).toContain('server-side apply rejected');
 		expect(rejected.diffs[0].desired).toContain('name: app-config');
+	});
+
+	test('shows live content only for applied objects and those the user may read', async () => {
+		canRead.mockResolvedValue(false);
+		const hidden = await runDiff();
+		expect(
+			hidden.diffs.map(({ live, error }) => [live, error?.includes('you may not read')])
+		).toEqual([
+			[null, true],
+			[null, true]
+		]);
+		expect(hidden.diffs[0].desired).toContain('desired: value');
+		expect(canRead.mock.calls).toEqual([
+			['ConfigMap', 'apps'],
+			['ClusterRole', null]
+		]);
+		expect(requests.some(({ url }) => /app-config|reader/.test(url))).toBe(false);
+
+		status = { inventory: { entries: [{ id: 'apps_app-config__ConfigMap', v: 'v1' }] } };
+		const [applied, notApplied] = (await runDiff()).diffs;
+		expect(applied.live).toContain('live: state');
+		expect(notApplied.live).toBeNull();
+	});
+
+	test('needs read access to a source in another namespace until Flux applied it', async () => {
+		canRead.mockImplementation(async (_kind, namespace) => namespace !== 'team-b');
+		spec = { sourceRef: { kind: 'GitRepository', name: 'source', namespace: 'team-b' } };
+		const ready = { type: 'Ready', status: 'True', observedGeneration: 1 };
+		status = { conditions: [ready] };
+		await expect(runDiff()).rejects.toMatchObject({ status: 403 });
+		expect(canRead).toHaveBeenCalledWith('GitRepository', 'team-b');
+
+		status = { conditions: [{ ...ready, observedGeneration: 2 }] };
+		await expect(runDiff()).resolves.toMatchObject({ skippedSecrets: 1 });
+
+		status = { ...status, lastAppliedRevision: 'main@sha1:older' };
+		await expect(runDiff()).rejects.toMatchObject({ status: 403 });
+
+		spec = { sourceRef: { kind: 'GitRepository', name: 'source', namespace: 'team-b/x-dev' } };
+		await expect(runDiff()).rejects.toMatchObject({ status: 400 });
+	});
+
+	test('refuses other target clusters and links in the source', async () => {
+		spec = { kubeConfig: { secretRef: { name: 'remote' } } };
+		await expect(runDiff()).rejects.toMatchObject({ status: 400 });
+
+		spec = {};
+		const linked = join(fixtureDir, 'linked');
+		await mkdir(linked);
+		await symlink('/etc/hostname', join(linked, 'kustomization.yaml'));
+		artifact = execFileSync('tar', ['-czf', '-', '-C', linked, '.']);
+		await expect(runDiff()).rejects.toMatchObject({
+			status: 400,
+			body: { message: expect.stringContaining('links') }
+		});
 	});
 });

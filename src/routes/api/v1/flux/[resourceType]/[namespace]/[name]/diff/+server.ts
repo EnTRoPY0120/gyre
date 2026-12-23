@@ -5,7 +5,12 @@ import {
 	getDiffCacheControl,
 	runFluxResourceDiff
 } from '#lib/server/flux/use-cases/resource-diff.js';
-import { authorizeDiffRoute, handleDiffRouteError, validateDiffRoute } from './route-helpers.js';
+import {
+	authorizeDiffRoute,
+	createObjectReadCheck,
+	handleDiffRouteError,
+	validateDiffRoute
+} from './route-helpers.js';
 import { PRIVATE_CACHE_VARY } from '#lib/server/http/transport.js';
 
 export const _metadata = {
@@ -54,7 +59,7 @@ export const _metadata = {
 			},
 			400: {
 				description:
-					'Unsupported resource type, missing sourceRef, or substitutions that cannot be previewed',
+					'Unsupported resource type, missing sourceRef, or a Kustomization that cannot be previewed: substitutions from the cluster, remote files, links in the source, or another target cluster',
 				content: {
 					'application/json': { schema: errorSchema }
 				}
@@ -66,7 +71,8 @@ export const _metadata = {
 				}
 			},
 			403: {
-				description: 'Permission denied',
+				description:
+					'Permission denied for the Kustomization, or for a source in another namespace that Flux has not applied',
 				content: {
 					'application/json': { schema: errorSchema }
 				}
@@ -97,6 +103,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 
 	try {
 		const result = await runFluxResourceDiff({
+			canRead: createObjectReadCheck(locals),
 			clusterId: context.clusterId,
 			fluxNamespace: context.fluxNamespace,
 			name: context.name,

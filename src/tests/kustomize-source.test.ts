@@ -1,10 +1,11 @@
 import * as yaml from 'js-yaml';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
 	applyPostBuild,
+	assertLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
 
@@ -58,6 +59,56 @@ describe('writeFluxKustomization', () => {
 			patches: [{ path: 'own.yaml' }, { patch: 'from: flux' }],
 			images: [{ name: 'app', newName: 'registry/app', newTag: 'v2' }]
 		});
+	});
+});
+
+describe('assertLocalBuild', () => {
+	async function check(files: Record<string, string>) {
+		for (const [name, content] of Object.entries(files)) {
+			await mkdir(dirname(join(directory, name)), { recursive: true });
+			await writeFile(join(directory, name), content);
+		}
+		await assertLocalBuild(directory, join(directory, 'app'));
+	}
+	const generator = 'apiVersion: builtin\nkind: ConfigMapGenerator\nfiles: [a=http://host/a]\n';
+
+	test('accepts local files, text with URLs, and remote files that other apps use', async () => {
+		await check({
+			'app/kustomization.yaml': yaml.dump({
+				resources: ['../base', 'app.yaml'],
+				configMapGenerator: [{ files: ['a=local.txt'], literals: ['url=https://host'] }],
+				commonAnnotations: { docs: 'https://host' },
+				patches: [{ target: { kind: 'Ingress' }, patch: 'https://host' }],
+				replacements: [{ sourceValue: 'https://host', targets: [{ options: { delimiter: '/' } }] }]
+			}),
+			'app/app.yaml': 'kind: ConfigMap\ndata:\n  url: https://host\n',
+			'app/local.txt': 'https://host "\\x41',
+			'base/kustomization.yaml': 'resources: []',
+			'other/kustomization.yaml': 'resources: [https://host/install.yaml]'
+		});
+	});
+
+	test.each<[string, Record<string, string>]>([
+		['a resource', { 'app/kustomization.yaml': 'resources: [HTTPS://host/a.yaml]' }],
+		[
+			'a named file',
+			{ 'app/kustomization.yaml': 'configMapGenerator: [{files: [a=http://host]}]' }
+		],
+		[
+			'a base',
+			{
+				'app/kustomization.yaml': 'resources: [../base]',
+				'base/kustomization.yml': 'components: [http://host/a]'
+			}
+		],
+		[
+			'a generator file',
+			{ 'app/kustomization.yaml': 'generators: [gen.yaml]', 'app/gen.yaml': generator }
+		],
+		['an inline generator', { 'app/kustomization.yaml': yaml.dump({ generators: [generator] }) }],
+		['a folder outside the source', { 'app/kustomization.yaml': 'resources: [../..]' }]
+	])('refuses %s that is not in the source', async (_label, files) => {
+		await expect(check(files)).rejects.toMatchObject({ status: 400 });
 	});
 });
 
