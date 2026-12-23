@@ -11,7 +11,7 @@ import {
 } from '#lib/auth/login-flow.js';
 import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 
-	let { data } = $props<{ data: PageData }>();
+	let { data }: { data: PageData } = $props();
 	let providers = $derived(data.providers || []);
 	let localLoginEnabled = $derived(data.localLoginEnabled ?? true);
 	let gyreVersion = $derived(data.gyreVersion || '0.0.1');

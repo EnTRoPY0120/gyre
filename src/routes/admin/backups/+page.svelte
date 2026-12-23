@@ -16,9 +16,9 @@
 	} from './backup-requests';
 	import type { BackupMetadata } from './backup-types';
 
-	let { data } = $props<{
+	let { data }: {
 		data: { backups: BackupMetadata[] };
-	}>();
+	} = $props();
 
 	let creating = $state(false);
 	let restoring = $state(false);

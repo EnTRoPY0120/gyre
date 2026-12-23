@@ -12,7 +12,7 @@
 	import SearchBar from '#lib/components/ui/search/SearchBar.svelte';
 	import type { ClusterHealthCheck, HealthCheckResult } from '#lib/server/clusters.js';
 
-	let { data, form } = $props<{
+	let { data, form }: {
 		data: {
 			clusters: ClusterSummary[];
 			total: number;
@@ -27,7 +27,7 @@
 			message?: string;
 			healthCheck?: ClusterHealthCheck;
 		};
-	}>();
+	} = $props();
 
 	let showCreateModal = $state(false);
 	let deletingCluster = $state<ClusterSummary | null>(null);

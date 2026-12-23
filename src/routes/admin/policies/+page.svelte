@@ -20,10 +20,10 @@
 		offset: number;
 	}
 
-	let { data, form } = $props<{
+	let { data, form }: {
 		data: PageData;
 		form?: { error?: string; success?: boolean; policyId?: string };
-	}>();
+	} = $props();
 
 	let showCreateModal = $state(false);
 	let deletingPolicy = $state<Policy | null>(null);

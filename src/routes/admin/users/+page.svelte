@@ -11,7 +11,7 @@
 	import { UserPlus, AlertTriangle, CheckCircle2 } from '@lucide/svelte';
 	import SearchBar from '#lib/components/ui/search/SearchBar.svelte';
 	import Pagination from '#lib/components/ui/pagination/Pagination.svelte';
-	let { data, form } = $props<{
+	let { data, form }: {
 		data: {
 			users: User[];
 			currentUser: User;
@@ -21,7 +21,7 @@
 			offset: number;
 		};
 		form?: { error?: string; success?: boolean };
-	}>();
+	} = $props();
 
 	let showCreateModal = $state(false);
 	let editingUser = $state<User | null>(null);

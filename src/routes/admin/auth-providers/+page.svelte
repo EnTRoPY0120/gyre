@@ -10,8 +10,6 @@
 	import {
 		createEmptyAuthProviderFormData,
 		type AuthProviderFormData,
-		type AuthProviderRole,
-		type AuthProviderType,
 		type AuthProviderSummary
 	} from '#lib/components/admin/auth-provider.js';
 	import { logger } from '#lib/utils/logger.js';
@@ -26,13 +24,13 @@ import {
 		normalizeRoleMappingForSave
 	} from './form-helpers';
 
-	let { data } = $props<{ data: PageData }>();
-	let providers = $derived(data.providers || []);
+	let { data }: { data: PageData } = $props();
+	let providers = $derived<AuthProviderSummary[]>(data.providers || []);
 
 	let showCreateModal = $state(false);
 	let showEditModal = $state(false);
 	let showDeleteModal = $state(false);
-	let selectedProvider = $state<(typeof providers)[number] | null>(null);
+	let selectedProvider = $state<AuthProviderSummary | null>(null);
 	let error = $state('');
 	let success = $state('');
 	let loading = $state(false);
@@ -53,18 +51,18 @@ import {
 		showCreateModal = true;
 	}
 
-	function openEditModal(provider: (typeof providers)[number]) {
+	function openEditModal(provider: AuthProviderSummary) {
 		selectedProvider = provider;
 		formData = {
 			name: provider.name,
-			type: provider.type as AuthProviderType,
+			type: provider.type,
 			enabled: provider.enabled,
 			clientId: provider.clientId,
 			clientSecret: '',
 			issuerUrl: provider.issuerUrl || '',
 			autoProvision: provider.autoProvision,
 			trustUnverifiedEmail: provider.trustUnverifiedEmail,
-			defaultRole: provider.defaultRole as AuthProviderRole,
+			defaultRole: provider.defaultRole,
 			roleMapping: stringifyRoleMappingForForm(provider.roleMapping, DEFAULT_ROLE_MAPPING_TEMPLATE),
 			roleClaim: provider.roleClaim,
 			usernameClaim: provider.usernameClaim,
@@ -77,7 +75,7 @@ import {
 		showEditModal = true;
 	}
 
-	function openDeleteModal(provider: (typeof providers)[number]) {
+	function openDeleteModal(provider: AuthProviderSummary) {
 		selectedProvider = provider;
 		error = '';
 		success = '';
@@ -156,7 +154,7 @@ import {
 		}
 	}
 
-	async function toggleEnabled(provider: (typeof providers)[number]) {
+	async function toggleEnabled(provider: AuthProviderSummary) {
 		try {
 			await requestAuthProviderMutation(`/api/v1/admin/auth-providers/${provider.id}`, {
 				method: 'PATCH',
@@ -201,7 +199,7 @@ import {
 	</div>
 
 	<AuthProviderList
-		providers={providers as AuthProviderSummary[]}
+		{providers}
 		{getProviderTypeName}
 		onAdd={openCreateModal}
 		onToggle={toggleEnabled}
@@ -214,7 +212,7 @@ import {
 	showCreate={showCreateModal}
 	showEdit={showEditModal}
 	showDelete={showDeleteModal}
-	selectedProvider={selectedProvider as AuthProviderSummary | null}
+	{selectedProvider}
 	bind:formData
 	bind:roleMappingError
 	{error}

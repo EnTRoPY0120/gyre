@@ -1,3 +1,5 @@
+import type { RoleMapping } from '#lib/auth/role-mapping.js';
+
 export type AuthProviderType =
 	| 'oidc'
 	| 'oauth2-github'
@@ -34,6 +36,10 @@ export interface AuthProviderSummary {
 	autoProvision: boolean;
 	trustUnverifiedEmail: boolean;
 	defaultRole: AuthProviderRole;
+	roleMapping: RoleMapping | null;
+	roleClaim: string;
+	usernameClaim: string;
+	emailClaim: string;
 	scopes: string;
 	/** Redirect URI to register at the identity provider. */
 	callbackUrl: string;

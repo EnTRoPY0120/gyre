@@ -6,7 +6,7 @@
 	import SettingsForm from './SettingsForm.svelte';
 	import SettingsInfoCards from './SettingsInfoCards.svelte';
 
-	let { data } = $props<{ data: PageData }>();
+	let { data }: { data: PageData } = $props();
 
 	let localLoginEnabled = $state(false);
 	let allowSignup = $state(false);

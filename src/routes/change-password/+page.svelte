@@ -10,7 +10,7 @@
 	import { submitPasswordChange } from '#lib/auth/password-change-flow.js';
 	import type { PageData } from './$types';
 
-	let { data } = $props<{ data: PageData }>();
+	let { data }: { data: PageData } = $props();
 
 	let loading = $state(false);
 
