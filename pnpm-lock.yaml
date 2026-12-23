@@ -109,6 +109,15 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@fontsource-variable/inter':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/plus-jakarta-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
@@ -1994,6 +2003,15 @@ packages:
 
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
+
+  '@fontsource-variable/inter@5.3.2':
+    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
+
+  '@fontsource-variable/jetbrains-mono@5.3.1':
+    resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
+
+  '@fontsource-variable/plus-jakarta-sans@5.3.1':
+    resolution: {integrity: sha512-gAU0yNCltN+rvUKNdc5KkVfI8fli4yNd9LFvxQd+EQ7qArbV9CmcfrrDQMZvKYQat6XDqpQSOVZr0OKOJopqEg==}
 
   '@hapi/hoek@9.3.0':
     resolution: {integrity: sha512-/c6rf4UJlmHlC9b5BaNvzAcFv7HZ2QHaV0D4/HNlBdvFnvQq8RI4kYdhyPCl7Xj+oWvTWQ8ujhqS53LIgAe6KQ==}
@@ -10472,6 +10490,12 @@ snapshots:
       '@floating-ui/utils': 0.2.11
 
   '@floating-ui/utils@0.2.11': {}
+
+  '@fontsource-variable/inter@5.3.2': {}
+
+  '@fontsource-variable/jetbrains-mono@5.3.1': {}
+
+  '@fontsource-variable/plus-jakarta-sans@5.3.1': {}
 
   '@hapi/hoek@9.3.0': {}
 

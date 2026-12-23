@@ -29,7 +29,7 @@
 	>
 		<div>
 			<h2 class="font-display text-2xl font-black tracking-tight text-foreground md:text-3xl">
-				System Core
+				Shortcuts
 			</h2>
 			<p class="mt-2 max-w-md text-sm font-medium text-muted-foreground">
 				Immediate access to controller inventory, plus direct recovery routes for cluster and
@@ -84,7 +84,7 @@
 					size={18}
 					class="transition-transform duration-700 group-hover/btn:rotate-180"
 				/>
-				Sync
+				Refresh
 			</button>
 		</div>
 	</div>

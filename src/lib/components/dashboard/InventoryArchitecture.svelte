@@ -3,17 +3,24 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import InventoryLoadingState from './InventoryLoadingState.svelte';
 	import { cn } from '#lib/utils.js';
+	import type { GroupCount, GroupCounts } from '#lib/types/dashboard.js';
 	import type { ResourceGroup } from '#lib/types/flux.js';
 
 	interface Props {
 		isLoading: boolean;
-		groupCounts: Record<string, { total: number; healthy: number; failed: number; suspended: number; error: boolean }>;
+		groupCounts: GroupCounts;
 	}
 
 	let { isLoading, groupCounts }: Props = $props();
+
+	/** Share of healthy resources, or null when none of them report a status. */
+	function getHealthyPercent(counts: GroupCount): number | null {
+		const reporting = counts.total - counts.unknown;
+		return reporting > 0 ? Math.min(100, (counts.healthy / reporting) * 100) : null;
+	}
 </script>
 
-{#snippet cardContent(group: ResourceGroup, counts: { total: number; healthy: number; failed: number; suspended: number; error: boolean }, route?: string, boundedPercent: number = 0)}
+{#snippet cardContent(group: ResourceGroup, counts: GroupCount | undefined, route?: string)}
 	<!-- Card Background Accent -->
 	<div
 		class="absolute -top-12 -right-12 size-32 rounded-full bg-primary/5 blur-3xl transition-all duration-700 group-hover:bg-primary/20"
@@ -56,7 +63,9 @@
 	</div>
 
 	<div class="p-7">
-		{#if counts.error}
+		{#if !counts}
+			<p class="text-sm text-muted-foreground">Counts are not available.</p>
+		{:else if counts.error}
 			<div
 				class="flex items-center gap-2 rounded-lg border border-destructive/10 bg-destructive/5 p-3 text-destructive"
 			>
@@ -64,13 +73,14 @@
 				<p class="text-[11px] font-black tracking-wider uppercase">Unable to load resources</p>
 			</div>
 		{:else}
+			{@const healthyPercent = getHealthyPercent(counts)}
 			<div class="mb-8 flex items-baseline gap-2">
 				<span class="font-display text-5xl leading-none font-black tracking-tighter text-foreground"
 					>{counts.total}</span
 				>
 				<span
 					class="ml-1 font-display text-[11px] font-black tracking-[0.3em] text-muted-foreground uppercase"
-					>Systems</span
+					>{counts.total === 1 ? 'Resource' : 'Resources'}</span
 				>
 			</div>
 
@@ -79,13 +89,13 @@
 					<div
 						class="flex items-center justify-between font-display text-[11px] font-black tracking-widest text-muted-foreground uppercase"
 					>
-						<span>Healthy State</span>
-						<span>{Math.round(boundedPercent)}%</span>
+						<span>Healthy</span>
+						<span>{healthyPercent === null ? '—' : `${Math.round(healthyPercent)}%`}</span>
 					</div>
 					<div class="h-2 w-full overflow-hidden rounded-full bg-muted/50 p-[1px]">
 						<div
 							class="h-full rounded-full bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.4)] transition-all duration-1000 ease-out"
-							style="width: {boundedPercent}%"
+							style="width: {healthyPercent ?? 0}%"
 						></div>
 					</div>
 				</div>
@@ -97,7 +107,7 @@
 						<div class="size-2 rounded-full bg-destructive shadow-[0_0_8px_rgba(239,68,68,0.4)]"></div>
 						<span
 							class="font-display text-[10px] font-black tracking-widest text-destructive/80 uppercase"
-							>{counts.failed} critical obstacles identified</span
+							>{counts.failed} failed</span
 						>
 					</div>
 				{/if}
@@ -128,7 +138,7 @@
 <div class="pt-4">
 	<div class="mb-8 flex items-center justify-between">
 		<h2 class="font-display text-2xl font-black tracking-tight text-foreground">
-			Inventory 
+			Inventory
 		</h2>
 		<div
 			class="mx-8 h-[2px] flex-1 bg-gradient-to-r from-border/50 via-border/10 to-transparent"
@@ -140,18 +150,8 @@
 	{:else}
 		<div class="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
 			{#each resourceGroups as group (group.name)}
-				{@const counts = groupCounts[group.name] || {
-					total: 0,
-					healthy: 0,
-					failed: 0,
-					suspended: 0,
-					error: false
-				}}
+				{@const counts = groupCounts[group.name]}
 				{@const route = group.primaryRoute}
-				{@const boundedPercent = Math.max(
-					0,
-					Math.min(100, (counts.healthy / (counts.total || 1)) * 100)
-				)}
 				{@const cardClasses = cn(
 					'relative overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition-all duration-500',
 					route
@@ -161,11 +161,11 @@
 
 				{#if route}
 					<a href="/resources/{route}" class={cardClasses}>
-						{@render cardContent(group, counts, route, boundedPercent)}
+						{@render cardContent(group, counts, route)}
 					</a>
 				{:else}
 					<div class={cardClasses}>
-						{@render cardContent(group, counts, route, boundedPercent)}
+						{@render cardContent(group, counts, route)}
 					</div>
 				{/if}
 			{/each}

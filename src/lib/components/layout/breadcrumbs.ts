@@ -1,4 +1,4 @@
-import { getResourceInfo } from '#lib/config/resources.js';
+import { getResourceInfo, resourceGroups } from '#lib/config/resources.js';
 
 export interface Breadcrumb {
 	label: string;
@@ -9,8 +9,22 @@ const ADMIN_LABELS: Record<string, string> = {
 	users: 'Users',
 	clusters: 'Clusters',
 	'auth-providers': 'Auth Providers',
-	policies: 'Policies'
+	policies: 'Policies',
+	'audit-logs': 'Audit Logs',
+	backups: 'Backups',
+	settings: 'Settings'
 };
+
+/** Template ids are the singular name in kebab case, such as `git-repository-base`. */
+function getTemplateLabel(templateId: string): string {
+	const slug = templateId.replace(/-base$/, '');
+	return (
+		resourceGroups
+			.flatMap((group) => group.resources)
+			.find(({ singularName }) => singularName.toLowerCase().replaceAll(' ', '-') === slug)
+			?.singularName ?? templateId
+	);
+}
 
 /** Build the compact breadcrumb trail used by the application header. */
 export function buildBreadcrumbs(pathname: string): Breadcrumb[] {
@@ -42,7 +56,11 @@ export function buildBreadcrumbs(pathname: string): Breadcrumb[] {
 		}
 	} else if (section === 'create') {
 		breadcrumbs.push({ label: 'Create Resource', href: '/create' });
-		if (type) breadcrumbs.push({ label: type, href: `/create/${type}` });
+		if (type) {
+			breadcrumbs.push({ label: getTemplateLabel(type), href: `/create/${type}` });
+		}
+	} else if (section === 'settings' && type === 'notifications') {
+		breadcrumbs.push({ label: 'Notification Settings', href: '/settings/notifications' });
 	} else if (section === 'change-password') {
 		breadcrumbs.push({ label: 'Change Password', href: '/change-password' });
 	}

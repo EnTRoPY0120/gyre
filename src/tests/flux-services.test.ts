@@ -55,7 +55,8 @@ beforeEach(() => {
 					{
 						metadata: { name: 'failed' },
 						status: { conditions: [{ status: 'True', type: 'Failed' }] }
-					}
+					},
+					{ metadata: { name: 'reports-no-status' } }
 				],
 				limit: 50,
 				hasMore: false,
@@ -230,10 +231,11 @@ describe('flux shared services', () => {
 		expect(result.results).toEqual([
 			{
 				type: 'GitRepository',
-				total: 2,
+				total: 3,
 				healthy: 1,
 				failed: 1,
-				suspended: 0
+				suspended: 0,
+				unknown: 1
 			}
 		]);
 	});

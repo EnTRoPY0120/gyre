@@ -17,7 +17,7 @@
 		},
 		{
 			label: namespace,
-			href: `${resolve('/resources/[type]', { type: resourceType })}?namespace=${encodeURIComponent(namespace)}`
+			href: `${resolve('/resources/[type]', { type: resourceType })}?ns=${encodeURIComponent(namespace)}`
 		},
 		{ label: name, href: null }
 	]);

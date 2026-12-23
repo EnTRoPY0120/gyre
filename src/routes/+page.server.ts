@@ -11,25 +11,15 @@ import {
 import { getFluxOverviewSummary } from '#lib/server/flux/services.js';
 import { requireClusterWideRead } from '#lib/server/http/guards.js';
 import { isPermissionErrorLike } from '#lib/server/http/permission-errors.js';
+import type { GroupCount, GroupCounts } from '#lib/types/dashboard.js';
 import type { AdminReadinessSummary } from '#lib/types/admin-readiness.js';
 import { setPrivateCacheHeaders } from '#lib/server/http/transport.js';
 
-type GroupCounts = Record<
-	string,
-	{ total: number; healthy: number; failed: number; suspended: number; error: boolean }
->;
 const EMPTY_GROUP_COUNTS: GroupCounts = {};
-type GroupCountValue = GroupCounts[string];
-type OverviewResult = {
-	type: string;
-	total: number;
-	healthy: number;
-	failed: number;
-	suspended: number;
-};
+type OverviewResult = { type: string } & Omit<GroupCount, 'error'>;
 
 function aggregateOverviewResults(overviewResults: OverviewResult[]) {
-	const countsByKind = new Map<string, Omit<GroupCountValue, 'error'>>();
+	const countsByKind = new Map<string, Omit<GroupCount, 'error'>>();
 
 	for (const result of overviewResults) {
 		const existing = countsByKind.get(result.type);
@@ -38,6 +28,7 @@ function aggregateOverviewResults(overviewResults: OverviewResult[]) {
 			existing.healthy += result.healthy;
 			existing.failed += result.failed;
 			existing.suspended += result.suspended;
+			existing.unknown += result.unknown;
 			continue;
 		}
 
@@ -45,7 +36,8 @@ function aggregateOverviewResults(overviewResults: OverviewResult[]) {
 			total: result.total,
 			healthy: result.healthy,
 			failed: result.failed,
-			suspended: result.suspended
+			suspended: result.suspended,
+			unknown: result.unknown
 		});
 	}
 
@@ -73,9 +65,10 @@ function buildGroupCounts(overviewData: {
 				counts.healthy += resourceCount.healthy;
 				counts.failed += resourceCount.failed;
 				counts.suspended += resourceCount.suspended;
+				counts.unknown += resourceCount.unknown;
 				return counts;
 			},
-			{ total: 0, healthy: 0, failed: 0, suspended: 0 }
+			{ total: 0, healthy: 0, failed: 0, suspended: 0, unknown: 0 }
 		);
 
 		groupCounts[group.name] = {

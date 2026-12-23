@@ -1,12 +1,16 @@
 <script lang="ts">
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import type { GroupCounts } from '#lib/types/dashboard.js';
 
 	interface Props {
 		isLoading: boolean;
-		groupCounts: Record<string, { total: number; healthy: number; failed: number; suspended: number; error: boolean }>;
+		groupCounts: GroupCounts;
 	}
 
 	let { isLoading, groupCounts }: Props = $props();
+
+	// No counts at all means they failed to load or the user can't read the whole cluster.
+	const unavailable = $derived(Object.keys(groupCounts).length === 0);
 
 	// Get total counts across all groups - using $derived.by for complex logic
 	const totals = $derived.by(() => {
@@ -41,10 +45,10 @@
 	{:else}
 		<div class="flex items-baseline gap-2">
 			<span class="font-display text-4xl font-black tracking-tighter text-foreground"
-				>{totals.total}</span
+				>{unavailable ? '—' : totals.total}</span
 			>
 			<span class="text-[10px] font-black tracking-widest text-muted-foreground uppercase"
-				>Global</span
+				>{totals.suspended > 0 ? `Resources · ${totals.suspended} suspended` : 'Resources'}</span
 			>
 		</div>
 	{/if}
@@ -69,11 +73,11 @@
 	{:else}
 		<div class="flex items-baseline gap-2">
 			<span class="font-display text-4xl font-black tracking-tighter text-foreground"
-				>{totals.healthy}</span
+				>{unavailable ? '—' : totals.healthy}</span
 			>
 			<span
 				class="font-display text-[10px] font-black tracking-widest text-green-600 uppercase dark:text-green-500"
-				>Synced</span
+				>Ready</span
 			>
 		</div>
 	{/if}
@@ -96,11 +100,13 @@
 	{:else}
 		<div class="flex items-baseline gap-2">
 			<span class="font-display text-4xl font-black tracking-tighter text-foreground"
-				>{totals.failed}</span
+				>{unavailable ? '—' : totals.failed}</span
 			>
-			<span class="font-display text-[10px] font-black tracking-widest text-destructive uppercase"
-				>Alerts</span
-			>
+			{#if totals.failed > 0}
+				<span class="font-display text-[10px] font-black tracking-widest text-destructive uppercase"
+					>Need attention</span
+				>
+			{/if}
 		</div>
 	{/if}
 </div>

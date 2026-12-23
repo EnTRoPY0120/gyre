@@ -189,7 +189,7 @@ import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 		display: flex;
 		min-height: 100svh;
 		background: #080809;
-		font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+		font-family: var(--font-sans);
 	}
 
 	/* ══════════════════════════════
@@ -283,7 +283,7 @@ import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 	}
 
 	.logo-name {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: -0.03em;
@@ -291,7 +291,7 @@ import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 	}
 
 	.brand-headline {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 2rem;
 		font-weight: 700;
 		letter-spacing: -0.04em;
@@ -366,7 +366,7 @@ import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 	}
 
 	.mobile-logo-name {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 1.25rem;
 		font-weight: 700;
 		letter-spacing: -0.03em;
@@ -395,7 +395,7 @@ import { getLoginQueryFeedback } from '#lib/auth/login-feedback.js';
 	}
 
 	.form-title {
-		font-family: 'Plus Jakarta Sans', sans-serif;
+		font-family: var(--font-display);
 		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: -0.035em;

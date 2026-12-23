@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import AdminOnboardingChecklist from '#lib/components/dashboard/AdminOnboardingChecklist.svelte';
+	import type { GroupCounts } from '#lib/types/dashboard.js';
 	import type { AdminReadinessSummary } from '#lib/types/admin-readiness.js';
 	import DashboardHeader from '#lib/components/dashboard/DashboardHeader.svelte';
 	import ClusterConnectivityStatus from '#lib/components/dashboard/ClusterConnectivityStatus.svelte';
@@ -19,12 +20,7 @@
 				error?: string;
 			};
 			streamed: {
-				groupCounts: Promise<
-					Record<
-						string,
-						{ total: number; healthy: number; failed: number; suspended: number; error: boolean }
-					>
-				>;
+				groupCounts: Promise<GroupCounts>;
 			};
 			adminReadiness?: AdminReadinessSummary;
 		};
@@ -40,7 +36,7 @@
 
 <div class="animate-in fade-in space-y-6 duration-700 md:space-y-8">
 	<!-- Welcome Header -->
-	<DashboardHeader {isLoading} />
+	<DashboardHeader {isLoading} connected={data.health.connected} />
 
 	{#if clusterError}
 		<div

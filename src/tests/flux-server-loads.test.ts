@@ -13,7 +13,7 @@ let healthShouldThrow = false;
 let versionResult = { version: 'v2.3.0' };
 let overviewResult = {
 	partialFailure: true,
-	results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0 }]
+	results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }]
 };
 let listResult = {
 	resourceType: 'GitRepository',
@@ -108,7 +108,7 @@ beforeEach(() => {
 	versionResult = { version: 'v2.3.0' };
 	overviewResult = {
 		partialFailure: true,
-		results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0 }]
+		results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }]
 	};
 	listResult = {
 		resourceType: 'GitRepository',
@@ -353,6 +353,7 @@ describe('migrated server loads', () => {
 			healthy: 2,
 			failed: 1,
 			suspended: 0,
+			unknown: 0,
 			error: true
 		});
 		expect(setDashboardCacheCalls).toEqual([
@@ -408,7 +409,7 @@ describe('migrated server loads', () => {
 
 	test('dashboard cache isolates entries by user id', async () => {
 		const cachedGroupCounts = {
-			Sources: { total: 99, healthy: 99, failed: 0, suspended: 0, error: false }
+			Sources: { total: 99, healthy: 99, failed: 0, suspended: 0, unknown: 0, error: false }
 		};
 		dashboardCacheEntries.set(
 			'dashboard:user:user-1:role:admin:cluster:cluster-a',
@@ -446,7 +447,7 @@ describe('migrated server loads', () => {
 
 	test('dashboard cache isolates entries by role', async () => {
 		const cachedGroupCounts = {
-			Sources: { total: 7, healthy: 7, failed: 0, suspended: 0, error: false }
+			Sources: { total: 7, healthy: 7, failed: 0, suspended: 0, unknown: 0, error: false }
 		};
 		dashboardCacheEntries.set(
 			'dashboard:user:user-1:role:admin:cluster:cluster-a',
@@ -484,7 +485,7 @@ describe('migrated server loads', () => {
 
 	test('dashboard cache isolates entries by locals.cluster instead of parent health cluster', async () => {
 		const cachedGroupCounts = {
-			Sources: { total: 5, healthy: 5, failed: 0, suspended: 0, error: false }
+			Sources: { total: 5, healthy: 5, failed: 0, suspended: 0, unknown: 0, error: false }
 		};
 		dashboardCacheEntries.set(
 			'dashboard:user:user-1:role:admin:cluster:cluster-a',
