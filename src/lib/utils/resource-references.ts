@@ -4,6 +4,7 @@ import type { ResourceHealth } from '#lib/types/view.js';
 export type ResourceRelation =
 	| 'source'
 	| 'dependency'
+	| 'include'
 	| 'image-repository'
 	| 'provider'
 	| 'event-source'
@@ -51,6 +52,10 @@ function getSpecReferences({ kind, spec = {} }: FluxResource): Array<{
 				{ relation: 'source', refs: [...one(chart?.spec?.sourceRef), ...one(spec.chartRef)] },
 				{ relation: 'dependency', kind, refs: many(spec.dependsOn) }
 			];
+		}
+		case 'GitRepository': {
+			const include = many(spec.include) as Array<{ repository?: RawReference }>;
+			return [{ relation: 'include', kind, refs: include.map(({ repository }) => repository) }];
 		}
 		case 'HelmChart':
 			return [{ relation: 'source', refs: one(spec.sourceRef) }];
@@ -127,6 +132,7 @@ const EVENT_CONSUMERS = ['Alert', 'Receiver'];
 /** The kinds that can point at each kind, so that only those have to be searched. */
 const REFERRER_KINDS: Record<string, string[]> = {
 	GitRepository: [
+		'GitRepository',
 		'Kustomization',
 		'HelmRelease',
 		'HelmChart',

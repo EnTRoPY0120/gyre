@@ -52,6 +52,9 @@ describe('getUsedBy', () => {
 			item('other', 'cross-namespace', { sourceRef: { ...repo, namespace: 'apps' } }),
 			item('apps', 'installed-by-helm', { sourceRef: repo }, createdByHelm)
 		]);
+		lists.set('GitRepository', [
+			item('apps', 'umbrella', { include: [{ repository: { name: 'app' } }] })
+		]);
 		lists.set('HelmRelease', [item('apps', 'app', { chart: { spec: { sourceRef: repo } } })]);
 		lists.set('HelmChart', [item('apps', 'apps-app', { sourceRef: repo }, createdByHelm)]);
 		lists.set('Alert', [
@@ -65,6 +68,7 @@ describe('getUsedBy', () => {
 	test('follows default namespaces, wildcards and labels', async () => {
 		expect(await findUsers()).toEqual([
 			'event-source Alert apps/all',
+			'include GitRepository apps/umbrella',
 			'source HelmRelease apps/app',
 			'source Kustomization apps/installed-by-helm',
 			'source Kustomization apps/same-namespace',
@@ -75,6 +79,7 @@ describe('getUsedBy', () => {
 	test('leaves out resources that the user may not read', async () => {
 		canRead.mockImplementation((kind, namespace) => kind !== 'Alert' && namespace === 'apps');
 		expect(await findUsers()).toEqual([
+			'include GitRepository apps/umbrella',
 			'source HelmRelease apps/app',
 			'source Kustomization apps/installed-by-helm',
 			'source Kustomization apps/same-namespace'

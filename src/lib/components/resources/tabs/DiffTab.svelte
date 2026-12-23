@@ -13,6 +13,7 @@
 
 	interface Props {
 		diffs: ResourceDiff[];
+		skippedSecrets?: number;
 		loading: boolean;
 		error: DiffError | null;
 		timestamp: number | null;
@@ -20,7 +21,7 @@
 		onRefresh: () => void;
 	}
 
-	let { diffs, loading, error, timestamp, revision, onRefresh }: Props = $props();
+	let { diffs, skippedSecrets = 0, loading, error, timestamp, revision, onRefresh }: Props = $props();
 
 	function exportDiff() {
 		if (diffs.length === 0) return;
@@ -59,5 +60,11 @@
 		</div>
 	{:else}
 		<ResourceDiffViewer {diffs} />
+	{/if}
+	{#if skippedSecrets > 0 && !loading && !error}
+		<p class="mt-4 text-sm text-muted-foreground">
+			{skippedSecrets === 1 ? '1 Secret is' : `${skippedSecrets} Secrets are`} not compared, because Gyre
+			never reads Secrets.
+		</p>
 	{/if}
 </div>

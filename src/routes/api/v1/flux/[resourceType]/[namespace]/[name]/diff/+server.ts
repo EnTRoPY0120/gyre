@@ -43,6 +43,9 @@ export const _metadata = {
 									error: z.string().optional()
 								})
 							),
+							skippedSecrets: z.number().openapi({
+								description: 'Secrets are never read, so they are only counted'
+							}),
 							timestamp: z.number(),
 							revision: z.string().nullable().optional()
 						})
@@ -50,7 +53,8 @@ export const _metadata = {
 				}
 			},
 			400: {
-				description: 'Unsupported resource type or missing sourceRef',
+				description:
+					'Unsupported resource type, missing sourceRef, or substitutions that cannot be previewed',
 				content: {
 					'application/json': { schema: errorSchema }
 				}

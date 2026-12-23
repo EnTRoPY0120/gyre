@@ -1,6 +1,11 @@
 import { logger } from '#lib/server/logger.js';
 import { error } from '@sveltejs/kit';
-import { getFluxResource, getKubeConfig, type ReqCache } from '#lib/server/kubernetes/client.js';
+import {
+	getFluxResource,
+	getKubeConfig,
+	getKubernetesObjectApi,
+	type ReqCache
+} from '#lib/server/kubernetes/client.js';
 import { validateFluxArtifactUrl } from '#lib/server/kubernetes/flux/artifact-url-security.js';
 import type { FluxResourceType } from '#lib/server/kubernetes/flux/resources.js';
 import type { FluxResource } from '#lib/server/kubernetes/flux/types.js';
@@ -18,6 +23,7 @@ import {
 	getDesiredResourceComparison,
 	type DesiredResourceComparison
 } from './resource-diff-helpers.js';
+import { applyPostBuild, writeFluxKustomization } from './kustomize-source.js';
 import { getSourceControllerPodName } from './source-controller-pod.js';
 
 const execFileAsync = promisify(execFile);
@@ -33,6 +39,8 @@ export interface FluxDiffEntry {
 
 export interface FluxResourceDiffResult {
 	diffs: FluxDiffEntry[];
+	/** Secrets are never read, so they are only counted. */
+	skippedSecrets: number;
 	timestamp: number;
 	revision?: string | null;
 }
@@ -360,105 +368,171 @@ async function extractArtifact(tempDir: string, buffer: Buffer): Promise<void> {
 	logger.info('✓ Source artifact extracted successfully');
 }
 
-async function buildKustomization(tempDir: string, specPath: unknown): Promise<string> {
-	const kustomizePath = validateKustomizationArtifactPath(tempDir, specPath);
+async function buildKustomization(
+	tempDir: string,
+	spec: Record<string, unknown>
+): Promise<Array<Record<string, unknown>>> {
+	const kustomizePath = validateKustomizationArtifactPath(tempDir, spec.path);
+	await writeFluxKustomization(kustomizePath, spec);
 	logger.info({ path: kustomizePath }, 'Running kustomize build');
 	const { stdout } = await execFileAsync('kustomize', ['build', kustomizePath], {
 		timeout: 30000,
 		maxBuffer: 10 * 1024 * 1024
 	});
 	logger.info({ bytes: stdout.length }, 'Kustomize build completed');
-	return stdout;
+	return applyPostBuild(stdout, spec);
+}
+
+interface KubernetesClients {
+	/** For the core group, which the other client can't reach. */
+	core: k8s.KubernetesObjectApi;
+	/** For every other group. It sends and returns objects exactly as they are. */
+	grouped: k8s.CustomObjectsApi;
+	/** What the cluster knows about a group, looked up once for each group version. */
+	discover: (group: string, version: string) => Promise<k8s.V1APIResourceList>;
+}
+
+const CORE_CLUSTER_KINDS = new Set(['Namespace', 'Node', 'PersistentVolume']);
+
+function createDiscovery(api: k8s.CustomObjectsApi): KubernetesClients['discover'] {
+	const lists = new Map<string, Promise<k8s.V1APIResourceList>>();
+	return (group, version) => {
+		const key = `${group}/${version}`;
+		const list = lists.get(key) ?? api.getAPIResources({ group, version });
+		lists.set(key, list);
+		return list;
+	};
 }
 
 async function compareDesiredResources(params: {
-	buildOutput: string;
+	desiredResources: Array<Record<string, unknown>>;
 	clusterId: string | undefined;
 	namespace: string;
 	reqCache: ReqCache;
 	spec: Record<string, unknown>;
 }): Promise<FluxDiffEntry[]> {
-	const desiredResources = yaml.loadAll(params.buildOutput) as Array<Record<string, unknown>>;
 	const config = await getKubeConfig(params.clusterId, params.reqCache);
-	const customApi = config.makeApiClient(k8s.CustomObjectsApi);
+	const grouped = config.makeApiClient(k8s.CustomObjectsApi);
+	const clients: KubernetesClients = {
+		core: await getKubernetesObjectApi(params.clusterId, params.reqCache),
+		grouped,
+		discover: createDiscovery(grouped)
+	};
 
 	const diffs = await Promise.all(
-		desiredResources.map((desired) => compareDesiredResource(desired, params, customApi))
+		params.desiredResources.map((desired) => compareDesiredResource(desired, params, clients))
 	);
 
 	return diffs.filter((diff): diff is FluxDiffEntry => diff !== null);
 }
 
-async function getLiveResource(
-	customApi: k8s.CustomObjectsApi,
-	comparison: DesiredResourceComparison
-): Promise<unknown | null> {
+const PREVIEW = { dryRun: 'All', fieldManager: 'gyre-drift-check', force: true };
+
+async function nullWhenMissing<T>(live: Promise<T>): Promise<T | null> {
 	try {
-		return await customApi.getNamespacedCustomObject({
-			group: comparison.group,
-			version: comparison.version,
-			namespace: comparison.namespace,
-			plural: comparison.plural,
-			name: comparison.name
-		});
-	} catch {
-		return null;
+		return await live;
+	} catch (err) {
+		if (err instanceof k8s.ApiException && err.code === 404) return null;
+		throw err;
 	}
 }
 
-async function getDryRunResource(
-	customApi: k8s.CustomObjectsApi,
-	comparison: DesiredResourceComparison,
+function withNamespace(desired: Record<string, unknown>, namespace: string) {
+	return { ...desired, metadata: { ...(desired.metadata as object), namespace } };
+}
+
+function readCoreResource(
+	{ core }: KubernetesClients,
+	{ apiVersion, kind, name, namespace }: DesiredResourceComparison,
 	desired: Record<string, unknown>
-): Promise<unknown> {
-	return await customApi.patchNamespacedCustomObject(
-		{
-			group: comparison.group,
-			version: comparison.version,
-			namespace: comparison.namespace,
-			plural: comparison.plural,
-			name: comparison.name,
-			body: desired as object,
-			dryRun: 'All',
-			fieldManager: 'gyre-drift-check',
-			force: true
-		},
-		setHeaderOptions('Content-Type', 'application/apply-patch+yaml')
+): Promise<[live: unknown, preview: unknown]> {
+	const isNamespaced = !CORE_CLUSTER_KINDS.has(kind);
+	const header = { apiVersion, kind, metadata: { name, namespace: isNamespaced ? namespace : '' } };
+	const body = isNamespaced ? withNamespace(desired, namespace) : desired;
+	return Promise.all([
+		nullWhenMissing(core.read(header)),
+		core.patch(
+			body as k8s.KubernetesObject,
+			undefined,
+			PREVIEW.dryRun,
+			PREVIEW.fieldManager,
+			PREVIEW.force,
+			k8s.PatchStrategy.ServerSideApply
+		)
+	]);
+}
+
+async function readGroupedResource(
+	{ grouped, discover }: KubernetesClients,
+	{ apiVersion, kind, name, namespace }: DesiredResourceComparison,
+	desired: Record<string, unknown>
+): Promise<[live: unknown, preview: unknown]> {
+	const [group, version] = apiVersion.split('/');
+	const { resources } = await nullWhenMissing(discover(group, version)).then(
+		(list) => list ?? { resources: [] }
 	);
+	// Subresources, such as `deployments/scale`, can have a kind of their own.
+	const resource = resources.find((entry) => entry.kind === kind && !entry.name.includes('/'));
+	if (!resource) throw new Error(`The cluster has no kind ${kind} in ${apiVersion}`);
+
+	const target = { group, version, plural: resource.name, name };
+	const options = setHeaderOptions('Content-Type', 'application/apply-patch+yaml');
+	if (!resource.namespaced) {
+		return Promise.all([
+			nullWhenMissing(grouped.getClusterCustomObject(target)),
+			grouped.patchClusterCustomObject({ ...target, ...PREVIEW, body: desired }, options)
+		]);
+	}
+	return Promise.all([
+		nullWhenMissing(grouped.getNamespacedCustomObject({ ...target, namespace })),
+		grouped.patchNamespacedCustomObject(
+			{ ...target, ...PREVIEW, namespace, body: withNamespace(desired, namespace) },
+			options
+		)
+	]);
+}
+
+function getPreviewErrorMessage(err: unknown, { kind }: DesiredResourceComparison): string {
+	if (err instanceof k8s.ApiException && err.code === 403) {
+		return `Gyre is not allowed to preview changes to ${kind} resources. Its Kubernetes identity needs the "get" and "patch" permissions for them. A preview never changes the cluster.`;
+	}
+	return err instanceof Error ? err.message : String(err);
 }
 
 async function compareDesiredResource(
 	desired: Record<string, unknown>,
 	params: { namespace: string; spec: Record<string, unknown> },
-	customApi: k8s.CustomObjectsApi
+	clients: KubernetesClients
 ): Promise<FluxDiffEntry | null> {
 	const comparison = getDesiredResourceComparison(desired, params);
 	if (!comparison) return null;
 
+	const { kind, name, namespace } = comparison;
 	try {
-		const [liveState, dryRunState] = await Promise.all([
-			getLiveResource(customApi, comparison),
-			getDryRunResource(customApi, comparison, desired)
-		]);
+		const read = comparison.apiVersion.includes('/') ? readGroupedResource : readCoreResource;
+		const [live, preview] = await read(clients, comparison, desired);
 		return {
-			kind: comparison.kind,
-			name: comparison.name,
-			namespace: comparison.namespace,
-			desired: yaml.dump(cleanDiffObject(dryRunState)),
-			live: liveState ? yaml.dump(cleanDiffObject(liveState)) : null
+			kind,
+			name,
+			namespace,
+			desired: yaml.dump(cleanDiffObject(preview)),
+			live: live ? yaml.dump(cleanDiffObject(live)) : null
 		};
 	} catch (err) {
-		logger.error(err, 'Error diffing resource', { kind: comparison.kind, name: comparison.name });
+		logger.error(err, 'Error diffing resource', { kind, name });
 		return {
-			kind: comparison.kind,
-			name: comparison.name,
-			namespace: comparison.namespace,
+			kind,
+			name,
+			namespace,
 			desired: yaml.dump(desired),
 			live: null,
-			error: (err as Error).message
+			error: getPreviewErrorMessage(err, comparison)
 		};
 	}
 }
+
+const isSecret = ({ apiVersion, kind }: Record<string, unknown>) =>
+	apiVersion === 'v1' && kind === 'Secret';
 
 export async function runFluxResourceDiff({
 	clusterId,
@@ -502,9 +576,10 @@ export async function runFluxResourceDiff({
 			trustedPathname: trustedArtifactUrl.pathname
 		});
 		await extractArtifact(tempDir, buffer);
-		const buildOutput = await buildKustomization(tempDir, spec.path);
+		const built = await buildKustomization(tempDir, spec);
+		const desiredResources = built.filter((resource) => !isSecret(resource));
 		const diffs = await compareDesiredResources({
-			buildOutput,
+			desiredResources,
 			clusterId,
 			namespace,
 			reqCache,
@@ -513,6 +588,7 @@ export async function runFluxResourceDiff({
 
 		return {
 			diffs,
+			skippedSecrets: built.length - desiredResources.length,
 			timestamp: Date.now(),
 			revision: currentRevision
 		};

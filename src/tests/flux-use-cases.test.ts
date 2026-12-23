@@ -166,9 +166,7 @@ describe('Flux diff use-case helpers', () => {
 			kind: 'Ingress',
 			name: 'web',
 			namespace: 'edge',
-			group: 'apps',
-			version: 'v1',
-			plural: 'ingresses'
+			apiVersion: 'apps/v1'
 		});
 
 		expect(
@@ -176,7 +174,7 @@ describe('Flux diff use-case helpers', () => {
 				{ apiVersion: 'v1', kind: 'ConfigMap', metadata: { name: 'config', namespace: 'app' } },
 				{ namespace: 'default', spec: {} }
 			)
-		).toMatchObject({ namespace: 'app', group: '', version: 'v1', plural: 'configmaps' });
+		).toMatchObject({ namespace: 'app', apiVersion: 'v1' });
 	});
 
 	test('ignores incomplete desired resource documents', () => {

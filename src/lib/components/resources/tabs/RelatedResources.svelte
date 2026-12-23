@@ -24,6 +24,7 @@
 	const REFERENCE_LABELS: Record<ResourceRelation, string> = {
 		source: 'Source',
 		dependency: 'Depends on',
+		include: 'Includes',
 		'image-repository': 'Image repository',
 		provider: 'Sends to',
 		'event-source': 'Watches',
@@ -34,6 +35,7 @@
 	const USED_BY_LABELS: Partial<Record<ResourceRelation, string>> = {
 		source: 'Uses it as source',
 		dependency: 'Depends on it',
+		include: 'Includes it',
 		'image-repository': 'Picks its tags',
 		provider: 'Sends alerts to it',
 		'event-source': 'Watches it',

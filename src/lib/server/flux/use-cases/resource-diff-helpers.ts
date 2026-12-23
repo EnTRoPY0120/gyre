@@ -1,26 +1,10 @@
-import { FLUX_RESOURCES } from '#lib/server/kubernetes/flux/resources.js';
-
 export type DesiredResourceComparison = {
 	kind: string;
 	name: string;
+	/** Where the resource goes if its kind has a namespace. */
 	namespace: string;
-	group: string;
-	version: string;
-	plural: string;
+	apiVersion: string;
 };
-
-function pluralForKind(kind: string): string {
-	const fluxDefs = Object.values(FLUX_RESOURCES) as Array<{ kind: string; plural: string }>;
-	const fluxDef = fluxDefs.find((resource) => resource.kind === kind);
-	if (fluxDef) return fluxDef.plural;
-
-	let plural = `${kind.toLowerCase()}s`;
-	if (kind.toLowerCase().endsWith('y')) plural = `${kind.toLowerCase().slice(0, -1)}ies`;
-	else if (kind.toLowerCase().endsWith('s')) plural = `${kind.toLowerCase()}es`;
-	if (kind === 'Ingress') plural = 'ingresses';
-	if (kind === 'Endpoints') plural = 'endpoints';
-	return plural;
-}
 
 export function getDesiredResourceComparison(
 	desired: Record<string, unknown>,
@@ -33,7 +17,6 @@ export function getDesiredResourceComparison(
 	const apiVersion = typeof desired.apiVersion === 'string' ? desired.apiVersion : '';
 	if (typeof metadata.name !== 'string' || !apiVersion) return null;
 
-	const [group, version] = apiVersion.includes('/') ? apiVersion.split('/') : ['', apiVersion];
 	const targetNamespace =
 		typeof params.spec.targetNamespace === 'string' ? params.spec.targetNamespace : undefined;
 
@@ -44,8 +27,6 @@ export function getDesiredResourceComparison(
 			(typeof metadata.namespace === 'string' && metadata.namespace) ||
 			targetNamespace ||
 			params.namespace,
-		group,
-		version,
-		plural: pluralForKind(desired.kind)
+		apiVersion
 	};
 }

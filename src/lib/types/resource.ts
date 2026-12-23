@@ -12,6 +12,7 @@ export interface ResourceDiff {
 
 export interface DiffResponse {
 	diffs: ResourceDiff[];
+	skippedSecrets?: number;
 	timestamp?: number;
 	revision?: string | null;
 }

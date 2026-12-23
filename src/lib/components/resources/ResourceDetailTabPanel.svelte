@@ -150,6 +150,7 @@
 			<div id="diff-panel" role="tabpanel" aria-labelledby="diff-tab">
 				<DiffTab
 					diffs={diff.data.diffs ?? []}
+					skippedSecrets={diff.data.skippedSecrets}
 					loading={diff.loading}
 					error={diff.error}
 					timestamp={diff.data.timestamp ?? null}

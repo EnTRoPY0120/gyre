@@ -136,6 +136,7 @@ function createBetterAuth() {
 }
 
 let authInstance: ReturnType<typeof createBetterAuth> | null = null;
+let authDb: ReturnType<typeof getDbSync> | null = null;
 
 let _ephemeralSecret: string | null = null;
 function getEphemeralSecret(): string {
@@ -166,11 +167,12 @@ function getBetterAuthSecret(): string {
 }
 
 export function getBetterAuth() {
-	if (authInstance) {
-		return authInstance;
+	// Restoring a backup replaces the database connection, and with it this instance.
+	const db = getDbSync();
+	if (!authInstance || authDb !== db) {
+		authInstance = createBetterAuth();
+		authDb = db;
 	}
-
-	authInstance = createBetterAuth();
 
 	return authInstance;
 }
