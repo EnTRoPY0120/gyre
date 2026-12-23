@@ -9,6 +9,7 @@ import {
 	verifyPassword
 } from './passwords.js';
 import { getCurrentNamespace } from '../kubernetes/namespace.js';
+import { endAdminSessionsOnPasswordChange } from './admin-password-change.js';
 import { ADMIN_SECRET_NAME } from './constants.js';
 
 let inClusterAdminPasswordHash: string | null = null;
@@ -85,7 +86,9 @@ async function loadExistingAdminPassword(
 		}
 
 		const password = Buffer.from(passwordBase64, 'base64').toString('utf-8');
-		inClusterAdminPasswordHash = await hashPassword(password);
+		const passwordHash = await hashPassword(password);
+		await endAdminSessionsOnPasswordChange(password, passwordHash);
+		inClusterAdminPasswordHash = passwordHash;
 		inClusterFirstLoginDone = await isSecretConsumed(api, namespace);
 		return password;
 	} catch (error: unknown) {
@@ -102,7 +105,7 @@ async function createInitialAdminPassword(api: k8s.CoreV1Api, namespace: string)
 		validateAdminPasswordStrength(process.env.ADMIN_PASSWORD, true);
 	}
 
-	inClusterAdminPasswordHash = await hashPassword(password);
+	const passwordHash = await hashPassword(password);
 
 	const secret: k8s.V1Secret = {
 		apiVersion: 'v1',
@@ -125,6 +128,8 @@ async function createInitialAdminPassword(api: k8s.CoreV1Api, namespace: string)
 		body: secret
 	});
 	logger.info(`Created initial admin secret in namespace "${namespace}"`);
+	await endAdminSessionsOnPasswordChange(password, passwordHash);
+	inClusterAdminPasswordHash = passwordHash;
 
 	return password;
 }
@@ -150,6 +155,21 @@ export async function loadOrCreateInClusterAdmin(): Promise<string | null> {
 			`Failed to setup in-cluster admin. Fix the ${ADMIN_SECRET_NAME} secret name, namespace, or Kubernetes RBAC permissions and restart Gyre:`
 		);
 		throw error;
+	}
+}
+
+/**
+ * Read the Secret at startup, so that a changed password takes effect for existing sessions too.
+ * When that fails, the admin's next sign-in reads it.
+ */
+export async function checkInClusterAdminPassword(): Promise<void> {
+	try {
+		await loadExistingAdminPassword(await createK8sClient(), getCurrentNamespace());
+	} catch (error) {
+		logger.warn(
+			error,
+			`Could not read the ${ADMIN_SECRET_NAME} secret. If its password has changed, existing admin sessions stay active until the next admin sign-in or restart.`
+		);
 	}
 }
 

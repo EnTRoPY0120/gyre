@@ -25,6 +25,13 @@ export function mapRoleFromGroups(
 	return findMappedRole(groups, mapping) ?? safeDefaultRole;
 }
 
+/** Whether the mapping decides roles at all. The provider form can save one with only empty lists. */
+export function hasMappedGroups(roleMapping: string | null): boolean {
+	if (!roleMapping) return false;
+	const mapping = parseRoleMappingForGroups(roleMapping);
+	return ROLE_PRIORITY.some((role) => (mapping?.[role]?.length ?? 0) > 0);
+}
+
 function getSafeDefaultRole(defaultRole: string): Exclude<SsoRole, 'admin'> {
 	const normalizedDefault = defaultRole.trim().toLowerCase();
 	if (normalizedDefault === 'admin') {

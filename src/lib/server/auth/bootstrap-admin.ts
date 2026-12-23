@@ -4,6 +4,7 @@ import { getDbSync, type NewUser, type User } from '../db/index.js';
 import { accounts, users } from '../db/schema.js';
 import { sql } from 'drizzle-orm';
 import { unlinkSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import { loginAttemptsTotal } from '../metrics.js';
 import {
 	generateStrongPassword,
@@ -13,7 +14,14 @@ import {
 } from './passwords.js';
 import { getUserByUsername } from './users.js';
 import { verifyManagedUserPassword } from './credentials.js';
-import { isInClusterMode, loadOrCreateInClusterAdmin } from './in-cluster-admin.js';
+import {
+	checkInClusterAdminPassword,
+	isInClusterMode,
+	loadOrCreateInClusterAdmin
+} from './in-cluster-admin.js';
+
+// How long startup waits for the admin Secret of an existing installation.
+const ADMIN_SECRET_WAIT_MS = 5_000;
 
 // Tracks whether a setup token file has been written and not yet consumed
 let pendingSetupCleanup = false;
@@ -171,6 +179,13 @@ export async function createDefaultAdminIfNeeded(options?: {
 	const hasAnyUsers = await hasUsers();
 
 	if (hasAnyUsers) {
+		if (isInClusterMode()) {
+			// Finish before serving requests, but also start while the Kubernetes API does not answer.
+			await Promise.race([
+				checkInClusterAdminPassword(),
+				delay(ADMIN_SECRET_WAIT_MS, undefined, { ref: false })
+			]);
+		}
 		return { password: null, mode: isInClusterMode() ? 'in-cluster' : 'local' };
 	}
 

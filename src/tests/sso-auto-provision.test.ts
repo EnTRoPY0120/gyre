@@ -47,7 +47,8 @@ function createDbState() {
 		disabledUserByEmail: null as Record<string, unknown> | null,
 		accountFindFirstArgs: [] as Array<unknown>,
 		userFindFirstArgs: [] as Array<unknown>,
-		updatedUserSets: [] as Array<Record<string, unknown>>
+		updatedUserSets: [] as Array<Record<string, unknown>>,
+		roleUpdates: [] as Array<unknown>
 	};
 }
 
@@ -148,7 +149,10 @@ beforeEach(async () => {
 	vi.doMock('#lib/server/auth.js', () => ({
 		generateUserId: () => 'generated-user-id',
 		normalizeUsername: (username: string) => username.toLowerCase().trim(),
-		updateUser: async () => null,
+		updateUser: async (id: string, updates: Record<string, unknown>) => {
+			dbState.roleUpdates.push(updates.role);
+			return { id, ...updates };
+		},
 		deleteUserSessions: async () => {}
 	}));
 
@@ -250,6 +254,27 @@ describe('SSO auto provisioning', () => {
 			}
 		});
 		expect(dbState.updatedUserSets).toHaveLength(0);
+	});
+
+	test('changes the role of an existing user only when the provider maps groups', async () => {
+		const signIn = (roleMapping: string | null) => {
+			dbState.existingLink = { userId: 'user-1' };
+			dbState.userLookups = [{ id: 'user-1', username: 'vera', role: 'admin', active: true }];
+			return createOrUpdateSSOUser(
+				'oidc-provider',
+				{ sub: 'oidc-user-1', groups: ['staff'] },
+				{ ...createProviderConfig(), roleMapping }
+			);
+		};
+
+		for (const roleMapping of [null, '{"admin":[],"editor":[],"viewer":[]}']) {
+			expect((await signIn(roleMapping)).user?.role).toBe('admin');
+		}
+		expect(dbState.roleUpdates).toEqual([]);
+
+		await signIn('{"editor":["staff"]}');
+		await signIn('{"admin":["platform"]}');
+		expect(dbState.roleUpdates).toEqual(['editor', 'viewer']);
 	});
 
 	test('does not verify an existing email when the IdP omits the email claim', async () => {

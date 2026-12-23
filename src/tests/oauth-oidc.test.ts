@@ -861,6 +861,13 @@ describe('OIDCProvider — mapClaimsToUserInfo()', () => {
 		});
 		// decodeJwt mock returns groups: ['admin', 'developers']
 		expect(info.groups).toEqual(['admin', 'developers']);
+
+		const other = await makeProvider({ roleClaim: 'roles' }).getUserInfo({
+			accessToken: 'token',
+			idToken: 'mock-id-token',
+			tokenType: 'Bearer'
+		});
+		expect(other.groups).toBeUndefined();
 	});
 
 	test('normalizes string groups claims to arrays without losing the raw claim fields', async () => {
