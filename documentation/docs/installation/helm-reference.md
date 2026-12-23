@@ -434,6 +434,20 @@ helm upgrade gyre oci://ghcr.io/entropy0120/charts/gyre \
   --namespace flux-system
 ```
 
+### Upgrading from 0.8.x to 0.9.0
+
+0.9.0 contains security fixes, so upgrade soon. Read these points first:
+
+- **Back up first**, as before every upgrade.
+- **Review your access policies.** Policies limited to one resource type had no effect when they were created in the UI. They work now, so they start to grant access. Also, 0.8.x gave users the default policies of their role again at each SSO sign-in and restart. 0.9.0 no longer does that, but policies that came back before the upgrade stay until you remove them.
+- **Clusters.** An uploaded kubeconfig must hold its own credentials, such as a ServiceAccount token or embedded certificates. Clusters whose kubeconfig runs a command (`exec`), points to files, or uses an auth provider other than plain `oidc` stop connecting. Upload a new kubeconfig for them. The connection test in **Admin → Clusters** shows the reason.
+- **Domain allowlist.** With `auth.domainAllowlist` set, new SSO users need an email that the identity provider marks as verified. If yours never does, as Microsoft Entra ID, set `trustUnverifiedEmail` for that provider. Existing users are not affected.
+- **SSO roles.** Without a role mapping, a role that an admin changes in Gyre now stays. With one, the provider still sets the role at every sign-in.
+- **Sessions.** Changing a password signs the user out everywhere else. A new password in the admin Secret ends the `admin` user's sessions at the next restart.
+- **Metrics.** `/metrics` needs the bearer token or the admin role. A policy with the `admin` action is no longer enough.
+- **Diff tab.** The preview needs the `patch` permission, which the chart does not grant by default. See [Diff preview](#diff-preview) before you turn on `rbac.clusterRole.diffPreview.enabled`: it is almost as powerful as `cluster-admin`. Kustomizations that load remote files have no preview.
+- **Managed objects.** The new tab shows Deployments, Services and other common kinds without any change. Set `rbac.clusterRole.managedObjects.enabled` to give Gyre read access to more kinds.
+
 ### Upgrading from 0.7.x to 0.8.0
 
 - **Back up first.** On first start, 0.8.0 drops the unused `auth_providers.use_pkce` column. 0.7.x cannot run against the migrated database, so going back requires restoring the pre-upgrade backup.
