@@ -35,7 +35,12 @@
 </script>
 
 <div class="p-6">
-	<button onclick={onToggle} class="mb-4 flex w-full items-center justify-between text-left">
+	<button
+		type="button"
+		onclick={onToggle}
+		aria-expanded={section.collapsible ? expanded : undefined}
+		class="mb-4 flex w-full items-center justify-between text-left"
+	>
 		<div>
 			<h3 class="text-base font-semibold">{section.title}</h3>
 			{#if section.description}

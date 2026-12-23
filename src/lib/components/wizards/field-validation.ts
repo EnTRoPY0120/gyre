@@ -1,4 +1,3 @@
-import safeRegex from 'safe-regex2';
 import type { TemplateField } from '#lib/templates/index.js';
 
 export function coerceWizardFieldValue(field: TemplateField, value: unknown): unknown {
@@ -16,8 +15,9 @@ function validatePattern(field: TemplateField, value: string): string | null {
 	const pattern = field.validation?.pattern;
 	if (!pattern) return null;
 
+	// Patterns are constants from the built-in templates, so they need no ReDoS screening. A
+	// heuristic check rejects valid ones, such as the Kubernetes name pattern.
 	try {
-		if (!safeRegex(pattern)) return `Invalid validation pattern for ${field.label}`;
 		if (!new RegExp(pattern).test(value)) {
 			return field.validation?.message || `Invalid format for ${field.label}`;
 		}
