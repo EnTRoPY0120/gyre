@@ -73,7 +73,16 @@ spec:
 			section: 'policy',
 			placeholder: 'my-app',
 			referenceType: 'ImageRepository',
+			referenceNamespaceField: 'imageRepoNamespace',
 			description: 'ImageRepository to monitor'
+		},
+		{
+			name: 'imageRepoNamespace',
+			label: 'Image Repository Namespace',
+			path: 'spec.imageRepositoryRef.namespace',
+			type: 'string',
+			section: 'policy',
+			description: 'Namespace of the ImageRepository, if it is not the one of this ImagePolicy'
 		},
 		{
 			name: 'policyType',

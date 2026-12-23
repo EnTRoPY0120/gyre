@@ -32,7 +32,7 @@ import type { ReferenceOption } from './reference-fetch';
 		<input
 			bind:this={searchInput}
 			class="flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-zinc-500 disabled:cursor-not-allowed disabled:opacity-50"
-			placeholder="Search resources..."
+			placeholder="Search or type a name..."
 			bind:value={searchQuery}
 		/>
 	</div>

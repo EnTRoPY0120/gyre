@@ -76,7 +76,16 @@ spec:
 			type: 'string',
 			required: true,
 			section: 'git',
-			referenceType: 'GitRepository'
+			referenceType: 'GitRepository',
+			referenceNamespaceField: 'sourceNamespace'
+		},
+		{
+			name: 'sourceNamespace',
+			label: 'Source Namespace',
+			path: 'spec.sourceRef.namespace',
+			type: 'string',
+			section: 'git',
+			description: 'Namespace of the GitRepository, if it is not the one of this automation'
 		},
 		{
 			name: 'branch',

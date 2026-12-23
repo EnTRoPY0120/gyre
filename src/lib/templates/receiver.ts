@@ -124,6 +124,13 @@ spec:
 					description: 'Resource name; use * to watch all resources of that kind',
 					referenceTypeField: 'kind',
 					referenceNamespaceField: 'namespace'
+				},
+				{
+					name: 'namespace',
+					label: 'Namespace',
+					path: 'namespace',
+					type: 'string',
+					placeholder: 'Same as the Receiver'
 				}
 			],
 			placeholder: 'GitRepository',
