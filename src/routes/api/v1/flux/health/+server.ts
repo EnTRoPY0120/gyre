@@ -9,7 +9,7 @@ export const _metadata = {
 	GET: {
 		summary: 'Health check',
 		description:
-			'Check Kubernetes cluster connectivity. Returns basic status when unauthenticated, or detailed cluster info when authenticated. Results are cached for 30 seconds.',
+			'Check Kubernetes cluster connectivity. Returns a basic status, plus detailed cluster info for admins. Results are cached for 30 seconds.',
 		tags: ['Flux'],
 		security: [],
 		responses: {
@@ -59,7 +59,7 @@ export const GET: RequestHandler = async ({ setHeaders, locals }) => {
 	try {
 		const responseData = await getFluxHealthSummary({
 			locals,
-			includeDetails: Boolean(locals.user)
+			includeDetails: locals.user?.role === 'admin'
 		});
 
 		if (locals.user) {

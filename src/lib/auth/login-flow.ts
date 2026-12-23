@@ -76,7 +76,9 @@ export function getLoginDestination(returnTo: string | null, currentUrl: string)
 		const parsed = new URL(returnTo, currentUrl);
 		if (
 			parsed.origin === new URL(currentUrl).origin &&
-			(parsed.protocol === 'http:' || parsed.protocol === 'https:')
+			(parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+			// Without its origin, a path like this would name another host.
+			!parsed.pathname.startsWith('//')
 		) {
 			return parsed.pathname + parsed.search + parsed.hash;
 		}

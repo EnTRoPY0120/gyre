@@ -341,6 +341,24 @@ describe('checkPermission', () => {
 		expect(await checkPermission(user, 'read', undefined, 'kube-system')).toBe(false);
 	});
 
+	test('a namespace that is not a valid name matches no policy', async () => {
+		const db = state.db!;
+		const user = makeUser('user-suffix');
+		await db.insert(schema.rbacPolicies).values([
+			{ id: 'p-suffix', name: 'suffix', role: 'viewer', action: 'read', namespacePattern: '*-dev' },
+			{ id: 'p-kind', name: 'kind', role: 'viewer', action: 'read', resourceType: 'Bucket' }
+		]);
+		await db.insert(schema.rbacBindings).values([
+			{ userId: user.id, policyId: 'p-suffix' },
+			{ userId: user.id, policyId: 'p-kind' }
+		]);
+
+		expect(await checkPermission(user, 'read', 'Bucket', 'web-dev')).toBe(true);
+		expect(await checkPermission(user, 'read', 'Bucket', 'prod/buckets/x/status/y-dev')).toBe(
+			false
+		);
+	});
+
 	test('policy with invalid namespace pattern is skipped', async () => {
 		const db = state.db!;
 		const user = makeUser('user-invalid-pattern');

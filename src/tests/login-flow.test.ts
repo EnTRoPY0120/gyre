@@ -36,6 +36,8 @@ describe('login flow helpers', () => {
 		expect(getLoginDestination('https://gyre.example/admin', currentUrl)).toBe('/admin');
 		expect(getLoginDestination('https://evil.example/phish', currentUrl)).toBe('/');
 		expect(getLoginDestination('javascript:alert(1)', currentUrl)).toBe('/');
+		expect(getLoginDestination('/.//evil.example/phish', currentUrl)).toBe('/');
+		expect(getLoginDestination('https://gyre.example//evil.example', currentUrl)).toBe('/');
 		expect(getLoginDestination(null, currentUrl)).toBe('/');
 	});
 

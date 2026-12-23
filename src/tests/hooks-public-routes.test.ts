@@ -244,10 +244,9 @@ describe('metrics handler auth behavior', () => {
 
 		expect(response.status).toBe(200);
 		expect((await response.text()).length).toBeGreaterThan(0);
-		expect(checkPermissionSpy).toHaveBeenCalled();
 	});
 
-	test('returns 403 in production with authenticated non-admin user and no bearer token', async () => {
+	test('returns 403 in production for a non-admin user, whatever their policies allow', async () => {
 		const response = await callMetrics({
 			isProd: true,
 			metricsToken: 'secret-token',
@@ -256,7 +255,7 @@ describe('metrics handler auth behavior', () => {
 		});
 
 		expect(response.status).toBe(403);
-		expect(checkPermissionSpy).toHaveBeenCalled();
+		expect(checkPermissionSpy).not.toHaveBeenCalled();
 	});
 
 	test('returns 200 in production with valid bearer token and no session', async () => {
