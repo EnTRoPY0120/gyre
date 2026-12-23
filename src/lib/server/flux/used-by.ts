@@ -82,12 +82,10 @@ export async function getUsedBy({
 	namespace: string;
 	name: string;
 }): Promise<UsedByResponse> {
-	const kinds = getReferrerKinds(resourceType) as FluxResourceType[];
-	if (kinds.length === 0) return { items: [], total: 0, incomplete: false };
-
 	const reqCache: ReqCache = new Map();
 	const resource = await getFluxResource(resourceType, namespace, name, clusterId, reqCache);
 	const target = { ...resource, kind: resourceType };
+	const kinds = getReferrerKinds(resourceType) as FluxResourceType[];
 	let incomplete = false;
 
 	const candidates = await Promise.all(
