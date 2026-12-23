@@ -30,7 +30,7 @@
 </script>
 
 <div class="space-y-6">
-	<HelmReleaseChartConfiguration {chart} />
+	<HelmReleaseChartConfiguration namespace={resource.metadata.namespace ?? ''} {chart} />
 	<HelmReleaseConfiguration {releaseName} {targetNamespace} {interval} {timeout} {suspend} />
 	<HelmReleaseStatus {lastAppliedRevision} {lastAttemptedRevision} {helmChart} />
 	<HelmReleaseValues {valuesFrom} {values} />

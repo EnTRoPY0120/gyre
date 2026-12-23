@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceLink from '#lib/components/flux/ResourceLink.svelte';
 	import DetailField from '#lib/components/flux/details/DetailField.svelte';
 	import DetailGrid from '#lib/components/flux/details/DetailGrid.svelte';
 	import DetailSection from '#lib/components/flux/details/DetailSection.svelte';
@@ -6,12 +7,15 @@
 	import type { KustomizationSourceRef } from './kustomization-detail-types';
 
 	let {
+		namespace,
 		sourceRef,
 		path,
 		interval,
 		timeout,
 		targetNamespace
 	}: {
+		/** The namespace of the Kustomization, where references point by default. */
+		namespace: string;
 		sourceRef?: KustomizationSourceRef;
 		path?: string;
 		interval?: string;
@@ -38,7 +42,11 @@
 					{sourceRef.kind}
 				</span>
 				<span class="ml-2 text-sm text-gray-900 dark:text-zinc-100">
-					{sourceRef.name}
+					<ResourceLink
+						kind={sourceRef.kind}
+						namespace={sourceRef.namespace || namespace}
+						name={sourceRef.name}
+					/>
 					{#if sourceRef.namespace}
 						<span class="text-gray-500 dark:text-zinc-400">({sourceRef.namespace})</span>
 					{/if}

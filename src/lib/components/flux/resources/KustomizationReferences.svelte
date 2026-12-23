@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceLink from '#lib/components/flux/ResourceLink.svelte';
 	import DetailSection from '#lib/components/flux/details/DetailSection.svelte';
 	import type {
 		KustomizationDependency,
@@ -6,9 +7,12 @@
 	} from './kustomization-detail-types';
 
 	let {
+		namespace,
 		dependsOn,
 		healthChecks
 	}: {
+		/** The namespace of the Kustomization, where references point by default. */
+		namespace: string;
 		dependsOn?: KustomizationDependency[];
 		healthChecks?: KustomizationHealthCheck[];
 	} = $props();
@@ -17,7 +21,7 @@
 {#if dependsOn && dependsOn.length > 0}
 	<DetailSection title="Dependencies">
 		<div class="flex flex-wrap gap-2">
-			{#each dependsOn as dep (dep.name)}
+			{#each dependsOn as dep (`${dep.namespace ?? ''}/${dep.name}`)}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-md bg-purple-100 px-2.5 py-1 text-xs font-medium text-purple-800 dark:bg-purple-900/50 dark:text-purple-300"
 				>
@@ -29,7 +33,11 @@
 							d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
 						/>
 					</svg>
-					{dep.name}
+					<ResourceLink
+						kind="Kustomization"
+						namespace={dep.namespace || namespace}
+						name={dep.name}
+					/>
 					{#if dep.namespace}
 						<span class="text-purple-600 dark:text-purple-400">({dep.namespace})</span>
 					{/if}

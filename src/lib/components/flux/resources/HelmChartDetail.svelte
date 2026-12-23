@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ResourceLink from '#lib/components/flux/ResourceLink.svelte';
 	import ArtifactSummary from '#lib/components/flux/details/ArtifactSummary.svelte';
 	import DetailField from '#lib/components/flux/details/DetailField.svelte';
 	import SuspendedBadge from '#lib/components/flux/details/SuspendedBadge.svelte';
@@ -93,7 +94,11 @@
 							{sourceRef.kind}
 						</span>
 						<span class="text-sm text-gray-900 dark:text-zinc-100">
-							{sourceRef.name}
+							<ResourceLink
+								kind={sourceRef.kind}
+								namespace={sourceRef.namespace || (resource.metadata.namespace ?? '')}
+								name={sourceRef.name}
+							/>
 							{#if sourceRef.namespace}
 								<span class="text-gray-500 dark:text-zinc-400">({sourceRef.namespace})</span>
 							{/if}

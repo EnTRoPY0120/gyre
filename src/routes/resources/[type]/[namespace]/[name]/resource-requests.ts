@@ -1,4 +1,5 @@
 import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
+import type { UsedByResponse } from '#lib/utils/resource-references.js';
 import type { K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
 
 export interface ResourceEventsResponse {
@@ -160,6 +161,27 @@ export async function loadManagedObjects(
 				message: error instanceof Error ? error.message : 'Failed to load managed objects'
 			}
 		};
+	}
+}
+
+export function emptyUsedBy(): UsedByResponse {
+	return { items: [], total: 0, incomplete: false };
+}
+
+/** Load the Flux resources that point at this one. */
+export async function loadUsedBy(
+	url: string,
+	signal: AbortSignal,
+	fetcher: typeof fetch = fetch
+): Promise<ResourceLoadResult<UsedByResponse>> {
+	const fallback = 'Failed to find what uses this resource';
+	try {
+		const response = await fetcher(url, { signal });
+		if (!response.ok) return { error: { message: await readErrorMessage(response, fallback) } };
+		return { response: { ...emptyUsedBy(), ...((await response.json()) as UsedByResponse) } };
+	} catch (error) {
+		if (isAbortError(error)) return { aborted: true };
+		return { error: { message: error instanceof Error ? error.message : fallback } };
 	}
 }
 

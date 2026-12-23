@@ -218,6 +218,7 @@
 			history={loaders.history}
 			diff={loaders.diff}
 			managed={loaders.managed}
+			usedBy={loaders.usedBy}
 			{managedView}
 			onManagedViewChange={setManagedView}
 			bind:showRawLogs
