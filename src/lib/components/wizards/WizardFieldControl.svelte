@@ -31,9 +31,13 @@
 		onValueChange(nextValue);
 	}
 
-	function ensureArrayValue() {
-		if (!Array.isArray(value)) value = [];
-	}
+	// Unset fields are undefined, which Svelte rejects for a bindable prop with a fallback.
+	const NO_ITEMS: unknown[] = [];
+	const getArrayValue = () => (Array.isArray(value) ? value : NO_ITEMS);
+	const getReferenceValue = () => (typeof value === 'string' ? value : '');
+	const updateValue = (nextValue: unknown) => {
+		value = nextValue;
+	};
 </script>
 
 {#if field.type === 'select'}
@@ -43,9 +47,8 @@
 {:else if field.type === 'textarea'}
 	<WizardFieldTextarea {field} {value} {error} onValueChange={setValue} />
 {:else if field.type === 'array'}
-	{@const _ = ensureArrayValue()}
 	<ArrayField
-		bind:value={value as unknown[]}
+		bind:value={getArrayValue, updateValue}
 		itemType={field.arrayItemType || 'string'}
 		itemFields={field.arrayItemFields || []}
 		placeholder={field.placeholder}
@@ -54,7 +57,7 @@
 {:else if field.referenceType || field.referenceTypeField}
 	<ReferenceField
 		id="field-{field.name}"
-		bind:value={value as string}
+		bind:value={getReferenceValue, updateValue}
 		referenceType={field.referenceType}
 		referenceTypeField={field.referenceTypeField}
 		referenceNamespace={field.referenceNamespaceField

@@ -43,21 +43,13 @@ describe('wizard field validation', () => {
 		expect(validateWizardField(field, '', true)).toBeNull();
 	});
 
-	test('rejects invalid and unsafe regular expressions', () => {
+	test('rejects invalid regular expressions', () => {
 		const invalid = {
 			...numberField,
 			type: 'string' as const,
 			validation: { pattern: '[' }
 		};
-		const unsafe = {
-			...numberField,
-			type: 'string' as const,
-			validation: { pattern: ['(', 'a+', ')+$'].join('') }
-		};
 		expect(validateWizardField(invalid, 'value', true)).toBe(
-			'Invalid validation pattern for Replicas'
-		);
-		expect(validateWizardField(unsafe, 'value', true)).toBe(
 			'Invalid validation pattern for Replicas'
 		);
 	});

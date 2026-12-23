@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import WizardContent from '#lib/components/wizards/WizardContent.svelte';
 	import WizardHeader from '#lib/components/wizards/WizardHeader.svelte';
 	import WizardPreview from '#lib/components/wizards/WizardPreview.svelte';
@@ -14,7 +15,11 @@ import {
 	buildWizardFormValues,
 	mergeWizardFormValues
 } from './wizard-values';
-import { getWizardYamlError, removeEmptyWizardFieldValue } from './wizard-yaml';
+import {
+		deleteWizardYamlPath,
+		getWizardYamlError,
+		removeEmptyWizardFieldValue
+	} from './wizard-yaml';
 import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 	let {
@@ -46,6 +51,9 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 			expandedSections = initial;
 		}
 	});
+
+	let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(redirectTimer));
 
 	// Current YAML - starts with template YAML and can be edited
 	let currentYaml = $state('');
@@ -97,12 +105,16 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	});
 
 	// Synchronize YAML when form values change (Wizard -> YAML)
+	function writeFormToYaml() {
+		const doc = parseDocument(currentYaml || template.yaml);
+		template.fields.forEach((field) => applyFieldToYaml(doc, field));
+
+		currentYaml = doc.toString();
+	}
+
 	function updateYamlFromForm() {
 		try {
-			const doc = parseDocument(currentYaml || template.yaml);
-			template.fields.forEach((field) => applyFieldToYaml(doc, field));
-
-			currentYaml = doc.toString();
+			writeFormToYaml();
 		} catch (err) {
 			logger.error(err, 'Failed to update YAML from form');
 		}
@@ -127,7 +139,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 				candidate.path === field.path &&
 				shouldShowField(candidate)
 		);
-		if (!visibleFieldWithSamePath) doc.deleteIn(field.path.split('.'));
+		if (!visibleFieldWithSamePath) deleteWizardYamlPath(doc, field.path.split('.'));
 		return true;
 	}
 
@@ -210,7 +222,8 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 		template.fields.forEach((field) => {
 			if (field.type === 'number') commitFieldValue(field);
 		});
-		updateYamlFromForm();
+		// Let a failure stop the submission rather than creating the last manifest that worked.
+		writeFormToYaml();
 	}
 
 	async function createSubmittedResource(): Promise<Awaited<ReturnType<typeof createResourceFromWizard>>> {
@@ -224,7 +237,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	function scheduleResourceRedirect(
 		createdResource: Awaited<ReturnType<typeof createResourceFromWizard>>
 	): void {
-		setTimeout(() => {
+		redirectTimer = setTimeout(() => {
 			void goto(getWizardResourceRedirect(template.plural, createdResource));
 		}, 1500);
 	}

@@ -126,23 +126,29 @@ describe('wizard YAML policies', () => {
 		expect(getWizardYamlError(new Error('other'))).toBe('Invalid YAML syntax');
 	});
 
-	test('removes optional verification and numeric fields when empty', () => {
-		const doc = { deleteIn: vi.fn() };
-		const verifyField = {
-			name: 'verifyMode',
-			path: 'spec.verify.mode',
-			type: 'string'
-		} as TemplateField;
-		const numberField = {
-			name: 'replicas',
-			path: 'spec.replicas',
-			type: 'number'
-		} as TemplateField;
+	test('leaves unset fields out of the manifest', () => {
+		const doc = parseDocument(
+			'spec:\n  verify:\n    mode: HEAD\n    secretRef:\n      name: keys\n  auth:\n    secretRef:\n      name: token\n  interval: 5m\n'
+		);
+		const field = (name: string, path: string, extra: Partial<TemplateField> = {}) =>
+			({ name, path, type: 'string', ...extra }) as TemplateField;
 
-		expect(removeEmptyWizardFieldValue(doc, verifyField, '')).toBe(true);
-		expect(removeEmptyWizardFieldValue(doc, numberField, undefined)).toBe(true);
-		expect(doc.deleteIn).toHaveBeenNthCalledWith(1, ['spec', 'verify']);
-		expect(doc.deleteIn).toHaveBeenNthCalledWith(2, ['spec', 'replicas']);
-		expect(removeEmptyWizardFieldValue(doc, numberField, 2)).toBe(false);
+		expect(removeEmptyWizardFieldValue(doc, field('verifyMode', 'spec.verify.mode'), '')).toBe(
+			true
+		);
+		// The parents go too once they are empty.
+		expect(removeEmptyWizardFieldValue(doc, field('secret', 'spec.auth.secretRef.name'), '')).toBe(
+			true
+		);
+		// A missing parent is not created, and is not an error.
+		expect(removeEmptyWizardFieldValue(doc, field('tag', 'spec.ref.tag'), undefined)).toBe(true);
+		expect(removeEmptyWizardFieldValue(doc, field('include', 'spec.include'), [])).toBe(true);
+		expect(doc.toJS()).toEqual({ spec: { interval: '5m' } });
+
+		expect(removeEmptyWizardFieldValue(doc, field('replicas', 'spec.replicas'), 0)).toBe(false);
+		expect(removeEmptyWizardFieldValue(doc, field('suspend', 'spec.suspend'), false)).toBe(false);
+		expect(
+			removeEmptyWizardFieldValue(doc, field('name', 'metadata.name', { required: true }), '')
+		).toBe(false);
 	});
 });
