@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
-import { access, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { access, readdir, readFile, writeFile } from 'node:fs/promises';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 type JsonMap = Record<string, unknown>;
 
@@ -146,6 +146,13 @@ function parseBuiltinConfigs(text: string): unknown[] {
 	}
 }
 
+/** The text of a file, null for a folder, or undefined when there is nothing. */
+async function readText(path: string): Promise<string | null | undefined> {
+	return readFile(path, 'utf8').catch((err: NodeJS.ErrnoException) =>
+		err.code === 'EISDIR' ? null : undefined
+	);
+}
+
 /**
  * Refuse a build that needs anything but the files of its source. Follows every reference from the
  * folder to build, so the rest of a shared repository does not matter.
@@ -163,7 +170,15 @@ export async function assertLocalBuild(root: string, directory: string): Promise
 			for (const inline of parseBuiltinConfigs(text)) await visitConfig(inline, base);
 			// Generators can name their files: `config.json=files/prod.json`.
 			for (const path of new Set([text, text.slice(text.indexOf('=') + 1)])) {
-				await visitPath(resolve(base, path), base);
+				// Kustomize refuses absolute paths itself, and "/" can also be a separator.
+				if (isAbsolute(path)) continue;
+				const target = resolve(base, path);
+				if (target === root || target.startsWith(root + sep)) await visitPath(target, base);
+				else if (!path.includes('\n')) {
+					unsupported(
+						'This Kustomization uses files outside its source, so Gyre cannot preview it.'
+					);
+				}
 			}
 		}
 	}
@@ -173,18 +188,12 @@ export async function assertLocalBuild(root: string, directory: string): Promise
 		if (visited.has(key)) return;
 		visited.add(key);
 
-		const info = await stat(path).catch(() => null);
-		if (!info) return;
-		if (path !== root && !path.startsWith(root + sep)) {
-			unsupported('This Kustomization uses files outside its source, so Gyre cannot preview it.');
-		}
-		if (info.isDirectory()) {
+		const text = await readText(path);
+		if (text === null) {
 			const file = await findKustomizationFile(path);
 			if (file) await visitConfig(yaml.loadAll(await readFile(file, 'utf8')), path);
-		} else {
-			for (const config of parseBuiltinConfigs(await readFile(path, 'utf8'))) {
-				await visitConfig(config, base);
-			}
+		} else if (text !== undefined) {
+			for (const config of parseBuiltinConfigs(text)) await visitConfig(config, base);
 		}
 	}
 

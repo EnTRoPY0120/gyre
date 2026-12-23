@@ -492,11 +492,9 @@ function getApiMessage(err: k8s.ApiException<unknown>): string {
 
 /** Kubernetes 1.31 and older leave out what is missing: `configmaps "app" is forbidden:`. */
 function lacksCreatePermission(err: unknown): boolean {
-	return (
-		err instanceof k8s.ApiException &&
-		err.code === 403 &&
-		/cannot create resource|is forbidden:$/.test(getApiMessage(err))
-	);
+	if (!(err instanceof k8s.ApiException) || err.code !== 403) return false;
+	const message = getApiMessage(err);
+	return message.includes('cannot create resource') || message.endsWith('is forbidden:');
 }
 
 async function nullWhenMissing<T>(live: Promise<T>): Promise<T | null> {
