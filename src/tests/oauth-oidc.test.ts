@@ -22,6 +22,16 @@ type JwtVerifyImpl = (...args: unknown[]) => Promise<unknown>;
 const defaultJwtVerify: JwtVerifyImpl = async () => ({ payload: {}, protectedHeader: {} });
 let jwtVerifyImpl: JwtVerifyImpl = defaultJwtVerify;
 
+const FULL_CLAIMS = {
+	sub: 'user-123',
+	email: 'user@example.com',
+	email_verified: true,
+	name: 'Test User',
+	preferred_username: 'testuser',
+	groups: ['admin', 'developers']
+};
+let idTokenClaims: Record<string, unknown> = FULL_CLAIMS;
+
 beforeEach(() => {
 	consoleSpies = suppressOAuthProviderConsole();
 });
@@ -42,17 +52,11 @@ beforeEach(async () => {
 	vi.doMock('arctic', () => createArcticProviderMocks());
 
 	jwtVerifyImpl = defaultJwtVerify;
+	idTokenClaims = FULL_CLAIMS;
 	vi.doMock('jose', () =>
 		createJoseMocks({
 			jwtVerify: (...args: unknown[]) => jwtVerifyImpl(...args),
-			decodeJwt: () => ({
-				sub: 'user-123',
-				email: 'user@example.com',
-				email_verified: true,
-				name: 'Test User',
-				preferred_username: 'testuser',
-				groups: ['admin', 'developers']
-			})
+			decodeJwt: () => idTokenClaims
 		})
 	);
 
@@ -768,6 +772,48 @@ describe('OIDCProvider.getUserInfo()', () => {
 		} finally {
 			spy.mockRestore();
 		}
+	});
+
+	test('adds the claims that the ID token leaves to the userinfo endpoint', async () => {
+		let userInfo = () => new Response(JSON.stringify({ ...FULL_CLAIMS, name: 'Other name' }));
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async (url) =>
+				url.toString().endsWith('/userinfo')
+					? userInfo()
+					: new Response(JSON.stringify(MOCK_DISCOVERY))
+			);
+		const provider = makeProvider({ roleMapping: '{"admin":["admin"]}' });
+		const signIn = () =>
+			provider.getUserInfo({ accessToken: 'token', idToken: 'id-token', tokenType: 'Bearer' });
+
+		await signIn();
+		expect(fetchSpy).not.toHaveBeenCalled();
+
+		idTokenClaims = { sub: 'user-123', name: 'Test User' };
+		expect(await signIn()).toMatchObject({
+			email: 'user@example.com',
+			emailVerified: true,
+			groups: ['admin', 'developers'],
+			name: 'Test User'
+		});
+
+		// Another user's claims, a refusal and a signed response all leave the ID token as it is.
+		for (const unusable of [
+			() => new Response(JSON.stringify({ ...FULL_CLAIMS, sub: 'someone-else' })),
+			() => new Response('', { status: 403 }),
+			() => new Response('header.payload.signature')
+		]) {
+			userInfo = unusable;
+			const info = await signIn();
+			expect(info).toMatchObject({ sub: 'user-123' });
+			expect(info.groups).toBeUndefined();
+			expect(info.email).toBeUndefined();
+		}
+
+		// An outage must not take the mapped role away.
+		userInfo = () => new Response('', { status: 503 });
+		await expectOAuthErrorCode(signIn(), 'USERINFO_FAILED');
 	});
 
 	test('passes an AbortSignal when fetching userinfo', async () => {

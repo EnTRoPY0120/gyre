@@ -71,12 +71,15 @@ function isObjectRef(value: unknown, { namespace, name }: ResourceIdentity): boo
  */
 function recordMatches(record: LogRecord, resource: ResourceIdentity): boolean {
 	// Reconciler lines: {"controllerKind":"GitRepository","GitRepository":{"name":..,"namespace":..},"name":..,"namespace":..}
-	if (record.controllerKind === resource.kind) {
+	// Webhook lines of notification-controller: {"reconciler kind":"Receiver","name":..,"namespace":..}
+	if (record.controllerKind === resource.kind || record['reconciler kind'] === resource.kind) {
 		return (
 			isObjectRef(record[resource.kind], resource) ||
 			(record.name === resource.name && record.namespace === resource.namespace)
 		);
 	}
+	// Notifications that were sent or failed: {"alert":{"name":..,"namespace":..}}
+	if (resource.kind === 'Alert' && isObjectRef(record.alert ?? record.Alert, resource)) return true;
 	// Event recorder lines: {"object":{"kind":"GitRepository","name":..,"namespace":..}}
 	const object = record.object;
 	return isRecord(object) && object.kind === resource.kind && isObjectRef(object, resource);

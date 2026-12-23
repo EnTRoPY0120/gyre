@@ -16,7 +16,7 @@ async function isDuplicateOutcome(
 	options: CaptureReconciliationOptions,
 	entry: NewReconciliationHistory
 ): Promise<boolean> {
-	if (!entry.revision || !options.resource) return false;
+	if (!options.resource) return false;
 
 	const sameResource = and(
 		eq(reconciliationHistory.resourceType, options.resourceType),
@@ -24,6 +24,28 @@ async function isDuplicateOutcome(
 		eq(reconciliationHistory.name, options.name),
 		eq(reconciliationHistory.clusterId, options.clusterId)
 	);
+	const findLatest = () =>
+		db.query.reconciliationHistory.findFirst({
+			where: and(sameResource, isNotNull(reconciliationHistory.specSnapshot)),
+			orderBy: [
+				desc(reconciliationHistory.createdAt),
+				desc(reconciliationHistory.reconcileCompletedAt)
+			]
+		});
+
+	// Alerts, Providers and others have no revision, so only a repeat of the last outcome is known.
+	if (!entry.revision) {
+		const latest = await findLatest();
+		return (
+			!!latest &&
+			latest.status === entry.status &&
+			latest.specSnapshot === entry.specSnapshot &&
+			latest.readyReason === entry.readyReason &&
+			latest.readyMessage === entry.readyMessage &&
+			latest.reconcileStartedAt?.getTime() === entry.reconcileStartedAt?.getTime()
+		);
+	}
+
 	const equalsOrNull = <T extends string>(
 		column: typeof reconciliationHistory.readyReason | typeof reconciliationHistory.specSnapshot,
 		value: T | null | undefined
@@ -41,13 +63,7 @@ async function isDuplicateOutcome(
 	if (!existing) return false;
 
 	// Going back to an earlier spec, for example with a rollback, is a new version too.
-	const latest = await db.query.reconciliationHistory.findFirst({
-		where: and(sameResource, isNotNull(reconciliationHistory.specSnapshot)),
-		orderBy: [
-			desc(reconciliationHistory.createdAt),
-			desc(reconciliationHistory.reconcileCompletedAt)
-		]
-	});
+	const latest = await findLatest();
 	return !latest || latest.specSnapshot === entry.specSnapshot;
 }
 
