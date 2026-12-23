@@ -23,7 +23,7 @@
 	<button
 		type="button"
 		onclick={onClose}
-		class="rounded-lg border border-slate-600 px-4 py-2 text-slate-300 transition-colors hover:bg-slate-700"
+		class="rounded-lg border border-border px-4 py-2 text-foreground/80 transition-colors hover:bg-muted"
 	>
 		Cancel
 	</button>

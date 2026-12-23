@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import type { ClusterSummary } from './cluster-types';
@@ -33,39 +34,39 @@
 	}
 </script>
 
-<div class="rounded-xl border border-slate-700/50 bg-slate-800/50 p-4">
+<div class="rounded-xl border border-border bg-card p-4">
 	<div class="mb-3 flex items-start justify-between">
 		<div>
 			<div class="flex items-center gap-2">
-				<h3 class="font-semibold text-white">{cluster.name}</h3>
+				<h3 class="font-semibold text-foreground">{cluster.name}</h3>
 				{#if !cluster.isLocal}
-					<span class="rounded bg-blue-500/20 px-2 py-0.5 text-xs text-blue-400">In-Cluster</span>
+					<span class="rounded bg-blue-500/20 px-2 py-0.5 text-xs text-blue-700 dark:text-blue-400">In-Cluster</span>
 				{/if}
 			</div>
 			{#if cluster.description}
-				<p class="text-sm text-slate-400">{cluster.description}</p>
+				<p class="text-sm text-muted-foreground">{cluster.description}</p>
 			{/if}
 		</div>
 		<div class="flex items-center gap-2">
-			<span class="flex h-2 w-2 rounded-full {cluster.isActive ? 'bg-emerald-400' : 'bg-slate-400'}"></span>
+			<span class="flex h-2 w-2 rounded-full {cluster.isActive ? 'bg-emerald-400' : 'bg-muted-foreground'}"></span>
 		</div>
 	</div>
 
 	<div class="mb-3 space-y-1 text-sm">
-		<div class="flex justify-between text-slate-400">
+		<div class="flex justify-between text-muted-foreground">
 			<span>Contexts:</span>
-			<span class="text-white">{cluster.contextCount}</span>
+			<span class="text-foreground">{cluster.contextCount}</span>
 		</div>
-		<div class="flex justify-between text-slate-400">
+		<div class="flex justify-between text-muted-foreground">
 			<span>Last Connected:</span>
-			<span class="text-white">{formatDate(cluster.lastConnectedAt)}</span>
+			<span class="text-foreground">{formatDate(cluster.lastConnectedAt)}</span>
 		</div>
 		{#if cluster.lastError}
-			<div class="mt-2 rounded bg-red-500/10 p-2 text-xs text-red-400">{cluster.lastError}</div>
+			<div class="mt-2 rounded bg-red-500/10 p-2 text-xs text-red-600 dark:text-red-400">{cluster.lastError}</div>
 		{/if}
 	</div>
 
-	<div class="flex justify-between gap-2 border-t border-slate-700/50 pt-3">
+	<div class="flex justify-between gap-2 border-t border-border pt-3">
 		<div class="flex gap-2">
 			<form
 				method="POST"
@@ -90,6 +91,7 @@
 				action="?/toggle"
 				use:enhance={() => async ({ result }) => {
 					if (result.type === 'success') await refreshAll();
+					else await reportActionFailure(result);
 				}}
 				class="inline"
 			>
@@ -113,7 +115,7 @@
 			variant="ghost"
 			size="sm"
 			onclick={() => onDelete(cluster)}
-			class="text-red-400 hover:text-red-300"
+			class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
 			title="Delete"
 		>
 			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

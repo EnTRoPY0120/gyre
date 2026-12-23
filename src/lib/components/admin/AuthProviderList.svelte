@@ -20,9 +20,9 @@
 </script>
 
 {#if providers.length === 0}
-	<div class="rounded-lg border border-slate-700 bg-slate-800/50 p-12 text-center">
-		<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-700">
-			<svg class="h-6 w-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+	<div class="rounded-lg border border-border bg-card p-12 text-center">
+		<div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+			<svg class="h-6 w-6 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 				<path
 					stroke="currentColor"
 					stroke-width="2"
@@ -30,8 +30,8 @@
 				/>
 			</svg>
 		</div>
-		<h3 class="mt-4 text-lg font-medium text-slate-200">No SSO providers configured</h3>
-		<p class="mt-2 text-sm text-slate-400">Get started by adding your first authentication provider</p>
+		<h3 class="mt-4 text-lg font-medium text-foreground">No SSO providers configured</h3>
+		<p class="mt-2 text-sm text-muted-foreground">Get started by adding your first authentication provider</p>
 		<button
 			type="button"
 			onclick={onAdd}

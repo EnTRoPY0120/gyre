@@ -25,11 +25,11 @@
 	} = $props();
 </script>
 
-<div class="overflow-hidden rounded-xl border border-slate-700/50 bg-slate-800/50">
+<div class="overflow-hidden rounded-xl border border-border bg-card">
 	<div class="overflow-x-auto">
 		<table class="w-full text-left text-sm">
 			<AuditLogTableHeader {sortBy} {sortOrder} {onSort} />
-			<tbody class="divide-y divide-slate-700/50">
+			<tbody class="divide-y divide-border">
 				{#each logs as log (log.id)}
 					<AuditLogTableRow
 						{log}
@@ -44,7 +44,7 @@
 	</div>
 
 	{#if logs.length === 0}
-		<div class="flex flex-col items-center justify-center py-20 text-slate-500">
+		<div class="flex flex-col items-center justify-center py-20 text-muted-foreground">
 			<Shield size={48} class="mb-4 opacity-20" />
 			<p>No audit logs found</p>
 		</div>

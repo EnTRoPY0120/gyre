@@ -16,7 +16,7 @@
 			class="flex h-12 w-12 items-center justify-center rounded-full {connected ? 'bg-emerald-500/20' : 'bg-red-500/20'}"
 		>
 			{#if connected}
-				<svg class="h-6 w-6 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+				<svg class="h-6 w-6 text-emerald-700 dark:text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 					<path
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -25,7 +25,7 @@
 					/>
 				</svg>
 			{:else}
-				<svg class="h-6 w-6 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+				<svg class="h-6 w-6 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 					<path
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -36,11 +36,11 @@
 			{/if}
 		</div>
 		<div>
-			<h2 class="text-xl font-bold text-white">Connection Diagnostics</h2>
-			<p class="text-sm text-slate-400">{clusterName}</p>
+			<h2 class="text-xl font-bold text-foreground">Connection Diagnostics</h2>
+			<p class="text-sm text-muted-foreground">{clusterName}</p>
 		</div>
 	</div>
-	<button onclick={onClose} class="text-slate-400 hover:text-white" aria-label="Close">
+	<button onclick={onClose} class="text-muted-foreground hover:text-foreground" aria-label="Close">
 		<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 			<path
 				stroke-linecap="round"

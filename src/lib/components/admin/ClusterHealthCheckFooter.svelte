@@ -13,7 +13,7 @@
 	} = $props();
 </script>
 
-<div class="mt-6 flex flex-col gap-3 border-t border-slate-700/50 pt-4 sm:flex-row sm:items-center sm:justify-between">
+<div class="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
 	<form
 		id="health-check-retest-form"
 		method="POST"

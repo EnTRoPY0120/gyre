@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { enhance, applyAction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import AdminConfirmDialog from '#lib/components/admin/AdminConfirmDialog.svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
@@ -10,8 +11,8 @@
 </script>
 
 <AdminConfirmDialog title="Delete User" titleId="delete-user-title" onClose={onClose}>
-	<p class="mb-6 text-slate-400">
-		Are you sure you want to delete <strong class="text-white">{user.username}</strong>? This action
+	<p class="mb-6 text-muted-foreground">
+		Are you sure you want to delete <strong class="text-foreground">{user.username}</strong>? This action
 		cannot be undone.
 	</p>
 
@@ -24,7 +25,7 @@
 					onClose();
 					refreshAll();
 				} else {
-					await applyAction(result);
+					await reportActionFailure(result);
 				}
 			};
 		}}

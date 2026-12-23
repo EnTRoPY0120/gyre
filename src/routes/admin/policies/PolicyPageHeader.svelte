@@ -7,8 +7,8 @@
 
 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 	<div>
-		<h1 class="text-2xl font-bold text-white">RBAC Policies</h1>
-		<p class="text-slate-400">Manage access control policies and user bindings</p>
+		<h1 class="text-2xl font-bold text-foreground">RBAC Policies</h1>
+		<p class="text-muted-foreground">Manage access control policies and user bindings</p>
 	</div>
 	<Button onclick={onCreate} class="w-full gap-2 sm:w-auto">
 		<Plus class="h-4 w-4" />

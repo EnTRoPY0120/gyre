@@ -24,21 +24,21 @@
 
 <table class="w-full">
 	<thead>
-		<tr class="border-b border-slate-700/50">
-			<th class="px-4 py-3 text-left text-sm font-medium text-slate-400">User</th>
-			<th class="px-4 py-3 text-left text-sm font-medium text-slate-400">Role</th>
-			<th class="hidden px-4 py-3 text-left text-sm font-medium text-slate-400 md:table-cell">Status</th>
-			<th class="hidden px-4 py-3 text-left text-sm font-medium text-slate-400 sm:table-cell">Created</th>
-			<th class="px-4 py-3 text-right text-sm font-medium text-slate-400">Actions</th>
+		<tr class="border-b border-border">
+			<th class="px-4 py-3 text-left text-sm font-medium text-muted-foreground">User</th>
+			<th class="px-4 py-3 text-left text-sm font-medium text-muted-foreground">Role</th>
+			<th class="hidden px-4 py-3 text-left text-sm font-medium text-muted-foreground md:table-cell">Status</th>
+			<th class="hidden px-4 py-3 text-left text-sm font-medium text-muted-foreground sm:table-cell">Created</th>
+			<th class="px-4 py-3 text-right text-sm font-medium text-muted-foreground">Actions</th>
 		</tr>
 	</thead>
-	<tbody class="divide-y divide-slate-700/50">
+	<tbody class="divide-y divide-border">
 		{#each users as user (user.id)}
-			<tr class="hover:bg-slate-700/30">
+			<tr class="hover:bg-muted/50">
 				<td class="px-4 py-3">
 					<div class="flex items-center gap-3">
-						<div class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-700">
-							<svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+						<div class="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
+							<svg class="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 								<path
 									stroke-linecap="round"
 									stroke-linejoin="round"
@@ -49,10 +49,10 @@
 						</div>
 						<div>
 							<div class="flex items-center gap-2">
-								<p class="font-medium text-white">{user.username}</p>
+								<p class="font-medium text-foreground">{user.username}</p>
 								{#if !user.isLocal}
 									<span
-										class="flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-400"
+										class="flex items-center gap-1 rounded-full border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-400"
 										title="SSO User"
 									>
 										<svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -67,7 +67,7 @@
 								{/if}
 							</div>
 							{#if user.email}
-								<p class="text-xs text-slate-400">{user.email}</p>
+								<p class="text-xs text-muted-foreground">{user.email}</p>
 							{/if}
 						</div>
 					</div>
@@ -81,18 +81,18 @@
 				</td>
 				<td class="hidden px-4 py-3 md:table-cell">
 					{#if user.active}
-						<span class="inline-flex items-center gap-1.5 text-sm text-emerald-400">
+						<span class="inline-flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
 							<CheckCircle2 size={14} />
 							Active
 						</span>
 					{:else}
-						<span class="inline-flex items-center gap-1.5 text-sm text-slate-400">
+						<span class="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
 							<XCircle size={14} />
 							Inactive
 						</span>
 					{/if}
 				</td>
-				<td class="hidden px-4 py-3 text-sm text-slate-400 sm:table-cell">{formatDate(user.createdAt)}</td>
+				<td class="hidden px-4 py-3 text-sm text-muted-foreground sm:table-cell">{formatDate(user.createdAt)}</td>
 				<td class="px-4 py-3">
 					<div class="flex justify-end gap-2">
 						{#if user.isLocal}
@@ -137,7 +137,7 @@
 								variant="ghost"
 								size="sm"
 								onclick={() => onDelete(user)}
-								class="text-red-400 hover:text-red-300"
+								class="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
 								title="Delete"
 								aria-label={`Delete user ${user.username}`}
 							>

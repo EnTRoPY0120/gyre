@@ -65,15 +65,15 @@
 	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="h-full w-full overflow-y-auto border border-slate-700 bg-slate-800 p-6 sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-lg"
+		class="h-full w-full overflow-y-auto border border-border bg-card p-6 sm:h-auto sm:max-h-[90vh] sm:max-w-2xl sm:rounded-lg"
 	>
 		<div class="mb-6 flex items-center justify-between">
-			<h2 id={titleId} class="text-xl font-bold text-slate-100">{title}</h2>
+			<h2 id={titleId} class="text-xl font-bold text-foreground">{title}</h2>
 			<button
 				type="button"
 				aria-label="Close"
 				onclick={onClose}
-				class="text-slate-400 hover:text-slate-300"
+				class="text-muted-foreground hover:text-foreground/80"
 			>
 				<svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 					<path
@@ -87,14 +87,14 @@
 		</div>
 
 		{#if error}
-			<div class="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">
+			<div class="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
 				{error}
 			</div>
 		{/if}
 
 		{#if success}
 			<div
-				class="mb-4 rounded-lg border border-green-500/20 bg-green-500/10 p-3 text-sm text-green-400"
+				class="mb-4 rounded-lg border border-green-500/20 bg-green-500/10 p-3 text-sm text-green-700 dark:text-green-400"
 			>
 				{success}
 			</div>
@@ -114,7 +114,7 @@
 			<AuthProviderAdvancedSettings bind:formData {idPrefix} {roleMappingError} />
 
 			{#if isCreate}
-				<p class="text-xs text-slate-400">
+				<p class="text-xs text-muted-foreground">
 					After saving, copy the callback URL from the provider's card and register it as the
 					redirect URI at your identity provider.
 				</p>

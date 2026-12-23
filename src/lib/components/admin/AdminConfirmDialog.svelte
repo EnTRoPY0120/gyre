@@ -23,10 +23,10 @@
 	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="h-full w-full overflow-y-auto border border-red-500/30 bg-slate-800 p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
+		class="h-full w-full overflow-y-auto border border-red-500/30 bg-card p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
 	>
 		<div class="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-500/20">
-			<svg class="h-6 w-6 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+			<svg class="h-6 w-6 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 				<path
 					stroke-linecap="round"
 					stroke-linejoin="round"
@@ -35,7 +35,7 @@
 				/>
 			</svg>
 		</div>
-		<h2 id={titleId} class="mb-2 text-xl font-bold text-white">{title}</h2>
+		<h2 id={titleId} class="mb-2 text-xl font-bold text-foreground">{title}</h2>
 		{@render children()}
 	</div>
 </div>

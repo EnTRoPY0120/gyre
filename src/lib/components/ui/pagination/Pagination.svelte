@@ -39,9 +39,9 @@
 </script>
 
 {#if totalPages > 1}
-	<div class="flex items-center justify-between border-t border-slate-700/50 px-4 py-3">
+	<div class="flex items-center justify-between border-t border-border px-4 py-3">
 		<div class="flex items-center gap-2">
-			<span class="text-sm text-slate-400">
+			<span class="text-sm text-muted-foreground">
 				Showing {offset + 1} to {Math.min(offset + safeLimit, total)} of {total}
 			</span>
 		</div>
@@ -57,7 +57,7 @@
 				<ChevronLeft size={16} />
 			</Button>
 
-			<span class="text-sm text-slate-300">
+			<span class="text-sm text-foreground/80">
 				Page {currentPage} of {totalPages}
 			</span>
 
