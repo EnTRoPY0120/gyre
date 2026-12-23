@@ -28,7 +28,19 @@ export const _metadata = {
 									suspended: z.number(),
 									unknown: z.number()
 								})
-							)
+							),
+							failures: z
+								.array(
+									z.object({
+										kind: z.string(),
+										namespace: z.string(),
+										name: z.string(),
+										reason: z.string().optional(),
+										message: z.string().optional(),
+										since: z.string().optional()
+									})
+								)
+								.openapi({ description: 'Failed resources, most recent first (at most 50)' })
 						})
 					}
 				}

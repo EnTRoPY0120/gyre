@@ -19,6 +19,9 @@ import {
 } from '#lib/server/kubernetes/flux/resources.js';
 import { logger } from '#lib/server/logger.js';
 import { getResourceStatus } from '#lib/utils/relationships.js';
+import { findFailureCondition } from '#lib/utils/resource-health.js';
+import type { ResourceFailure } from '#lib/types/dashboard.js';
+import type { FluxResource } from '#lib/server/kubernetes/flux/types.js';
 import {
 	DEFAULT_FLUX_VERSION,
 	getFluxDeploymentVersion,
@@ -211,10 +214,26 @@ export async function getFluxInstalledVersion({ locals }: { locals: App.Locals }
 	}
 }
 
+const MAX_OVERVIEW_FAILURES = 50;
+const MAX_FAILURE_MESSAGE_LENGTH = 500;
+
+function toResourceFailure(kind: string, resource: FluxResource): ResourceFailure {
+	const condition = findFailureCondition(resource.status?.conditions);
+	return {
+		kind,
+		namespace: resource.metadata.namespace ?? '',
+		name: resource.metadata.name,
+		reason: condition?.reason,
+		message: condition?.message?.slice(0, MAX_FAILURE_MESSAGE_LENGTH),
+		since: condition?.lastTransitionTime
+	};
+}
+
 export async function getFluxOverviewSummary({ locals }: { locals: App.Locals }) {
 	const context = locals.cluster;
 	const resourceTypes = getAllResourceTypes();
 	const reqCache: ReqCache = new Map();
+	const failures: ResourceFailure[] = [];
 
 	const results = await Promise.all(
 		resourceTypes.map(async (type) => {
@@ -230,8 +249,10 @@ export async function getFluxOverviewSummary({ locals }: { locals: App.Locals })
 				for (const item of items) {
 					const status = getResourceStatus(item);
 					if (status === 'ready') healthy++;
-					else if (status === 'failed') failed++;
-					else if (status === 'suspended') suspended++;
+					else if (status === 'failed') {
+						failed++;
+						failures.push(toResourceFailure(type, item));
+					} else if (status === 'suspended') suspended++;
 					else if (!item.status?.conditions?.length) unknown++;
 				}
 
@@ -253,7 +274,10 @@ export async function getFluxOverviewSummary({ locals }: { locals: App.Locals })
 	return {
 		timestamp: new Date().toISOString(),
 		partialFailure: results.some((result) => result.error),
-		results: results.filter((result) => !result.error)
+		results: results.filter((result) => !result.error),
+		failures: failures
+			.sort((a, b) => (b.since ?? '').localeCompare(a.since ?? ''))
+			.slice(0, MAX_OVERVIEW_FAILURES)
 	};
 }
 

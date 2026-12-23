@@ -13,7 +13,8 @@ let healthShouldThrow = false;
 let versionResult = { version: 'v2.3.0' };
 let overviewResult = {
 	partialFailure: true,
-	results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }]
+	results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }],
+	failures: [{ kind: 'GitRepository', namespace: 'apps', name: 'demo' }]
 };
 let listResult = {
 	resourceType: 'GitRepository',
@@ -108,7 +109,8 @@ beforeEach(() => {
 	versionResult = { version: 'v2.3.0' };
 	overviewResult = {
 		partialFailure: true,
-		results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }]
+		results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }],
+		failures: [{ kind: 'GitRepository', namespace: 'apps', name: 'demo' }]
 	};
 	listResult = {
 		resourceType: 'GitRepository',
@@ -346,7 +348,8 @@ describe('migrated server loads', () => {
 			user: createUser()
 		} as App.Locals);
 
-		const groupCounts = await result.streamed.groupCounts;
+		const overview = await result.streamed.overview;
+		const { groupCounts, failures } = overview;
 		expect(result.adminReadiness).toEqual(adminReadinessResult);
 		expect(groupCounts.Sources).toEqual({
 			total: 3,
@@ -356,10 +359,11 @@ describe('migrated server loads', () => {
 			unknown: 0,
 			error: true
 		});
+		expect(failures).toEqual(overviewResult.failures);
 		expect(setDashboardCacheCalls).toEqual([
 			{
 				key: 'dashboard:user:user-1:role:admin:cluster:cluster-a',
-				value: groupCounts
+				value: overview
 			}
 		]);
 		expect(getDashboardCacheKeyCalls).toEqual([
@@ -383,7 +387,7 @@ describe('migrated server loads', () => {
 			'cluster-a'
 		);
 
-		expect(await result.streamed.groupCounts).toEqual({});
+		expect(await result.streamed.overview).toEqual({ groupCounts: {}, failures: [] });
 		expect(getDashboardCacheKeyCalls).toEqual([]);
 		expect(getDashboardCacheCalls).toEqual([]);
 		expect(setDashboardCacheCalls).toEqual([]);
@@ -425,7 +429,7 @@ describe('migrated server loads', () => {
 			} as App.Locals,
 			'cluster-a'
 		);
-		expect(await cachedResult.streamed.groupCounts).toBe(cachedGroupCounts);
+		expect(await cachedResult.streamed.overview).toBe(cachedGroupCounts);
 
 		const freshResult = await loadDashboardPage(
 			{
@@ -436,7 +440,7 @@ describe('migrated server loads', () => {
 			} as App.Locals,
 			'cluster-a'
 		);
-		expect(await freshResult.streamed.groupCounts).not.toBe(cachedGroupCounts);
+		expect(await freshResult.streamed.overview).not.toBe(cachedGroupCounts);
 
 		expect(getDashboardCacheCalls).toEqual([
 			'dashboard:user:user-1:role:admin:cluster:cluster-a',
@@ -463,7 +467,7 @@ describe('migrated server loads', () => {
 			} as App.Locals,
 			'cluster-a'
 		);
-		expect(await adminResult.streamed.groupCounts).toBe(cachedGroupCounts);
+		expect(await adminResult.streamed.overview).toBe(cachedGroupCounts);
 
 		const editorResult = await loadDashboardPage(
 			{
@@ -474,7 +478,7 @@ describe('migrated server loads', () => {
 			} as App.Locals,
 			'cluster-a'
 		);
-		expect(await editorResult.streamed.groupCounts).not.toBe(cachedGroupCounts);
+		expect(await editorResult.streamed.overview).not.toBe(cachedGroupCounts);
 
 		expect(getDashboardCacheCalls).toEqual([
 			'dashboard:user:user-1:role:admin:cluster:cluster-a',
@@ -501,7 +505,7 @@ describe('migrated server loads', () => {
 			} as App.Locals,
 			'cluster-a'
 		);
-		expect(await result.streamed.groupCounts).not.toBe(cachedGroupCounts);
+		expect(await result.streamed.overview).not.toBe(cachedGroupCounts);
 
 		expect(getDashboardCacheKeyCalls).toEqual([
 			{ userId: 'user-1', role: 'admin', clusterId: 'cluster-b' }

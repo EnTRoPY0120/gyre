@@ -11,11 +11,11 @@ import {
 import { getFluxOverviewSummary } from '#lib/server/flux/services.js';
 import { requireClusterWideRead } from '#lib/server/http/guards.js';
 import { isPermissionErrorLike } from '#lib/server/http/permission-errors.js';
-import type { GroupCount, GroupCounts } from '#lib/types/dashboard.js';
+import type { DashboardOverview, GroupCount, GroupCounts } from '#lib/types/dashboard.js';
 import type { AdminReadinessSummary } from '#lib/types/admin-readiness.js';
 import { setPrivateCacheHeaders } from '#lib/server/http/transport.js';
 
-const EMPTY_GROUP_COUNTS: GroupCounts = {};
+const EMPTY_OVERVIEW: DashboardOverview = { groupCounts: {}, failures: [] };
 type OverviewResult = { type: string } & Omit<GroupCount, 'error'>;
 
 function aggregateOverviewResults(overviewResults: OverviewResult[]) {
@@ -82,22 +82,22 @@ function buildGroupCounts(overviewData: {
 	return groupCounts;
 }
 
-async function fetchGroupCounts(
+async function fetchOverview(
 	locals: App.Locals,
 	requestedCluster: string
-): Promise<GroupCounts> {
+): Promise<DashboardOverview> {
 	try {
 		await requireClusterWideRead(locals);
 	} catch (error) {
 		if (!isPermissionErrorLike(error)) {
 			throw error;
 		}
-		return EMPTY_GROUP_COUNTS;
+		return EMPTY_OVERVIEW;
 	}
 
 	const user = locals.user;
 	if (!user) {
-		return EMPTY_GROUP_COUNTS;
+		return EMPTY_OVERVIEW;
 	}
 
 	const cacheKey = getDashboardCacheKey({
@@ -107,7 +107,7 @@ async function fetchGroupCounts(
 	});
 	const cached = getDashboardCache(cacheKey);
 	if (cached !== null) {
-		return cached as GroupCounts;
+		return cached as DashboardOverview;
 	}
 
 	let overviewData;
@@ -117,12 +117,15 @@ async function fetchGroupCounts(
 		if (!isPermissionErrorLike(error)) {
 			throw error;
 		}
-		return EMPTY_GROUP_COUNTS;
+		return EMPTY_OVERVIEW;
 	}
 
-	const groupCounts = buildGroupCounts(overviewData);
-	setDashboardCache(cacheKey, groupCounts);
-	return groupCounts;
+	const overview = {
+		groupCounts: buildGroupCounts(overviewData),
+		failures: overviewData.failures
+	};
+	setDashboardCache(cacheKey, overview);
+	return overview;
 }
 
 export const load: PageServerLoad = async ({ locals, parent, setHeaders }) => {
@@ -147,7 +150,7 @@ export const load: PageServerLoad = async ({ locals, parent, setHeaders }) => {
 		health: parentData.health,
 		adminReadiness,
 		streamed: {
-			groupCounts: fetchGroupCounts(locals, requestedCluster)
+			overview: fetchOverview(locals, requestedCluster)
 		}
 	};
 };

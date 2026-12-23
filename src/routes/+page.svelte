@@ -2,11 +2,12 @@
 	import { page } from '$app/state';
 	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import AdminOnboardingChecklist from '#lib/components/dashboard/AdminOnboardingChecklist.svelte';
-	import type { GroupCounts } from '#lib/types/dashboard.js';
+	import type { DashboardOverview } from '#lib/types/dashboard.js';
 	import type { AdminReadinessSummary } from '#lib/types/admin-readiness.js';
 	import DashboardHeader from '#lib/components/dashboard/DashboardHeader.svelte';
 	import ClusterConnectivityStatus from '#lib/components/dashboard/ClusterConnectivityStatus.svelte';
 	import ResourceGroupTotals from '#lib/components/dashboard/ResourceGroupTotals.svelte';
+	import NeedsAttention from '#lib/components/dashboard/NeedsAttention.svelte';
 	import InventoryArchitecture from '#lib/components/dashboard/InventoryArchitecture.svelte';
 	import SystemShortcuts from '#lib/components/dashboard/SystemShortcuts.svelte';
 	import { ArrowRight, TriangleAlert } from '@lucide/svelte';
@@ -20,7 +21,7 @@
 				error?: string;
 			};
 			streamed: {
-				groupCounts: Promise<GroupCounts>;
+				overview: Promise<DashboardOverview>;
 			};
 			adminReadiness?: AdminReadinessSummary;
 		};
@@ -56,9 +57,9 @@
 	<!-- Stats Grid -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-4">
 		<ClusterConnectivityStatus {isLoading} health={data.health} />
-		{#await data.streamed.groupCounts}
+		{#await data.streamed.overview}
 			<ResourceGroupTotals isLoading={true} groupCounts={{}} />
-		{:then groupCounts}
+		{:then { groupCounts }}
 			<ResourceGroupTotals isLoading={false} {groupCounts} />
 		{:catch}
 			<ResourceGroupTotals isLoading={false} groupCounts={{}} />
@@ -112,10 +113,19 @@
 		</div>
 	{/if}
 
+	{#await data.streamed.overview then { groupCounts, failures }}
+		<NeedsAttention
+			{failures}
+			total={Object.values(groupCounts).reduce((sum, { failed }) => sum + failed, 0)}
+		/>
+	{:catch}
+		<!-- The counts already say that they are not available. -->
+	{/await}
+
 	<!-- Resource Groups Section -->
-	{#await data.streamed.groupCounts}
+	{#await data.streamed.overview}
 		<InventoryArchitecture isLoading={true} groupCounts={{}} />
-	{:then groupCounts}
+	{:then { groupCounts }}
 		<InventoryArchitecture isLoading={false} {groupCounts} />
 	{:catch}
 		<InventoryArchitecture isLoading={false} groupCounts={{}} />

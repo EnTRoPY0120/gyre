@@ -53,8 +53,19 @@ beforeEach(() => {
 						status: { conditions: [{ status: 'True', type: 'Ready' }] }
 					},
 					{
-						metadata: { name: 'failed' },
-						status: { conditions: [{ status: 'True', type: 'Failed' }] }
+						metadata: { name: 'failed', namespace: 'apps' },
+						status: {
+							conditions: [
+								{ status: 'True', type: 'Stalled', reason: 'Stalled', message: 'gave up' },
+								{
+									status: 'False',
+									type: 'Ready',
+									reason: 'GitOperationFailed',
+									message: 'authentication required',
+									lastTransitionTime: '2026-12-23T08:00:00Z'
+								}
+							]
+						}
 					},
 					{ metadata: { name: 'reports-no-status' } }
 				],
@@ -236,6 +247,16 @@ describe('flux shared services', () => {
 				failed: 1,
 				suspended: 0,
 				unknown: 1
+			}
+		]);
+		expect(result.failures).toEqual([
+			{
+				kind: 'GitRepository',
+				namespace: 'apps',
+				name: 'failed',
+				reason: 'GitOperationFailed',
+				message: 'authentication required',
+				since: '2026-12-23T08:00:00Z'
 			}
 		]);
 	});
