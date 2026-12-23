@@ -202,7 +202,9 @@ If the error persists, check the user's role and RBAC policies in **Admin → Po
    kubectl --context=other-cluster get nodes
    ```
 
-4. Allow egress from Gyre to the remote API server. The chart's NetworkPolicy blocks it by default; add the remote endpoint (often TCP 443 or 6443) to `networkPolicy.egress.additionalRules`.
+4. If the error says that Gyre cannot use a field such as `exec` in a kubeconfig, upload one with the credentials in the file itself, such as a ServiceAccount token. This also applies to clusters added in older versions.
+
+5. Allow egress from Gyre to the remote API server. The chart's NetworkPolicy blocks it by default; add the remote endpoint (often TCP 443 or 6443) to `networkPolicy.egress.additionalRules`.
 
 ## Performance Issues
 

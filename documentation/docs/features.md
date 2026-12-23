@@ -99,7 +99,7 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 
 ### Cluster Management
 
-- Add clusters by uploading a kubeconfig in **Admin → Clusters**
+- Add clusters by uploading a kubeconfig in **Admin → Clusters**. Its current context needs its credentials in the file itself, such as a ServiceAccount token or embedded certificates (`kubectl config view --raw --flatten --minify`). Gyre refuses `exec` commands, file paths and auth providers other than `oidc`
 - Switch the active cluster in the UI
 - Dashboard and resource views show the active cluster
 - Cluster-specific RBAC

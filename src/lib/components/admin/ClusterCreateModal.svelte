@@ -140,7 +140,8 @@
 					{/if}
 				</div>
 				<p class="mt-1 text-xs text-muted-foreground">
-					Accepts kubeconfig in YAML or JSON format. The config will be encrypted before storage.
+					Accepts kubeconfig in YAML or JSON format. Tokens and certificates must be in the file itself:
+					Gyre refuses commands (<code>exec</code>) and file paths. The config will be encrypted before storage.
 				</p>
 			</div>
 

@@ -55,7 +55,7 @@ const RECOVERY_SUMMARIES: Record<string, ClusterRecoverySummary> = {
 		description:
 			'Gyre reached the cluster but authentication failed. Update the kubeconfig token, certificate, or service account credentials, then retest.',
 		guidance: [
-			'Replace expired or rotated tokens, client certificates, or exec credentials.',
+			'Replace expired or rotated tokens or client certificates.',
 			'Verify the kubeconfig still points at the intended user and context.'
 		],
 		actions: [
