@@ -210,6 +210,33 @@ async function checkManagedObjectsAccess() {
 	assert(!(await gyreCan('delete', 'jobs.batch')), 'managedObjects granted writes');
 }
 
+async function checkDiffPreviewAccess() {
+	assert(
+		!(await gyreCan('patch', 'deployments.apps')),
+		'Default ClusterRole can patch Deployments'
+	);
+
+	console.log('Enabling rbac.clusterRole.diffPreview and checking the ClusterRole.');
+	await run('helm', [
+		'upgrade',
+		'gyre',
+		'charts/gyre',
+		'--namespace',
+		NAMESPACE,
+		'--reuse-values',
+		'--set',
+		'rbac.clusterRole.diffPreview.enabled=true'
+	]);
+	await waitFor(
+		() => gyreCan('patch', 'deployments.apps'),
+		'diffPreview did not grant patch on Deployments',
+		30_000
+	);
+	assert(await gyreCan('patch', 'configmaps'), 'diffPreview did not grant patch on ConfigMaps');
+	assert(!(await gyreCan('create', 'deployments.apps')), 'diffPreview granted create');
+	assert(!(await gyreCan('patch', 'secrets')), 'diffPreview granted Secrets');
+}
+
 async function readAdminPassword() {
 	const { stdout } = await kubectl([
 		'get',
@@ -313,8 +340,9 @@ try {
 	portForward = startPortForward();
 	await useGyreLikeANewUser(password);
 	await checkManagedObjectsAccess();
+	await checkDiffPreviewAccess();
 	console.log(
-		'Chart quick start passed: install, admin Secret, port-forward, sign-in, API, form action and managed-objects RBAC.'
+		'Chart quick start passed: install, admin Secret, port-forward, sign-in, API, form action and opt-in RBAC.'
 	);
 } catch (error) {
 	exitCode = 1;

@@ -494,9 +494,18 @@ async function readGroupedResource(
 
 function getPreviewErrorMessage(err: unknown, { kind }: DesiredResourceComparison): string {
 	if (err instanceof k8s.ApiException && err.code === 403) {
-		return `Gyre is not allowed to preview changes to ${kind} resources. Its Kubernetes identity needs the "get" and "patch" permissions for them. A preview never changes the cluster.`;
+		return `Gyre is not allowed to preview changes to ${kind} resources. Its Kubernetes identity needs the "get" and "patch" permissions for them: see "Diff preview" in the Helm chart reference. A preview never changes the cluster.`;
 	}
 	return err instanceof Error ? err.message : String(err);
+}
+
+/** Server-side apply asks for "create", on top of "patch", only when the resource does not exist. */
+function isMissingWithoutCreatePermission(err: unknown): boolean {
+	return (
+		err instanceof k8s.ApiException &&
+		err.code === 403 &&
+		err.message.includes('cannot create resource')
+	);
 }
 
 async function compareDesiredResource(
@@ -519,6 +528,9 @@ async function compareDesiredResource(
 			live: live ? yaml.dump(cleanDiffObject(live)) : null
 		};
 	} catch (err) {
+		if (isMissingWithoutCreatePermission(err)) {
+			return { kind, name, namespace, desired: yaml.dump(desired), live: null };
+		}
 		logger.error(err, 'Error diffing resource', { kind, name });
 		return {
 			kind,

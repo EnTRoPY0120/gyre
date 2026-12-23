@@ -190,6 +190,24 @@ rules:
 {{- end }}
 {{- end }}
 
+{{- with .Values.rbac.clusterRole.diffPreview }}
+{{- if .enabled }}
+
+# Server-side dry runs for the Diff tab (Kubernetes has no dry-run-only permission)
+- apiGroups: ["apps"]
+  resources:
+    - deployments
+    - statefulsets
+    - daemonsets
+  verbs: ["patch"]
+- apiGroups: [""]
+  resources:
+    - services
+    - configmaps
+  verbs: ["patch"]
+{{- end }}
+{{- end }}
+
 {{- with .Values.rbac.clusterRole.rules }}
 # Additional custom rules
 {{- toYaml . | nindent 0 }}

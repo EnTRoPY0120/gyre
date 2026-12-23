@@ -156,6 +156,7 @@ The probes use the named container port `http`, which follows `service.targetPor
 | `rbac.clusterRole.rules`                         | Additional RBAC rules                                                                               | `[]`    |
 | `rbac.clusterRole.managedObjects.enabled`        | Read the objects Kustomizations and HelmReleases manage (see below)                                 | `false` |
 | `rbac.clusterRole.managedObjects.extraResources` | More kinds to read when `managedObjects.enabled` is on: a list of `{apiGroups, resources}`          | `[]`    |
+| `rbac.clusterRole.diffPreview.enabled`           | Let the Diff tab compare workloads, Services and ConfigMaps (see below)                             | `false` |
 
 With the default `readOnly: true`, creating, editing, deleting, reconciling, suspending, and resuming resources from the UI fail with `403 Permission denied`.
 
@@ -192,6 +193,34 @@ rbac:
 ```
 
 Anyone who can see a Kustomization or HelmRelease in Gyre can see the objects it manages, even in namespaces their Gyre policies do not cover. For remote clusters, the kubeconfig's own permissions decide what Gyre can read.
+
+### Diff preview
+
+The Diff tab of a Kustomization compares what Git describes with what runs in the cluster. For an exact answer, Gyre sends the Git version to Kubernetes as a server-side dry run, which saves nothing. Kubernetes still asks for the `patch` permission, so by default the tab says that Gyre is not allowed to preview these resources. `readOnly: false` does not change that, because it only covers Flux resources.
+
+`rbac.clusterRole.diffPreview.enabled: true` adds `patch` on Deployments, StatefulSets, DaemonSets, Services and ConfigMaps:
+
+```yaml
+rbac:
+  clusterRole:
+    diffPreview:
+      enabled: true
+```
+
+**This is a powerful permission.** Kubernetes has no permission for dry runs only, so `patch` also allows real edits, in every namespace. Anyone who takes over the Gyre pod or its ServiceAccount token could run code in your workloads and gain control of the cluster. Turn it on only if you would trust Gyre with `cluster-admin`.
+
+To compare other kinds, grant `get` and `patch` on them with `rbac.clusterRole.rules`:
+
+```yaml
+rbac:
+  clusterRole:
+    rules:
+      - apiGroups: ['networking.k8s.io']
+        resources: ['ingresses']
+        verbs: ['get', 'patch']
+```
+
+Gyre never compares Secrets. A resource that is in Git but not in the cluster shows as new. For remote clusters, the kubeconfig needs the same permissions.
 
 ## Admin Configuration
 
