@@ -14,7 +14,7 @@
 	<div class="rounded-lg border border-gray-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900">
 		<h3 class="mb-4 text-lg font-semibold text-gray-900 dark:text-zinc-100">Values From</h3>
 		<div class="flex flex-wrap gap-2">
-			{#each valuesFrom as source (source.name)}
+			{#each valuesFrom as source, index (index)}
 				<span
 					class="inline-flex items-center gap-1.5 rounded-md bg-yellow-100 px-2.5 py-1 text-xs font-medium text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300"
 				>

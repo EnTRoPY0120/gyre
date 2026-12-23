@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import {
-	coerceWizardFieldValue,
-	validateWizardField
-} from '../lib/components/wizards/field-validation.js';
+import { validateWizardField } from '../lib/components/wizards/field-validation.js';
+import { coerceWizardFieldValue } from '../lib/components/wizards/wizard-values.js';
 import { validateHelmReleaseResourceValues } from '../lib/components/wizards/helm-release-validation.js';
 import type { ResourceTemplate, TemplateField } from '../lib/templates/types.js';
 

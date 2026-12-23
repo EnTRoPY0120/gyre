@@ -13,7 +13,7 @@
 		item: { id: string; val: unknown };
 		itemFields: TemplateField[];
 		disabled?: boolean;
-		onUpdateField: (fieldName: string, value: unknown) => void;
+		onUpdateField: (path: string, value: unknown) => void;
 		onReferenceValueChange: (
 		field: TemplateField,
 		nextValue: string,
@@ -23,7 +23,7 @@
 
 </script>
 
-<div class="flex-1 rounded-lg border border-zinc-800 bg-zinc-950/30 p-4">
+<div class="flex-1 rounded-lg border border-border bg-muted/30 p-4">
 	<div class="grid gap-4 sm:grid-cols-2">
 		{#each itemFields as field}
 			<ArrayFieldObjectField

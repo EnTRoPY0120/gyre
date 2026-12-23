@@ -226,6 +226,7 @@ spec:
 					label: 'Match Labels',
 					path: 'matchLabels',
 					type: 'textarea',
+					format: 'string-map',
 					placeholder: 'role: frontend'
 				}
 			],

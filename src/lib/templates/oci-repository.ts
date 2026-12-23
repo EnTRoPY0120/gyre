@@ -171,25 +171,25 @@ spec:
 			}
 		},
 		{
-			name: 'layerSelector',
-			label: 'Layer Selector',
-			path: 'spec.layerSelector',
-			type: 'object',
+			name: 'layerMediaType',
+			label: 'Layer Media Type',
+			path: 'spec.layerSelector.mediaType',
+			type: 'string',
 			section: 'source',
-			objectFields: [
-				{ name: 'mediaType', label: 'Media Type', path: 'mediaType', type: 'string' },
-				{
-					name: 'operation',
-					label: 'Operation',
-					path: 'operation',
-					type: 'select',
-					options: [
-						{ label: 'Extract', value: 'extract' },
-						{ label: 'Copy', value: 'copy' }
-					]
-				}
+			placeholder: 'application/vnd.cncf.helm.chart.content.v1.tar+gzip',
+			description: 'Only use the first layer of this media type'
+		},
+		{
+			name: 'layerOperation',
+			label: 'Layer Operation',
+			path: 'spec.layerSelector.operation',
+			type: 'select',
+			section: 'source',
+			options: [
+				{ label: 'Extract', value: 'extract' },
+				{ label: 'Copy', value: 'copy' }
 			],
-			description: 'Select specific OCI layer to extract or copy'
+			description: 'Extract the layer, or copy it as it is'
 		},
 		{
 			name: 'interval',
@@ -289,38 +289,24 @@ spec:
 			description: 'Allow insecure connections (skip TLS verification)'
 		},
 		{
-			name: 'verify',
-			label: 'Verify',
-			path: 'spec.verify',
-			type: 'object',
+			name: 'verifyProvider',
+			label: 'Verification Provider',
+			path: 'spec.verify.provider',
+			type: 'select',
 			section: 'advanced',
-			objectFields: [
-				{
-					name: 'provider',
-					label: 'Provider',
-					path: 'provider',
-					type: 'select',
-					options: [
-						{ label: 'Cosign', value: 'cosign' },
-						{ label: 'Notation', value: 'notation' }
-					]
-				},
-				{
-					name: 'secretRef',
-					label: 'Secret',
-					path: 'secretRef',
-					type: 'object',
-					objectFields: [
-						{
-							name: 'name',
-							label: 'Secret Name',
-							path: 'name',
-							type: 'string'
-						}
-					]
-				}
+			options: [
+				{ label: 'Cosign', value: 'cosign' },
+				{ label: 'Notation', value: 'notation' }
 			],
-			description: 'Signature verification configuration'
+			description: 'Verify the signature of the artifact'
+		},
+		{
+			name: 'verifySecretRef',
+			label: 'Verification Secret',
+			path: 'spec.verify.secretRef.name',
+			type: 'string',
+			section: 'advanced',
+			description: 'Secret with the trusted public keys'
 		}
 	]
 };

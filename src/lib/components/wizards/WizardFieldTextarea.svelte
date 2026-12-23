@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { cn } from '#lib/utils.js';
 	import type { TemplateField } from '#lib/templates/index.js';
+	import { toWizardFieldText } from './wizard-values';
 
 	let {
 		field,
+		id = `field-${field.name}`,
 		value,
 		error,
 		onValueChange
 	}: {
 		field: TemplateField;
+		id?: string;
 		value: unknown;
 		error?: string;
 		onValueChange: (value: string) => void;
@@ -16,8 +19,8 @@
 </script>
 
 <textarea
-	id="field-{field.name}"
-	value={String(value ?? '')}
+	{id}
+	value={toWizardFieldText(value)}
 	oninput={(event) => onValueChange((event.currentTarget as HTMLTextAreaElement).value)}
 	placeholder={field.placeholder || field.description}
 	rows="4"

@@ -91,4 +91,46 @@ describe('ResourceWizard', () => {
 			expect(emptyPaths(posted[0])).toEqual([]);
 		}
 	);
+
+	test('creates structured values from the form', async () => {
+		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
+		const { target, posted } = renderWizard(template);
+		await tick();
+		for (const header of target.querySelectorAll<HTMLElement>('[aria-expanded="false"]')) {
+			header.click();
+		}
+		await tick();
+
+		const type = (selector: string, value: string) => {
+			const field = target.querySelector<HTMLInputElement>(selector)!;
+			field.value = value;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+			flushSync();
+		};
+		type('#field-name', 'my-release');
+		// Its limit has a field of its own, which is empty and must not remove this one.
+		type('#field-values', 'replicaCount: 3\nresources:\n  limits:\n    cpu: 500m');
+		type('#field-commonMetadataLabels', 'tier: 1');
+		const addEntry = [...target.querySelectorAll('button')].find((button) =>
+			button.textContent?.includes('Add Entry')
+		)!;
+		addEntry.click();
+		flushSync();
+		type('[id^="item-"][id$="-name"]', 'app-values');
+		target.querySelector<HTMLInputElement>('[id^="item-"][id$="-optional"]')!.click();
+		flushSync();
+
+		const create = [...target.querySelectorAll('button')].find(
+			(button) => button.textContent?.trim() === 'Create HelmRelease'
+		)!;
+		create.click();
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0]).toMatchObject({
+			spec: {
+				values: { replicaCount: 3, resources: { limits: { cpu: '500m' } } },
+				valuesFrom: [{ name: 'app-values', optional: true }],
+				commonMetadata: { labels: { tier: '1' } }
+			}
+		});
+	});
 });

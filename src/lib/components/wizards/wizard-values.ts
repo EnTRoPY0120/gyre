@@ -1,7 +1,18 @@
+import { parse, stringify } from 'yaml';
 import type { ResourceTemplate, TemplateField } from '#lib/templates/index.js';
-import { coerceWizardFieldValue } from './field-validation';
 
-export function getWizardValueAtPath(source: Record<string, unknown>, path: string): unknown {
+export function coerceWizardFieldValue(field: TemplateField, value: unknown): unknown {
+	if (field.type !== 'number') return value;
+	if (value === '' || value === null || value === undefined) return undefined;
+	if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+	if (typeof value === 'string') {
+		const parsedValue = Number(value);
+		return Number.isFinite(parsedValue) ? parsedValue : undefined;
+	}
+	return undefined;
+}
+
+export function getWizardValueAtPath(source: unknown, path: string): unknown {
 	let current: unknown = source;
 	for (const segment of path.split('.')) {
 		if (!current || typeof current !== 'object') return undefined;
@@ -10,13 +21,84 @@ export function getWizardValueAtPath(source: Record<string, unknown>, path: stri
 	return current;
 }
 
-function hasPopulatedValue(value: unknown): boolean {
-	return (
-		value !== undefined &&
-		value !== null &&
-		value !== '' &&
-		(!Array.isArray(value) || value.length > 0)
-	);
+type JsonMap = Record<string, unknown>;
+
+function isMap(value: unknown): value is JsonMap {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a value has nothing to write to the manifest. */
+export function isEmptyWizardValue(value: unknown): boolean {
+	if (Array.isArray(value)) return value.length === 0;
+	if (isMap(value)) return Object.keys(value).length === 0;
+	return value === undefined || value === null || value === '';
+}
+
+/** Copy a map with one value changed. An empty value is removed, along with maps it leaves empty. */
+export function withWizardValueAtPath(source: unknown, path: string, value: unknown): JsonMap {
+	const [key, ...rest] = path.split('.');
+	const copy = isMap(source) ? { ...source } : {};
+	const next = rest.length > 0 ? withWizardValueAtPath(copy[key], rest.join('.'), value) : value;
+	if (isEmptyWizardValue(next)) delete copy[key];
+	else copy[key] = next;
+	return copy;
+}
+
+/** The text to show for a value. Maps come from a manifest that was edited as YAML. */
+export function toWizardFieldText(value: unknown): string {
+	return isMap(value) ? stringify(value) : String(value ?? '');
+}
+
+/**
+ * Convert what the form holds to what belongs in the manifest: YAML text becomes a map, and blank
+ * list entries are dropped. Throws when the text is not YAML for a map.
+ */
+export function toManifestValue(field: TemplateField, value: unknown): unknown {
+	if (field.format && typeof value === 'string') {
+		if (value.trim() === '') return undefined;
+		const map = parse(value, field.format === 'string-map' ? { schema: 'failsafe' } : {});
+		if (!isMap(map)) throw new Error(`${field.label} must be YAML with one "key: value" per line`);
+		return map;
+	}
+	if (field.type === 'array' && Array.isArray(value)) {
+		return value
+			.map((item) =>
+				(field.arrayItemFields ?? []).reduce<unknown>(
+					(result, itemField) =>
+						withWizardValueAtPath(
+							result,
+							itemField.path,
+							toManifestValue(itemField, getWizardValueAtPath(item, itemField.path))
+						),
+					item
+				)
+			)
+			.filter((item) => !isEmptyWizardValue(item));
+	}
+	return value;
+}
+
+/**
+ * Whether the field sets a single value inside another field's YAML, such as the CPU limit inside
+ * the Helm values.
+ */
+export function isInsideYamlField(field: TemplateField, fields: TemplateField[]): boolean {
+	return fields.some(({ format, path }) => format && field.path.startsWith(`${path}.`));
+}
+
+/** Read a field from the manifest. A value that has a field of its own is only shown there. */
+function readFieldValue(field: TemplateField, fields: TemplateField[], source: JsonMap): unknown {
+	const value = coerceWizardFieldValue(field, getWizardValueAtPath(source, field.path));
+	if (!field.format || !isMap(value)) return value;
+
+	const prefix = `${field.path}.`;
+	const rest = fields
+		.filter(({ path }) => path.startsWith(prefix))
+		.reduce(
+			(map, { path }) => withWizardValueAtPath(map, path.slice(prefix.length), undefined),
+			value
+		);
+	return isEmptyWizardValue(rest) ? undefined : rest;
 }
 
 function getInitialFieldValue(
@@ -25,7 +107,7 @@ function getInitialFieldValue(
 	source: Record<string, unknown>,
 	defaultNamespace?: string
 ): unknown {
-	let value = coerceWizardFieldValue(field, getWizardValueAtPath(source, field.path));
+	let value = readFieldValue(field, fields, source);
 
 	if (field.name === 'namespace' && defaultNamespace) {
 		value = defaultNamespace;
@@ -77,7 +159,7 @@ export function mergeWizardFormValues(
 			continue;
 		}
 
-		values[field.name] = coerceWizardFieldValue(field, getWizardValueAtPath(source, field.path));
+		values[field.name] = readFieldValue(field, template.fields, source);
 	}
 
 	return values;
@@ -91,7 +173,7 @@ export function inferVirtualFieldValue(
 ): string | undefined {
 	for (const candidate of fields) {
 		if (candidate.virtual || candidate.showIf?.field !== field.name) continue;
-		if (!hasPopulatedValue(getWizardValueAtPath(source, candidate.path))) continue;
+		if (isEmptyWizardValue(getWizardValueAtPath(source, candidate.path))) continue;
 
 		const showIfValue = candidate.showIf.value;
 		return Array.isArray(showIfValue) ? showIfValue[0] : showIfValue;

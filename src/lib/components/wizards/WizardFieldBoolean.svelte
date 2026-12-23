@@ -3,10 +3,12 @@
 
 	let {
 		field,
+		id = `field-${field.name}`,
 		value,
 		onValueChange
 	}: {
 		field: TemplateField;
+		id?: string;
 		value: unknown;
 		onValueChange: (value: boolean) => void;
 	} = $props();
@@ -14,7 +16,7 @@
 
 <div class="flex items-center gap-2">
 	<input
-		id="field-{field.name}"
+		{id}
 		type="checkbox"
 		checked={Boolean(value)}
 		onchange={(event) => onValueChange((event.currentTarget as HTMLInputElement).checked)}

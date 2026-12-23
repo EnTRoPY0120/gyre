@@ -4,6 +4,9 @@
 	import ArrayFieldObjectSelect from './ArrayFieldObjectSelect.svelte';
 	import ArrayFieldObjectTextInput from './ArrayFieldObjectTextInput.svelte';
 	import type { ReferenceOption } from './reference-fetch';
+	import WizardFieldBoolean from './WizardFieldBoolean.svelte';
+	import WizardFieldTextarea from './WizardFieldTextarea.svelte';
+	import { getWizardValueAtPath } from './wizard-values';
 
 	let {
 		item,
@@ -15,7 +18,7 @@
 		item: { id: string; val: unknown };
 		field: TemplateField;
 		disabled?: boolean;
-		onUpdateField: (fieldName: string, value: unknown) => void;
+		onUpdateField: (path: string, value: unknown) => void;
 		onReferenceValueChange: (
 		field: TemplateField,
 		nextValue: string,
@@ -25,7 +28,7 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<label class="text-xs font-medium text-zinc-400" for="item-{item.id}-{field.name}">
+	<label class="text-xs font-medium text-muted-foreground" for="item-{item.id}-{field.name}">
 		{field.label}
 		{#if field.required}<span class="text-red-500">*</span>{/if}
 	</label>
@@ -38,6 +41,14 @@
 		/>
 	{:else if field.type === 'select'}
 		<ArrayFieldObjectSelect {item} {field} {disabled} onUpdateField={onUpdateField} />
+	{:else if field.type === 'textarea' || field.type === 'boolean'}
+		{@const Field = field.type === 'boolean' ? WizardFieldBoolean : WizardFieldTextarea}
+		<Field
+			id="item-{item.id}-{field.name}"
+			{field}
+			value={getWizardValueAtPath(item.val, field.path)}
+			onValueChange={(value: string | boolean) => onUpdateField(field.path, value)}
+		/>
 	{:else}
 		<ArrayFieldObjectTextInput {item} {field} {disabled} onUpdateField={onUpdateField} />
 	{/if}

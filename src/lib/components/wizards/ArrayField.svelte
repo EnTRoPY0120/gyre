@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
 	import type { ReferenceOption } from './reference-fetch';
 	import ArrayFieldObjectItem from './ArrayFieldObjectItem.svelte';
 	import type { TemplateField } from '#lib/templates/index.js';
+	import { withWizardValueAtPath } from './wizard-values';
 	import { synchronizeArrayFieldItems, type ArrayFieldItem } from './array-field-items';
 
 	let {
@@ -23,64 +25,53 @@
 		error?: string;
 	} = $props();
 
-	// Internal state with stable IDs for the each loop
+	const createId = () => Math.random().toString(36).substring(2, 11);
+	const toValues = (list: ArrayFieldItem[]) => list.map((item) => item.val);
+
+	// The value with stable IDs for the each loop
 	let items = $state<ArrayFieldItem[]>([]);
 
-	// Synchronize items with external value changes
-	$effect(() => {
-		const newItems = synchronizeArrayFieldItems(value, items, () =>
-			Math.random().toString(36).substring(2, 11)
-		);
-
-		if (JSON.stringify(newItems.map((i) => i.val)) !== JSON.stringify(items.map((i) => i.val))) {
-			items = newItems;
-		}
+	// Follow changes from outside. Edits here go through `setItems`, which updates both sides at
+	// once: with an effect in each direction, this one used to undo every edit.
+	$effect.pre(() => {
+		const incoming = value;
+		untrack(() => {
+			if (JSON.stringify(incoming) === JSON.stringify(toValues(items))) return;
+			items = synchronizeArrayFieldItems(incoming, items, createId);
+		});
 	});
 
-	// Synchronize value when items change
-	$effect(() => {
-		const newValues = items.map((i) => i.val);
-		if (JSON.stringify(newValues) !== JSON.stringify(value)) {
-			value = newValues;
-		}
-	});
+	function setItems(nextItems: ArrayFieldItem[]) {
+		items = nextItems;
+		value = toValues(nextItems);
+	}
 
 	function addItem() {
-		const id = Math.random().toString(36).substring(2, 11);
+		const id = createId();
 		if (itemType === 'string') {
-			items = [...items, { id, val: '' }];
+			setItems([...items, { id, val: '' }]);
 		} else {
-			const newItem: Record<string, unknown> = {};
+			let newItem: Record<string, unknown> = {};
 			itemFields.forEach((field) => {
 				if (field.default !== undefined) {
-					newItem[field.name] = field.default;
+					newItem = withWizardValueAtPath(newItem, field.path, field.default);
 				}
 			});
-			items = [...items, { id, val: newItem }];
+			setItems([...items, { id, val: newItem }]);
 		}
 	}
 
 	function removeItem(id: string) {
-		items = items.filter((i) => i.id !== id);
+		setItems(items.filter((i) => i.id !== id));
 	}
 
 	function updateItem(id: string, newValue: unknown) {
-		items = items.map((i) => (i.id === id ? { ...i, val: newValue } : i));
+		setItems(items.map((i) => (i.id === id ? { ...i, val: newValue } : i)));
 	}
 
-	function isRecord(val: unknown): val is Record<string, unknown> {
-		return typeof val === 'object' && val !== null && !Array.isArray(val);
-	}
-
-	function updateObjectItem(id: string, fieldName: string, newValue: unknown) {
-		items = items.map((i) => {
-			if (i.id === id) {
-				const item = { ...(isRecord(i.val) ? i.val : {}) };
-				item[fieldName] = newValue;
-				return { ...i, val: item };
-			}
-			return i;
-		});
+	function updateObjectItem(id: string, path: string, newValue: unknown) {
+		const item = items.find((candidate) => candidate.id === id);
+		if (item) updateItem(id, withWizardValueAtPath(item.val, path, newValue));
 	}
 
 	function handleReferenceValueChange(
@@ -89,9 +80,10 @@
 		nextValue: string,
 		selection?: ReferenceOption
 	) {
-		updateObjectItem(id, field.name, nextValue);
+		updateObjectItem(id, field.path, nextValue);
 		if (field.referenceNamespaceField && selection?.namespace !== undefined) {
-			updateObjectItem(id, field.referenceNamespaceField, selection.namespace);
+			const namespaceField = itemFields.find(({ name }) => name === field.referenceNamespaceField);
+			if (namespaceField) updateObjectItem(id, namespaceField.path, selection.namespace);
 		}
 	}
 </script>
@@ -116,7 +108,7 @@
 					{item}
 					{itemFields}
 					{disabled}
-					onUpdateField={(fieldName, newValue) => updateObjectItem(item.id, fieldName, newValue)}
+					onUpdateField={(path, newValue) => updateObjectItem(item.id, path, newValue)}
 					onReferenceValueChange={(field, nextValue, selection) =>
 						handleReferenceValueChange(item.id, field, nextValue, selection)}
 				/>
