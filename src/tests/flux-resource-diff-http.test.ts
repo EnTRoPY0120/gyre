@@ -186,6 +186,7 @@ beforeEach(async () => {
 							conditions: [{ type: 'Ready', status: 'True' }],
 							artifact: {
 								url: artifactUrl,
+								revision: 'main@sha1:abc',
 								path: 'gitrepository/flux-system/source/abc.tar.gz'
 							}
 						}
@@ -321,6 +322,9 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 
 		status = { conditions: [{ ...ready, observedGeneration: 2 }] };
 		await expect(runDiff()).resolves.toMatchObject({ skippedSecrets: 1 });
+
+		status = { ...status, lastAppliedRevision: 'main@sha1:older' };
+		await expect(runDiff()).rejects.toMatchObject({ status: 403 });
 
 		spec = { sourceRef: { kind: 'GitRepository', name: 'source', namespace: 'team-b/x-dev' } };
 		await expect(runDiff()).rejects.toMatchObject({ status: 400 });

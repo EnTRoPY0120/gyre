@@ -647,21 +647,29 @@ function isApplied({ metadata, status }: FluxResource): boolean {
 }
 
 /**
- * A source in another namespace needs read access there. Once Flux applied it for this
- * Kustomization, its content is visible to everyone who can see the Kustomization anyway.
+ * A source in another namespace needs read access there. The version that Flux applied for this
+ * Kustomization is the exception: everyone who can see the Kustomization sees its content anyway.
  */
-async function assertSourceReadable(
+async function readSource(
 	kustomization: FluxResource,
 	{ kind, name }: SourceRef,
 	sourceNamespace: string,
-	canRead: CanReadObject
-): Promise<void> {
+	canRead: CanReadObject,
+	getSource: () => Promise<FluxResource>
+): Promise<FluxResource> {
 	validateK8sName(name);
 	validateK8sNamespace(sourceNamespace);
-	if (sourceNamespace === kustomization.metadata.namespace || isApplied(kustomization)) return;
-	if (await canRead(kind, sourceNamespace)) return;
+	const isReadable =
+		sourceNamespace === kustomization.metadata.namespace || (await canRead(kind, sourceNamespace));
+	if (isReadable) return getSource();
+
+	const appliedRevision = kustomization.status?.lastAppliedRevision;
+	if (appliedRevision && isApplied(kustomization)) {
+		const source = await getSource();
+		if (source.status?.artifact?.revision === appliedRevision) return source;
+	}
 	throw error(403, {
-		message: `This Kustomization uses ${kind} "${name}" from namespace "${sourceNamespace}". Flux has not applied it, and you may not read that namespace.`,
+		message: `This Kustomization uses ${kind} "${name}" from namespace "${sourceNamespace}". Flux has not applied its current version, and you may not read that namespace.`,
 		code: 'Forbidden'
 	});
 }
@@ -693,15 +701,20 @@ export async function runFluxResourceDiff({
 	}
 	const currentRevision = kustomization.status?.lastAppliedRevision;
 	const sourceNamespace = sourceRef.namespace || namespace;
-	await assertSourceReadable(kustomization, sourceRef, sourceNamespace, canRead);
-
-	const source = (await getFluxResource(
-		sourceRef.kind as FluxResourceType,
+	const source = await readSource(
+		kustomization,
+		sourceRef,
 		sourceNamespace,
-		sourceRef.name,
-		clusterId,
-		reqCache
-	)) as FluxResource;
+		canRead,
+		async () =>
+			(await getFluxResource(
+				sourceRef.kind as FluxResourceType,
+				sourceNamespace,
+				sourceRef.name,
+				clusterId,
+				reqCache
+			)) as FluxResource
+	);
 	const trustedArtifactUrl = assertReadySourceArtifact(source, sourceRef, fluxNamespace);
 	const tempDir = await mkdtemp(join(tmpdir(), 'gyre-diff-'));
 

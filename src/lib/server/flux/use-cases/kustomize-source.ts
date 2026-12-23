@@ -124,7 +124,8 @@ const CONTENT_FIELDS = new Set([
 	'labels',
 	'literals',
 	'metadata',
-	'patch'
+	'patch',
+	'sourceValue'
 ]);
 
 function collectStrings(value: unknown): string[] {

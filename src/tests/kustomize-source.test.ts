@@ -79,7 +79,7 @@ describe('assertLocalBuild', () => {
 				configMapGenerator: [{ files: ['a=local.txt'], literals: ['url=https://host'] }],
 				commonAnnotations: { docs: 'https://host' },
 				patches: [{ target: { kind: 'Ingress' }, patch: 'https://host' }],
-				replacements: [{ targets: [{ options: { delimiter: '/' } }] }]
+				replacements: [{ sourceValue: 'https://host', targets: [{ options: { delimiter: '/' } }] }]
 			}),
 			'app/app.yaml': 'kind: ConfigMap\ndata:\n  url: https://host\n',
 			'app/local.txt': 'https://host "\\x41',
