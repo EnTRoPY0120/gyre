@@ -60,6 +60,32 @@ spec:
 		expect(result).toContain('Missing required spec field: "sourceRef"');
 	});
 
+	test('leaves chart values alone and only warns about unknown types', () => {
+		const release = `apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: app
+spec:
+  interval: 5m
+  chart: {}
+  values:
+    timeout: 300
+    force: "yes"`;
+		expect(validateFluxYaml(release, severity)).toEqual([]);
+
+		const receiver = `apiVersion: notification.toolkit.fluxcd.io/v1
+kind: Receiver
+metadata:
+  name: hook
+spec:
+  type: from-a-newer-flux
+  events: []
+  resources: []`;
+		expect(validateFluxYaml(receiver, severity).map((marker) => marker.severity)).toEqual([
+			severity.Warning
+		]);
+	});
+
 	test('ignores unknown kinds and syntactically invalid YAML', () => {
 		expect(messages('kind: Deployment\nmetadata: {}')).toEqual([]);
 		expect(messages('kind: Kustomization\nmetadata: [')).toEqual([]);

@@ -1,5 +1,6 @@
 import { isMap, YAMLError, type Document } from 'yaml';
 import type { TemplateField } from '#lib/templates/index.js';
+import { isEmptyWizardValue } from './wizard-values';
 
 export type WizardYamlDocument = Pick<Document, 'deleteIn' | 'getIn' | 'hasIn'>;
 
@@ -22,15 +23,6 @@ export function deleteWizardYamlPath(doc: WizardYamlDocument, path: string[]): v
 	}
 }
 
-function isEmptyFieldValue(value: unknown): boolean {
-	return (
-		value === undefined ||
-		value === null ||
-		value === '' ||
-		(Array.isArray(value) && value.length === 0)
-	);
-}
-
 /**
  * Leave unset fields out of the manifest. Writing them as `null` or as an empty parent such as
  * `secretRef: {}` makes the API server reject the resource.
@@ -45,7 +37,7 @@ export function removeEmptyWizardFieldValue(
 		deleteWizardYamlPath(doc, path.slice(0, -1));
 		return true;
 	}
-	if (!isEmptyFieldValue(value)) return false;
+	if (!isEmptyWizardValue(value)) return false;
 	// Keep a cleared required field in place; validation blocks submitting it.
 	if (field.required && value !== undefined) return false;
 

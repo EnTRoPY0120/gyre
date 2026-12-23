@@ -16,7 +16,12 @@ export interface TemplateField {
 	name: string;
 	label: string;
 	path: string; // JSON path or similar to update the YAML
-	type: 'string' | 'number' | 'boolean' | 'select' | 'duration' | 'textarea' | 'array' | 'object';
+	type: 'string' | 'number' | 'boolean' | 'select' | 'duration' | 'textarea' | 'array';
+	/**
+	 * The text is YAML for a map and is written to the manifest as one, not as a string. In a
+	 * `string-map`, such as labels, every value stays a string: `true` and `1.10` too.
+	 */
+	format?: 'yaml' | 'string-map';
 	default?: string | number | boolean | unknown[];
 	options?: { label: string; value: string }[];
 	required?: boolean;
@@ -35,7 +40,6 @@ export interface TemplateField {
 	};
 	arrayItemType?: 'string' | 'object'; // For array fields
 	arrayItemFields?: TemplateField[]; // For object array items
-	objectFields?: TemplateField[]; // For object fields
 	helpText?: string; // Detailed help text for the field
 	docsUrl?: string; // Link to FluxCD documentation
 	virtual?: boolean; // UI-only field, do not persist to YAML

@@ -236,6 +236,7 @@ spec:
 			label: 'Values',
 			path: 'spec.values',
 			type: 'textarea',
+			format: 'yaml',
 			section: 'release',
 			placeholder: 'replicaCount: 3\nimage:\n  tag: v1.0.0',
 			description:
@@ -312,6 +313,7 @@ spec:
 			label: 'Common Labels',
 			path: 'spec.commonMetadata.labels',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'release',
 			placeholder: 'app: my-app',
 			description:
@@ -322,6 +324,7 @@ spec:
 			label: 'Common Annotations',
 			path: 'spec.commonMetadata.annotations',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'release',
 			placeholder: 'team: frontend',
 			description: 'Annotations to apply to all resources'
@@ -525,6 +528,7 @@ spec:
 					label: 'Kustomize Config',
 					path: 'kustomize',
 					type: 'textarea',
+					format: 'yaml',
 					placeholder: 'patches:\n  - target:\n      group: apps'
 				}
 			],

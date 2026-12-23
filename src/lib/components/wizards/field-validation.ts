@@ -1,15 +1,5 @@
 import type { TemplateField } from '#lib/templates/index.js';
-
-export function coerceWizardFieldValue(field: TemplateField, value: unknown): unknown {
-	if (field.type !== 'number') return value;
-	if (value === '' || value === null || value === undefined) return undefined;
-	if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-	if (typeof value === 'string') {
-		const parsedValue = Number(value);
-		return Number.isFinite(parsedValue) ? parsedValue : undefined;
-	}
-	return undefined;
-}
+import { getWizardValueAtPath, isEmptyWizardValue, toManifestValue } from './wizard-values';
 
 function validatePattern(field: TemplateField, value: string): string | null {
 	const pattern = field.validation?.pattern;
@@ -39,6 +29,28 @@ function validateNumberRange(field: TemplateField, value: number): string | null
 	return null;
 }
 
+function validateYaml(field: TemplateField, value: unknown): string | null {
+	try {
+		toManifestValue(field, value);
+		return null;
+	} catch {
+		return `${field.label} must be YAML with one "key: value" per line`;
+	}
+}
+
+function validateItems(field: TemplateField, items: unknown[]): string | null {
+	for (const [index, item] of items.entries()) {
+		// An entry that was added but not filled in is left out of the manifest.
+		if (isEmptyWizardValue(item)) continue;
+		for (const itemField of field.arrayItemFields ?? []) {
+			const value = getWizardValueAtPath(item, itemField.path);
+			const error = validateWizardField(itemField, value, true);
+			if (error) return `Entry ${index + 1}: ${error}`;
+		}
+	}
+	return null;
+}
+
 export function validateWizardField(
 	field: TemplateField,
 	value: unknown,
@@ -49,6 +61,8 @@ export function validateWizardField(
 		return `${field.label} is required`;
 	}
 	if (!value) return null;
+	if (field.format) return validateYaml(field, value);
+	if (field.arrayItemFields && Array.isArray(value)) return validateItems(field, value);
 
 	if (field.validation?.pattern && typeof value === 'string') {
 		const patternError = validatePattern(field, value);

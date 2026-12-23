@@ -3,7 +3,8 @@ import {
 	buildWizardFormValues,
 	getWizardValueAtPath,
 	inferVirtualFieldValue,
-	mergeWizardFormValues
+	mergeWizardFormValues,
+	toManifestValue
 } from '../lib/components/wizards/wizard-values.js';
 import {
 	getWizardYamlError,
@@ -150,5 +151,65 @@ describe('wizard YAML policies', () => {
 		expect(
 			removeEmptyWizardFieldValue(doc, field('name', 'metadata.name', { required: true }), '')
 		).toBe(false);
+	});
+});
+
+describe('structured fields', () => {
+	const values: TemplateField = {
+		name: 'values',
+		label: 'Values',
+		path: 'spec.values',
+		type: 'textarea',
+		format: 'yaml'
+	};
+
+	test('turns YAML text into a map, and keeps every value of a string map a string', () => {
+		expect(toManifestValue(values, 'replicas: 3\nimage:\n  tag: v1')).toEqual({
+			replicas: 3,
+			image: { tag: 'v1' }
+		});
+		expect(toManifestValue({ ...values, format: 'string-map' }, 'on: true\nv: 1.10')).toEqual({
+			on: 'true',
+			v: '1.10'
+		});
+		expect(toManifestValue(values, ' ')).toBeUndefined();
+		expect(() => toManifestValue(values, 'just text')).toThrow('must be YAML');
+	});
+
+	test('writes list entries to their paths and drops what was left blank', () => {
+		const include: TemplateField = {
+			name: 'include',
+			label: 'Include',
+			path: 'spec.include',
+			type: 'array',
+			arrayItemType: 'object',
+			arrayItemFields: [
+				{ name: 'repository', label: 'Repository', path: 'repository.name', type: 'string' },
+				{ name: 'target', label: 'Target', path: 'target', type: 'textarea', format: 'yaml' }
+			]
+		};
+		expect(
+			toManifestValue(include, [
+				{ repository: { name: 'shared' }, target: 'kind: Deployment', fromPath: './kept' },
+				{ repository: { name: '' } },
+				{}
+			])
+		).toEqual([
+			{ repository: { name: 'shared' }, target: { kind: 'Deployment' }, fromPath: './kept' }
+		]);
+	});
+
+	test('shows a value that has its own field only there', () => {
+		const cpu: TemplateField = {
+			name: 'cpu',
+			label: 'CPU',
+			path: 'spec.values.resources.limits.cpu',
+			type: 'string'
+		};
+		const source = { spec: { values: { replicas: 3, resources: { limits: { cpu: '1' } } } } };
+		expect(mergeWizardFormValues({ ...template, fields: [values, cpu] }, source, {})).toEqual({
+			values: { replicas: 3 },
+			cpu: '1'
+		});
 	});
 });

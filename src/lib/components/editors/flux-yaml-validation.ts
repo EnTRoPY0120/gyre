@@ -3,6 +3,7 @@ import type { Pair, Scalar, YAMLMap } from 'yaml';
 import type * as Monaco from 'monaco-editor';
 import {
 	DURATION_PATTERN,
+	FREE_FORM_SPEC_FIELDS,
 	KIND_API_VERSIONS,
 	KIND_REQUIRED_SPEC,
 	KIND_SPEC_ENUMS,
@@ -133,7 +134,8 @@ function validateEnumField(
 	fieldPath: string,
 	content: string,
 	markers: Monaco.editor.IMarkerData[],
-	errorSeverity: number
+	errorSeverity: number,
+	warnSeverity: number
 ): void {
 	const enumValues = KIND_SPEC_ENUMS[`${kind}.${fieldPath}`];
 	if (!enumValues) return;
@@ -155,8 +157,9 @@ function validateEnumField(
 			scalarMarker(
 				content,
 				item.value,
-				`"${value}" is not a valid value for "${key}". Valid values: ${enumValues.join(', ')}`,
-				errorSeverity
+				`"${value}" is not a known value for "${key}". Known values: ${enumValues.join(', ')}`,
+				// Only a warning, because errors block saving and newer Flux versions add values.
+				warnSeverity
 			)
 		);
 	}
@@ -169,11 +172,12 @@ function validateSpecField(
 	fieldPath: string,
 	content: string,
 	markers: Monaco.editor.IMarkerData[],
-	errorSeverity: number
+	errorSeverity: number,
+	warnSeverity: number
 ): void {
 	validateBooleanField(item, key, content, markers, errorSeverity);
 	validateDurationField(item, key, content, markers, errorSeverity);
-	validateEnumField(item, key, kind, fieldPath, content, markers, errorSeverity);
+	validateEnumField(item, key, kind, fieldPath, content, markers, errorSeverity, warnSeverity);
 }
 
 function validateSpecItem(
@@ -190,9 +194,9 @@ function validateSpecItem(
 
 	const key = String(item.key.value);
 	const fieldPath = parentPath ? `${parentPath}.${key}` : key;
-	validateSpecField(item, key, kind, fieldPath, content, markers, errorSeverity);
+	validateSpecField(item, key, kind, fieldPath, content, markers, errorSeverity, warnSeverity);
 
-	if (isMap(item.value)) {
+	if (isMap(item.value) && !FREE_FORM_SPEC_FIELDS.has(key)) {
 		validateSpecMap(
 			item.value,
 			kind,

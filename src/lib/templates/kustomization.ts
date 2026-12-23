@@ -397,6 +397,7 @@ spec:
 					label: 'Target',
 					path: 'target',
 					type: 'textarea',
+					format: 'string-map',
 					placeholder: 'group: apps\nversion: v1\nkind: Deployment\nname: my-app'
 				},
 				{
@@ -433,6 +434,7 @@ spec:
 			label: 'Common Labels',
 			path: 'spec.commonMetadata.labels',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'customization',
 			placeholder: 'app: my-app\nenv: prod',
 			description: 'Labels to apply to all resources (YAML format)'
@@ -442,6 +444,7 @@ spec:
 			label: 'Common Annotations',
 			path: 'spec.commonMetadata.annotations',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'customization',
 			placeholder: 'team: frontend',
 			description: 'Annotations to apply to all resources (YAML format)'
@@ -469,6 +472,7 @@ spec:
 			label: 'Variable Substitution',
 			path: 'spec.postBuild.substitute',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'customization',
 			placeholder: 'cluster_name: prod-cluster',
 			description:

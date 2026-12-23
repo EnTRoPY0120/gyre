@@ -47,6 +47,7 @@ export const KIND_SPEC_ENUMS: Readonly<Record<string, readonly string[]>> = {
 		'discord',
 		'msteams',
 		'googlechat',
+		'googlepubsub',
 		'telegram',
 		'matrix',
 		'lark',
@@ -71,14 +72,17 @@ export const KIND_SPEC_ENUMS: Readonly<Record<string, readonly string[]>> = {
 	],
 	'Receiver.type': [
 		'generic',
+		'generic-hmac',
 		'github',
 		'gitlab',
 		'bitbucket',
 		'harbor',
+		'dockerhub',
 		'quay',
 		'gcr',
 		'nexus',
-		'acr'
+		'acr',
+		'cdevents'
 	],
 	'HelmRepository.type': ['default', 'oci'],
 	'Kustomization.decryption.provider': ['sops'],
@@ -103,6 +107,16 @@ export const SPEC_DURATION_FIELDS: ReadonlySet<string> = new Set([
 	'retryInterval',
 	'pollInterval',
 	'ttl'
+]);
+
+/** Spec fields that hold the user's own keys, which can have the same name as a Flux field. */
+export const FREE_FORM_SPEC_FIELDS: ReadonlySet<string> = new Set([
+	'values',
+	'substitute',
+	'labels',
+	'annotations',
+	'matchLabels',
+	'eventMetadata'
 ]);
 
 /** Duration string pattern: one or more number+unit segments (Go time.Duration format). */

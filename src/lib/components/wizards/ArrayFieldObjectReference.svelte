@@ -2,6 +2,7 @@
 	import type { TemplateField } from '#lib/templates/index.js';
 	import ReferenceField from './ReferenceField.svelte';
 	import type { ReferenceOption } from './reference-fetch';
+	import { getWizardValueAtPath } from './wizard-values';
 
 	let {
 		item,
@@ -26,7 +27,7 @@
 
 <ReferenceField
 	id="item-{item.id}-{field.name}"
-	value={String(isRecord(item.val) ? (item.val[field.name] ?? '') : '')}
+	value={String(getWizardValueAtPath(item.val, field.path) ?? '')}
 	onValueChange={(nextValue, selection) => onReferenceValueChange(field, nextValue, selection)}
 	referenceType={field.referenceType}
 	referenceTypeField={field.referenceTypeField}

@@ -136,56 +136,38 @@ spec:
 			description: 'Bucket region'
 		},
 		{
-			name: 'sts',
-			label: 'STS Configuration',
-			path: 'spec.sts',
-			type: 'object',
+			name: 'stsProvider',
+			label: 'STS Provider',
+			path: 'spec.sts.provider',
+			type: 'string',
 			section: 'bucket',
-			objectFields: [
-				{
-					name: 'provider',
-					label: 'Provider',
-					path: 'provider',
-					type: 'string',
-					required: true
-				},
-				{
-					name: 'endpoint',
-					label: 'Endpoint',
-					path: 'endpoint',
-					type: 'string',
-					required: true
-				},
-				{
-					name: 'secretRef',
-					label: 'Secret',
-					path: 'secretRef',
-					type: 'object',
-					objectFields: [
-						{
-							name: 'name',
-							label: 'Secret Name',
-							path: 'name',
-							type: 'string'
-						}
-					]
-				},
-				{
-					name: 'certSecretRef',
-					label: 'TLS Secret',
-					path: 'certSecretRef',
-					type: 'object',
-					objectFields: [
-						{
-							name: 'name',
-							label: 'Secret Name',
-							path: 'name',
-							type: 'string'
-						}
-					]
-				}
-			],
-			description: 'Security Token Service configuration'
+			placeholder: 'aws or ldap',
+			description: 'Security Token Service that issues temporary credentials'
+		},
+		{
+			name: 'stsEndpoint',
+			label: 'STS Endpoint',
+			path: 'spec.sts.endpoint',
+			type: 'string',
+			section: 'bucket',
+			placeholder: 'https://sts.amazonaws.com',
+			description: 'Required when an STS provider is set'
+		},
+		{
+			name: 'stsSecretRef',
+			label: 'STS Secret',
+			path: 'spec.sts.secretRef.name',
+			type: 'string',
+			section: 'bucket',
+			description: 'Secret with the LDAP credentials for STS'
+		},
+		{
+			name: 'stsCertSecretRef',
+			label: 'STS TLS Secret',
+			path: 'spec.sts.certSecretRef.name',
+			type: 'string',
+			section: 'bucket',
+			description: 'Secret with the TLS certificates for the STS endpoint'
 		},
 		{
 			name: 'interval',

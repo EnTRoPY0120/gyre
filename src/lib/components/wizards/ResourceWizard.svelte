@@ -8,13 +8,17 @@
 	import { logger } from '#lib/utils/logger.js';
 	import { parse, parseDocument } from 'yaml';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
-	import { coerceWizardFieldValue, validateWizardField } from './field-validation';
+	import { validateWizardField } from './field-validation';
 	import { validateHelmReleaseResourceValues as validateWizardHelmReleaseResourceValues } from './helm-release-validation';
 	import { createResourceFromWizard, getWizardResourceRedirect } from './resource-submit';
-import {
-	buildWizardFormValues,
-	mergeWizardFormValues
-} from './wizard-values';
+	import {
+		buildWizardFormValues,
+		coerceWizardFieldValue,
+		isEmptyWizardValue,
+		isInsideYamlField,
+		mergeWizardFormValues,
+		toManifestValue
+	} from './wizard-values';
 import {
 		deleteWizardYamlPath,
 		getWizardYamlError,
@@ -123,10 +127,18 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	function applyFieldToYaml(doc: ReturnType<typeof parseDocument>, field: TemplateField) {
 		if (field.virtual || removeHiddenField(doc, field)) return;
 
-		const value = coerceFieldValue(field, formValues[field.name]);
+		let value: unknown;
+		try {
+			value = toManifestValue(field, coerceFieldValue(field, formValues[field.name]));
+		} catch {
+			// Not valid yet. The field shows the error, and the preview keeps the last valid value.
+			return;
+		}
+		// The YAML around it has just been written afresh, so an unset value has nothing to remove.
+		if (isEmptyWizardValue(value) && isInsideYamlField(field, template.fields)) return;
 		if (removeEmptyFieldValue(doc, field, value)) return;
 
-		doc.setIn(field.path.split('.'), value);
+		doc.setIn(field.path.split('.'), doc.createNode(value));
 	}
 
 	function removeHiddenField(doc: ReturnType<typeof parseDocument>, field: TemplateField): boolean {

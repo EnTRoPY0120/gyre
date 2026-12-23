@@ -48,7 +48,7 @@
 	<WizardFieldTextarea {field} {value} {error} onValueChange={setValue} />
 {:else if field.type === 'array'}
 	<ArrayField
-		bind:value={getArrayValue, updateValue}
+		bind:value={getArrayValue, setValue}
 		itemType={field.arrayItemType || 'string'}
 		itemFields={field.arrayItemFields || []}
 		placeholder={field.placeholder}

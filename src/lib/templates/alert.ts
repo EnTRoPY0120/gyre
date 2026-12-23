@@ -165,6 +165,7 @@ spec:
 			label: 'Event Metadata',
 			path: 'spec.eventMetadata',
 			type: 'textarea',
+			format: 'string-map',
 			section: 'advanced',
 			placeholder: 'cluster: prod-1\nenv: production',
 			description: 'Additional metadata to include in alerts (YAML format)'
