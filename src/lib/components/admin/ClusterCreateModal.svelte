@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 
@@ -56,9 +57,9 @@
 	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="h-full w-full overflow-y-auto border border-slate-700 bg-slate-800 p-6 shadow-2xl sm:h-auto sm:max-w-2xl sm:rounded-xl"
+		class="h-full w-full overflow-y-auto border border-border bg-card p-6 shadow-2xl sm:h-auto sm:max-w-2xl sm:rounded-xl"
 	>
-		<h2 id="create-cluster-title" class="mb-4 text-xl font-bold text-white">Add New Cluster</h2>
+		<h2 id="create-cluster-title" class="mb-4 text-xl font-bold text-foreground">Add New Cluster</h2>
 
 		<form
 			method="POST"
@@ -68,6 +69,8 @@
 					if (result.type === 'success') {
 						onClose();
 						await refreshAll();
+					} else {
+						await reportActionFailure(result);
 					}
 				};
 			}}
@@ -76,7 +79,7 @@
 			<input type="hidden" name="_csrf" value={getCsrfToken()} />
 			<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 				<div>
-					<label for="clusterName" class="mb-1 block text-sm font-medium text-slate-300">Cluster Name</label>
+					<label for="clusterName" class="mb-1 block text-sm font-medium text-foreground/80">Cluster Name</label>
 					<input
 						type="text"
 						id="clusterName"
@@ -85,12 +88,12 @@
 						oninput={(event) => onClusterChange('name', event.currentTarget.value)}
 						required
 						minlength="3"
-						class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none"
+						class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-amber-500 focus:outline-none"
 						placeholder="e.g., Production"
 					/>
 				</div>
 				<div>
-					<label for="clusterDescription" class="mb-1 block text-sm font-medium text-slate-300"
+					<label for="clusterDescription" class="mb-1 block text-sm font-medium text-foreground/80"
 						>Description (optional)</label
 					>
 					<input
@@ -99,18 +102,18 @@
 						name="description"
 						value={newCluster.description}
 						oninput={(event) => onClusterChange('description', event.currentTarget.value)}
-						class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none"
+						class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-amber-500 focus:outline-none"
 						placeholder="e.g., Main production cluster"
 					/>
 				</div>
 			</div>
 
 			<div>
-				<label for="kubeconfig" class="mb-1 block text-sm font-medium text-slate-300">Kubeconfig</label>
+				<label for="kubeconfig" class="mb-1 block text-sm font-medium text-foreground/80">Kubeconfig</label>
 				<div
 					class="relative rounded-lg border-2 border-dashed {isDragging
 						? 'border-amber-500 bg-amber-500/10'
-						: 'border-slate-600'} transition-colors"
+						: 'border-border'} transition-colors"
 					role="region"
 					aria-label="Kubeconfig drop zone"
 					ondrop={handleDrop}
@@ -127,23 +130,23 @@
 						oninput={(event) => onKubeconfigChange(event.currentTarget.value)}
 						required
 						rows="10"
-						class="w-full resize-none rounded-lg border-0 bg-slate-700/50 px-3 py-2 font-mono text-xs text-white placeholder-slate-400 focus:ring-0"
+						class="w-full resize-none rounded-lg border-0 bg-muted px-3 py-2 font-mono text-xs text-foreground placeholder:text-muted-foreground focus:ring-0"
 						placeholder="Paste your kubeconfig YAML or JSON here...&#10;&#10;You can also drag and drop a .json, .yaml, or .yml file here."
 					></textarea>
 					{#if isDragging}
-						<div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-800/80">
-							<p class="text-lg font-medium text-amber-400">Drop file here</p>
+						<div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-card">
+							<p class="text-lg font-medium text-amber-700 dark:text-amber-400">Drop file here</p>
 						</div>
 					{/if}
 				</div>
-				<p class="mt-1 text-xs text-slate-500">
+				<p class="mt-1 text-xs text-muted-foreground">
 					Accepts kubeconfig in YAML or JSON format. The config will be encrypted before storage.
 				</p>
 			</div>
 
 			<div class="rounded-lg border border-blue-500/30 bg-blue-500/10 p-3">
 				<div class="flex items-start gap-2">
-					<svg class="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+					<svg class="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-700 dark:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 						<path
 							stroke-linecap="round"
 							stroke-linejoin="round"
@@ -151,7 +154,7 @@
 							d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
 						/>
 					</svg>
-					<p class="text-xs text-blue-300">
+					<p class="text-xs text-blue-800 dark:text-blue-300">
 						<strong>Security Note:</strong> Your kubeconfig will be encrypted using AES-256-GCM before being
 						stored in the database. Only Gyre can decrypt it using the instance-specific encryption key.
 					</p>

@@ -46,7 +46,7 @@
 
 	function handleSearch(value: string) {
 		searchValue = value;
-		goto(buildAdminSearchUrl(value));
+		goto(buildAdminSearchUrl(value), { replace: true, reset: false });
 	}
 
 	function handlePageChange(newOffset: number) {
@@ -88,26 +88,26 @@
 	function getRoleBadgeColor(role: string) {
 		switch (role) {
 			case 'admin':
-				return 'bg-red-500/20 text-red-400 border-red-500/30';
+				return 'bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30';
 			case 'editor':
-				return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+				return 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30';
 			case 'viewer':
-				return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+				return 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
 			default:
-				return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+				return 'bg-muted text-muted-foreground border-border';
 		}
 	}
 
 	function getActionBadgeColor(action: string) {
 		switch (action) {
 			case 'admin':
-				return 'bg-purple-500/20 text-purple-400 border-purple-500/30';
+				return 'bg-purple-500/20 text-purple-700 dark:text-purple-400 border-purple-500/30';
 			case 'write':
-				return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+				return 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30';
 			case 'read':
-				return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
+				return 'bg-blue-500/20 text-blue-700 dark:text-blue-400 border-blue-500/30';
 			default:
-				return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+				return 'bg-muted text-muted-foreground border-border';
 		}
 	}
 
@@ -129,7 +129,7 @@
 	/>
 
 	{#if form?.error}
-		<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+		<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-600 dark:text-red-400">
 			<div class="flex items-center gap-2">
 				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 					<path
@@ -145,7 +145,7 @@
 	{/if}
 
 	{#if form?.success}
-		<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-400">
+		<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-400">
 			<div class="flex items-center gap-2">
 				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 					<path

@@ -27,19 +27,19 @@
 	} = $props();
 </script>
 
-<tr class={cn('transition-colors hover:bg-slate-700/30', expanded && 'bg-slate-700/20')}>
-	<td class="px-4 py-3 whitespace-nowrap text-slate-300">
+<tr class={cn('transition-colors hover:bg-muted/50', expanded && 'bg-muted/50')}>
+	<td class="px-4 py-3 whitespace-nowrap text-foreground/80">
 		<div class="flex flex-col">
-			<span class="font-medium text-white">{new Date(log.createdAt).toLocaleTimeString()}</span>
-			<span class="text-[10px] text-slate-500 uppercase">{relativeTimestamp}</span>
+			<span class="font-medium text-foreground">{new Date(log.createdAt).toLocaleTimeString()}</span>
+			<span class="text-[10px] text-muted-foreground uppercase">{relativeTimestamp}</span>
 		</div>
 	</td>
 	<td class="px-4 py-3">
 		<div class="flex items-center gap-2">
-			<div class="flex h-6 w-6 items-center justify-center rounded-full bg-slate-700">
-				<User size={12} class="text-slate-400" />
+			<div class="flex h-6 w-6 items-center justify-center rounded-full bg-muted">
+				<User size={12} class="text-muted-foreground" />
 			</div>
-			<span class="font-medium text-slate-200">{log.user?.username || 'System'}</span>
+			<span class="font-medium text-foreground">{log.user?.username || 'System'}</span>
 		</div>
 	</td>
 	<td class="px-4 py-3">
@@ -55,29 +55,29 @@
 	<td class="px-4 py-3">
 		{#if log.resourceType}
 			<div class="flex flex-col">
-				<span class="font-medium text-white">{log.resourceName || '-'}</span>
-				<span class="text-[10px] text-slate-500 uppercase">{log.resourceType}</span>
+				<span class="font-medium text-foreground">{log.resourceName || '-'}</span>
+				<span class="text-[10px] text-muted-foreground uppercase">{log.resourceType}</span>
 			</div>
 		{:else}
-			<span class="text-slate-500">-</span>
+			<span class="text-muted-foreground">-</span>
 		{/if}
 	</td>
 	<td class="hidden px-4 py-3 lg:table-cell">
 		<div class="flex flex-col text-[11px]">
 			{#if log.namespace}
-				<div class="flex items-center gap-1 text-slate-400">
+				<div class="flex items-center gap-1 text-muted-foreground">
 					<Globe size={10} />
 					<span>{log.namespace}</span>
 				</div>
 			{/if}
 			{#if log.clusterId}
-				<div class="flex items-center gap-1 text-slate-500">
+				<div class="flex items-center gap-1 text-muted-foreground">
 					<Shield size={10} />
 					<span>{log.clusterId}</span>
 				</div>
 			{/if}
 			{#if !log.namespace && !log.clusterId}
-				<span class="text-slate-600">Global</span>
+				<span class="text-muted-foreground">Global</span>
 			{/if}
 		</div>
 	</td>
@@ -91,7 +91,7 @@
 	<td class="px-4 py-3 text-right">
 		<button
 			onclick={onToggle}
-			class="text-slate-500 transition-colors hover:text-white"
+			class="text-muted-foreground transition-colors hover:text-foreground"
 			aria-expanded={expanded}
 			aria-controls={`log-details-${log.id}`}
 			aria-label={expanded ? 'Collapse log details' : 'Expand log details'}

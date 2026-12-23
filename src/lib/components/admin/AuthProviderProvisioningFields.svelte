@@ -13,7 +13,7 @@
 
 <div class="grid grid-cols-2 gap-4">
 	<div>
-		<label class="flex items-center gap-2 text-sm font-medium text-slate-300">
+		<label class="flex items-center gap-2 text-sm font-medium text-foreground/80">
 			<input
 				id={`${idPrefix}auto-provision`}
 				type="checkbox"
@@ -22,7 +22,7 @@
 			/>
 			Auto-provision users
 		</label>
-		<label class="mt-3 flex items-start gap-2 text-sm font-medium text-slate-300">
+		<label class="mt-3 flex items-start gap-2 text-sm font-medium text-foreground/80">
 			<input
 				id={`${idPrefix}trust-unverified-email`}
 				type="checkbox"
@@ -34,7 +34,7 @@
 				Trust unverified emails
 				<span
 					id={`${idPrefix}trust-unverified-email-help`}
-					class="mt-0.5 block text-xs font-normal text-slate-400"
+					class="mt-0.5 block text-xs font-normal text-muted-foreground"
 				>
 					Only for IdPs that never send <code>email_verified</code> (e.g. Microsoft Entra ID). With a
 					domain allowlist, users are otherwise provisioned only with a verified email.
@@ -43,7 +43,7 @@
 		</label>
 	</div>
 	<div>
-		<label for={`${idPrefix}default-role`} class="mb-1 block text-sm font-medium text-slate-300"
+		<label for={`${idPrefix}default-role`} class="mb-1 block text-sm font-medium text-foreground/80"
 			>Default Role</label
 		>
 		<Select.Root

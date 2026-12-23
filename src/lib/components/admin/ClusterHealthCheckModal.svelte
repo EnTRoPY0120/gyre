@@ -25,7 +25,7 @@
 
 <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
 	<div
-		class="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-slate-800 p-6 shadow-2xl"
+		class="max-h-[80vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-card p-6 shadow-2xl"
 	>
 		<ClusterHealthCheckHeader
 			clusterName={healthCheck.clusterName}

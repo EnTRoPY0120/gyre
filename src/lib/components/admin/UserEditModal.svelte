@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { enhance, applyAction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
@@ -19,9 +20,9 @@
 	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="h-full w-full overflow-y-auto border border-slate-700 bg-slate-800 p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
+		class="h-full w-full overflow-y-auto border border-border bg-card p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
 	>
-		<h2 id="edit-user-title" class="mb-4 text-xl font-bold text-white">Edit User: {user.username}</h2>
+		<h2 id="edit-user-title" class="mb-4 text-xl font-bold text-foreground">Edit User: {user.username}</h2>
 
 		<form
 			method="POST"
@@ -32,7 +33,7 @@
 						onClose();
 						refreshAll();
 					} else {
-						await applyAction(result);
+						await reportActionFailure(result);
 					}
 				};
 			}}
@@ -42,19 +43,19 @@
 			<input type="hidden" name="userId" value={user.id} />
 
 			<div>
-				<label for="editEmail" class="mb-1 block text-sm font-medium text-slate-300">Email</label>
+				<label for="editEmail" class="mb-1 block text-sm font-medium text-foreground/80">Email</label>
 				<input
 					type="email"
 					id="editEmail"
 					name="email"
 					value={user.email || ''}
-					class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white placeholder-slate-400 focus:border-amber-500 focus:outline-none"
+					class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-amber-500 focus:outline-none"
 					placeholder="user@example.com"
 				/>
 			</div>
 
 			<div>
-				<label for="editRole" class="mb-1 block text-sm font-medium text-slate-300">Role</label>
+				<label for="editRole" class="mb-1 block text-sm font-medium text-foreground/80">Role</label>
 				<Select.Root
 					type="single"
 					value={user.role}
@@ -81,10 +82,10 @@
 					value="true"
 					checked={user.active}
 					id="active"
-					class="rounded border-slate-600 bg-slate-700 text-amber-500 focus:ring-amber-500"
+					class="rounded border-input bg-background text-amber-600 dark:text-amber-500 focus:ring-amber-500"
 				/>
 				<input type="hidden" name="active" value="false" />
-				<label for="active" class="text-sm text-slate-300">Active</label>
+				<label for="active" class="text-sm text-foreground/80">Active</label>
 			</div>
 
 			<div class="flex justify-end gap-3 pt-4">

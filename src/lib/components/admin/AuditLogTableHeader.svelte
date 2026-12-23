@@ -17,11 +17,11 @@
 </script>
 
 <thead>
-	<tr class="border-b border-slate-700/50 bg-slate-900/30">
-		<th class="px-4 py-3 font-medium text-slate-400">
+	<tr class="border-b border-border bg-muted/50">
+		<th class="px-4 py-3 font-medium text-muted-foreground">
 			<button
 				onclick={() => onSort('date')}
-				class="flex items-center gap-1 transition-colors hover:text-white"
+				class="flex items-center gap-1 transition-colors hover:text-foreground"
 			>
 				Time
 				{#if sortBy === 'date' && sortOrder === 'asc'}
@@ -33,11 +33,11 @@
 				{/if}
 			</button>
 		</th>
-		<th class="px-4 py-3 font-medium text-slate-400">User</th>
-		<th class="px-4 py-3 font-medium text-slate-400">
+		<th class="px-4 py-3 font-medium text-muted-foreground">User</th>
+		<th class="px-4 py-3 font-medium text-muted-foreground">
 			<button
 				onclick={() => onSort('action')}
-				class="flex items-center gap-1 transition-colors hover:text-white"
+				class="flex items-center gap-1 transition-colors hover:text-foreground"
 			>
 				Action
 				{#if sortBy === 'action' && sortOrder === 'asc'}
@@ -49,9 +49,9 @@
 				{/if}
 			</button>
 		</th>
-		<th class="px-4 py-3 font-medium text-slate-400">Resource</th>
-		<th class="hidden px-4 py-3 font-medium text-slate-400 lg:table-cell">Context</th>
-		<th class="px-4 py-3 font-medium text-slate-400">Status</th>
+		<th class="px-4 py-3 font-medium text-muted-foreground">Resource</th>
+		<th class="hidden px-4 py-3 font-medium text-muted-foreground lg:table-cell">Context</th>
+		<th class="px-4 py-3 font-medium text-muted-foreground">Status</th>
 		<th class="w-10 px-4 py-3"></th>
 	</tr>
 </thead>

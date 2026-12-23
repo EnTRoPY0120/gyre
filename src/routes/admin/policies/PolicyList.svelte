@@ -48,14 +48,14 @@
 
 	<Pagination {total} {limit} {offset} onPageChange={onPageChange} />
 {:else}
-	<div class="rounded-xl border border-slate-700/50 bg-slate-800/50 p-12 text-center">
+	<div class="rounded-xl border border-border bg-card p-12 text-center">
 		<div class="mb-4 flex justify-center">
-			<div class="flex h-16 w-16 items-center justify-center rounded-full bg-slate-700">
-				<ShieldCheck class="h-8 w-8 text-slate-400" />
+			<div class="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+				<ShieldCheck class="h-8 w-8 text-muted-foreground" />
 			</div>
 		</div>
-		<h3 class="mb-2 text-lg font-medium text-white">No policies yet</h3>
-		<p class="mb-6 text-slate-400">Create your first RBAC policy to control user access</p>
+		<h3 class="mb-2 text-lg font-medium text-foreground">No policies yet</h3>
+		<p class="mb-6 text-muted-foreground">Create your first RBAC policy to control user access</p>
 		<Button onclick={onCreate}>Create Policy</Button>
 	</div>
 {/if}

@@ -45,7 +45,7 @@
 
 	function handleSearch(value: string) {
 		searchValue = value;
-		goto(buildAdminSearchUrl(value));
+		goto(buildAdminSearchUrl(value), { replace: true, reset: false });
 	}
 
 	function handlePageChange(newOffset: number) {
@@ -61,8 +61,14 @@
 	function generatePassword() {
 		const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
 		const values = new Uint32Array(12);
-		crypto.getRandomValues(values);
-		return Array.from(values, (v) => chars[v % chars.length]).join('');
+		const pattern = new RegExp(`^${PASSWORD_PATTERN}$`);
+		let password = '';
+		// A random draw can miss a required character class, so draw again until none is missing.
+		while (!pattern.test(password)) {
+			crypto.getRandomValues(values);
+			password = Array.from(values, (v) => chars[v % chars.length]).join('');
+		}
+		return password;
 	}
 
 	function openCreateModal() {
@@ -100,13 +106,13 @@
 	function getRoleBadgeColor(role: string) {
 		switch (role) {
 			case 'admin':
-				return 'bg-red-500/20 text-red-400 border-red-500/30';
+				return 'bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/30';
 			case 'editor':
-				return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+				return 'bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/30';
 			case 'viewer':
-				return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+				return 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border-emerald-500/30';
 			default:
-				return 'bg-slate-500/20 text-slate-400 border-slate-500/30';
+				return 'bg-muted text-muted-foreground border-border';
 		}
 	}
 
@@ -123,8 +129,8 @@
 	<!-- Header -->
 	<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 		<div>
-			<h1 class="text-2xl font-bold text-white">User Management</h1>
-			<p class="text-slate-400">Manage users and their permissions</p>
+			<h1 class="text-2xl font-bold text-foreground">User Management</h1>
+			<p class="text-muted-foreground">Manage users and their permissions</p>
 		</div>
 		<Button onclick={openCreateModal} class="w-full gap-2 sm:w-auto" aria-label="Add User">
 			<UserPlus size={16} />
@@ -137,7 +143,7 @@
 
 	<!-- Error Message -->
 	{#if form?.error}
-		<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+		<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-600 dark:text-red-400">
 			<div class="flex items-center gap-2">
 				<AlertTriangle size={20} />
 				{form.error}
@@ -147,7 +153,7 @@
 
 	<!-- Success Message -->
 	{#if form?.success}
-		<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-400">
+		<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-400">
 			<div class="flex items-center gap-2">
 				<CheckCircle2 size={20} />
 				Operation completed successfully
@@ -156,7 +162,7 @@
 	{/if}
 
 	<!-- Users Table -->
-	<div class="rounded-xl border border-slate-700/50 bg-slate-800/50">
+	<div class="rounded-xl border border-border bg-card">
 		<UserTable
 			users={data.users}
 			currentUserId={data.currentUser.id}

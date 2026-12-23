@@ -27,7 +27,7 @@
 
 <div class="grid grid-cols-2 gap-4">
 	<div>
-		<label for={`${idPrefix}provider-name`} class="mb-1 block text-sm font-medium text-slate-300"
+		<label for={`${idPrefix}provider-name`} class="mb-1 block text-sm font-medium text-foreground/80"
 			>Provider Name</label
 		>
 		<input
@@ -36,11 +36,11 @@
 			bind:value={formData.name}
 			placeholder="e.g., Company Okta"
 			required
-			class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
+			class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
 		/>
 	</div>
 	<div>
-		<label for={`${idPrefix}provider-type`} class="mb-1 block text-sm font-medium text-slate-300"
+		<label for={`${idPrefix}provider-type`} class="mb-1 block text-sm font-medium text-foreground/80"
 			>Provider Type</label
 		>
 		<Select.Root
@@ -66,7 +66,7 @@
 
 <div class="grid grid-cols-2 gap-4">
 	<div>
-		<label for={`${idPrefix}client-id`} class="mb-1 block text-sm font-medium text-slate-300"
+		<label for={`${idPrefix}client-id`} class="mb-1 block text-sm font-medium text-foreground/80"
 			>Client ID</label
 		>
 		<input
@@ -74,11 +74,11 @@
 			type="text"
 			bind:value={formData.clientId}
 			required
-			class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
+			class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
 		/>
 	</div>
 	<div>
-		<label for={`${idPrefix}client-secret`} class="mb-1 block text-sm font-medium text-slate-300"
+		<label for={`${idPrefix}client-secret`} class="mb-1 block text-sm font-medium text-foreground/80"
 			>Client Secret</label
 		>
 		<input
@@ -87,7 +87,7 @@
 			bind:value={formData.clientSecret}
 			placeholder={isCreate ? undefined : 'Leave blank to keep current'}
 			required={isCreate}
-			class="w-full rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 text-white placeholder-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
+			class="w-full rounded-lg border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
 		/>
 	</div>
 </div>

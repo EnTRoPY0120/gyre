@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import AdminConfirmDialog from '#lib/components/admin/AdminConfirmDialog.svelte';
 	import type { ClusterSummary } from '#lib/components/admin/cluster-types.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -16,8 +17,8 @@
 </script>
 
 <AdminConfirmDialog title="Delete Cluster" titleId="delete-cluster-title" {onClose}>
-	<p class="mb-6 text-slate-400">
-		Are you sure you want to delete <strong class="text-white">{cluster.name}</strong>? This will remove
+	<p class="mb-6 text-muted-foreground">
+		Are you sure you want to delete <strong class="text-foreground">{cluster.name}</strong>? This will remove
 		the cluster configuration and all associated data. This action cannot be undone.
 	</p>
 
@@ -29,6 +30,8 @@
 				if (result.type === 'success') {
 					onClose();
 					refreshAll();
+				} else {
+					await reportActionFailure(result);
 				}
 			};
 		}}

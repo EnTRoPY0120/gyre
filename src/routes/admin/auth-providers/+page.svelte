@@ -183,8 +183,8 @@ import {
 <div class="space-y-6">
 	<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 		<div>
-			<h1 class="text-2xl font-bold text-slate-100">SSO Providers</h1>
-			<p class="mt-1 text-sm text-slate-400">Manage OAuth2 and OIDC authentication providers</p>
+			<h1 class="text-2xl font-bold text-foreground">SSO Providers</h1>
+			<p class="mt-1 text-sm text-muted-foreground">Manage OAuth2 and OIDC authentication providers</p>
 		</div>
 		<button
 			type="button"

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { reportActionFailure } from './action-result';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
@@ -37,11 +38,11 @@
 	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="h-full w-full overflow-y-auto border border-slate-700 bg-slate-800 p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
+		class="h-full w-full overflow-y-auto border border-border bg-card p-6 shadow-2xl sm:h-auto sm:max-w-md sm:rounded-xl"
 	>
-		<h2 id="assign-policy-title" class="mb-4 text-xl font-bold text-white">Assign Policy</h2>
-		<p class="mb-4 text-slate-400">
-			Assign <strong class="text-white">{policy.name}</strong> to a user:
+		<h2 id="assign-policy-title" class="mb-4 text-xl font-bold text-foreground">Assign Policy</h2>
+		<p class="mb-4 text-muted-foreground">
+			Assign <strong class="text-foreground">{policy.name}</strong> to a user:
 		</p>
 
 		<form
@@ -52,6 +53,8 @@
 					if (result.type === 'success') {
 						onClose();
 						refreshAll();
+					} else {
+						await reportActionFailure(result);
 					}
 				};
 			}}
@@ -62,7 +65,7 @@
 			<input type="hidden" name="policyName" value={policy.name} />
 
 			<div>
-				<label for="userId" class="mb-1 block text-sm font-medium text-slate-300">Select User</label>
+				<label for="userId" class="mb-1 block text-sm font-medium text-foreground/80">Select User</label>
 				<Select.Root
 					type="single"
 					value={selectedUserId}

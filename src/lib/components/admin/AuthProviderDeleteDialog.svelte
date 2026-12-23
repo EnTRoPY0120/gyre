@@ -18,12 +18,12 @@
 </script>
 
 <AdminConfirmDialog title="Delete Provider" titleId="delete-provider-title" onClose={onClose}>
-	<p class="mb-6 text-slate-400">
-		Are you sure you want to delete <strong class="text-white">{provider.name}</strong>? This action
+	<p class="mb-6 text-muted-foreground">
+		Are you sure you want to delete <strong class="text-foreground">{provider.name}</strong>? This action
 		cannot be undone and will affect all users linked to this provider.
 	</p>
 	{#if error}
-		<div class="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">
+		<div class="mb-4 rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-400">
 			{error}
 		</div>
 	{/if}
@@ -31,7 +31,7 @@
 		<button
 			type="button"
 			onclick={onClose}
-			class="rounded-lg border border-slate-600 px-4 py-2 text-slate-300 transition-colors hover:bg-slate-700"
+			class="rounded-lg border border-border px-4 py-2 text-foreground/80 transition-colors hover:bg-muted"
 		>
 			Cancel
 		</button>

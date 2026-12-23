@@ -21,7 +21,7 @@
 
 <!-- Error Message (from form action or middleware redirect) -->
 {#if form?.error || urlError}
-	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-600 dark:text-red-400">
 		<div class="flex items-center gap-2">
 			<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 				<path
@@ -38,7 +38,7 @@
 
 <!-- Success Message -->
 {#if form?.success}
-	<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-400">
+	<div class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-400">
 		<div class="flex items-center justify-between">
 			<div class="flex items-center gap-2">
 				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -56,7 +56,7 @@
 					variant="ghost"
 					size="sm"
 					onclick={onViewHealthCheck}
-					class="text-emerald-300 hover:text-emerald-200"
+					class="text-emerald-800 dark:text-emerald-300 hover:text-emerald-200"
 				>
 					View Details
 				</Button>
@@ -67,7 +67,7 @@
 
 <!-- Error Message with Details Button -->
 {#if form?.error && form?.healthCheck}
-	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-600 dark:text-red-400">
 		<div class="flex items-center justify-between">
 			<div class="flex items-center gap-2">
 				<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -84,7 +84,7 @@
 				variant="ghost"
 				size="sm"
 				onclick={onViewHealthCheck}
-				class="text-red-300 hover:text-red-200"
+				class="text-red-700 dark:text-red-300 hover:text-red-200"
 			>
 				View Diagnostics
 			</Button>
@@ -94,7 +94,7 @@
 		</p>
 	</div>
 {:else if form?.error}
-	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-400">
+	<div class="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-600 dark:text-red-400">
 		<div class="flex items-center gap-2">
 			<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 				<path

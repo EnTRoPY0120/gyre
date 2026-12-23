@@ -58,7 +58,7 @@
 
 	function handleSearch(value: string) {
 		searchValue = value;
-		goto(buildAdminSearchUrl(value));
+		goto(buildAdminSearchUrl(value), { replace: true, reset: false });
 	}
 
 	function handlePageChange(newOffset: number) {
@@ -111,8 +111,8 @@
 	<!-- Header -->
 	<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 		<div>
-			<h1 class="text-2xl font-bold text-white">Cluster Management</h1>
-			<p class="text-slate-400">Manage Kubernetes clusters and kubeconfig uploads</p>
+			<h1 class="text-2xl font-bold text-foreground">Cluster Management</h1>
+			<p class="text-muted-foreground">Manage Kubernetes clusters and kubeconfig uploads</p>
 		</div>
 		<Button onclick={openCreateModal} class="w-full gap-2 sm:w-auto">
 			<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

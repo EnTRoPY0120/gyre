@@ -45,33 +45,33 @@
 		use:modalFocusTrap
 	>
 		<div
-			class="mx-4 w-full max-w-md rounded-2xl border border-slate-700/50 bg-slate-800 p-6 shadow-2xl"
+			class="mx-4 w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl"
 		>
 			<div class="mb-4 flex items-center gap-3">
 				<div
-					class="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-500"
+					class="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-500"
 				>
 					<AlertTriangle size={20} />
 				</div>
-				<h2 id="restore-modal-title" class="text-lg font-bold text-white">
+				<h2 id="restore-modal-title" class="text-lg font-bold text-foreground">
 					Confirm Database Restore
 				</h2>
 			</div>
 			<div class="mb-6 space-y-3">
-				<p class="text-sm text-slate-300">
-					This will <strong class="text-amber-400">replace the current database</strong> with the
+				<p class="text-sm text-foreground/80">
+					This will <strong class="text-amber-700 dark:text-amber-400">replace the current database</strong> with the
 					uploaded file. A safety backup will be created automatically before restoring.
 				</p>
 				{#if file}
 					<div
-						class="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/50 px-3 py-2 text-sm"
+						class="flex items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm"
 					>
-						<HardDrive size={14} class="text-slate-400" />
-						<span class="font-mono text-slate-300">{file.name}</span>
-						<span class="ml-auto text-slate-500">{formatBytes(file.size)}</span>
+						<HardDrive size={14} class="text-muted-foreground" />
+						<span class="font-mono text-foreground/80">{file.name}</span>
+						<span class="ml-auto text-muted-foreground">{formatBytes(file.size)}</span>
 					</div>
 				{/if}
-				<p class="text-xs text-slate-500">
+				<p class="text-xs text-muted-foreground">
 					The application may need to be restarted after restore for changes to take full effect.
 				</p>
 			</div>
@@ -80,7 +80,7 @@
 					type="button"
 					onclick={onCancel}
 					disabled={restoring}
-					class="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-700/50 disabled:opacity-50"
+					class="rounded-lg border border-border px-4 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted disabled:opacity-50"
 				>
 					Cancel
 				</button>
@@ -88,7 +88,7 @@
 					type="button"
 					onclick={onConfirm}
 					disabled={restoring}
-					class="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+					class="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{#if restoring}
 						<Loader2 size={14} class="animate-spin" />
