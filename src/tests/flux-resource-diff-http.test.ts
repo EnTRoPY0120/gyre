@@ -47,6 +47,7 @@ let previousAgent: http.Agent;
 let artifact = Buffer.alloc(0);
 let requests: CapturedRequest[] = [];
 let patchStatus = 200;
+let patchMessage: string;
 let selectedContexts: string[] = [];
 let api: k8s.CustomObjectsApi;
 let objectApi: k8s.KubernetesObjectApi;
@@ -67,6 +68,7 @@ function kubeConfig(url: string): k8s.KubeConfig {
 beforeEach(async () => {
 	requests = [];
 	patchStatus = 200;
+	patchMessage = 'server-side apply rejected';
 	liveStatus = 200;
 	selectedContexts = [];
 	fixtureDir = await mkdtemp(join(tmpdir(), 'gyre-diff-http-test-'));
@@ -140,7 +142,7 @@ beforeEach(async () => {
 						: {
 								kind: 'Status',
 								status: 'Failure',
-								message: 'server-side apply rejected',
+								message: patchMessage,
 								code: status
 							}
 				)
@@ -260,7 +262,16 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		const denied = await runDiff();
 		expect(denied.diffs[0].error).toContain('needs the "get" and "patch" permissions');
 
+		// Kubernetes only asks for "create" when "patch" is allowed and the resource is missing.
+		patchMessage =
+			'configmaps "app-config" is forbidden: User "gyre" cannot create resource "configmaps" in API group ""';
+		const missingWithoutCreate = await runDiff();
+		expect(missingWithoutCreate.diffs[0]).toMatchObject({ live: null });
+		expect(missingWithoutCreate.diffs[0].error).toBeUndefined();
+		expect(missingWithoutCreate.diffs[0].desired).toContain('name: app-config');
+
 		patchStatus = 422;
+		patchMessage = 'server-side apply rejected';
 		const rejected = await runDiff();
 		expect(rejected.diffs[0].error).toContain('server-side apply rejected');
 		expect(rejected.diffs[0].desired).toContain('name: app-config');

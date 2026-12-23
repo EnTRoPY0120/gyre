@@ -160,6 +160,13 @@ rbac:
       extraResources: []
       # - apiGroups: ["cert-manager.io"]
       #   resources: ["certificates", "issuers"]
+    # Let the Diff tab compare Deployments, StatefulSets, DaemonSets, Services and
+    # ConfigMaps with Git. Off by default. The diff is a server-side dry run that changes
+    # nothing, but Kubernetes only allows it with "patch", and "patch" also allows real
+    # edits in every namespace. Anyone who takes over the Gyre pod could then run code in
+    # those workloads, so treat this like cluster-admin. Works with readOnly: true.
+    diffPreview:
+      enabled: false
     # Additional rules to append (optional)
     rules: []
 

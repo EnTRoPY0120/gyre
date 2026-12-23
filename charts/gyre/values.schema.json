@@ -215,6 +215,13 @@
                 }
               }
             },
+            "diffPreview": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" }
+              }
+            },
             "rules": {
               "type": "array",
               "items": { "type": "object" }
