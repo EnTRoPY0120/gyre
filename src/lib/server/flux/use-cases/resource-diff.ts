@@ -20,13 +20,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
 	getDesiredResourceComparison,
 	type DesiredResourceComparison
 } from './resource-diff-helpers.js';
-import { applyPostBuild, assertLocalBuild, writeFluxKustomization } from './kustomize-source.js';
+import { applyPostBuild, prepareLocalBuild, writeFluxKustomization } from './kustomize-source.js';
 import { getSourceControllerPodName } from './source-controller-pod.js';
 
 const execFileAsync = promisify(execFile);
@@ -153,18 +153,9 @@ export function assertReadySourceArtifact(
 	}
 }
 
-export function validateKustomizationArtifactPath(tempDir: string, specPath: unknown): string {
-	const path = typeof specPath === 'string' && specPath ? specPath : './';
-	if (path.startsWith('/') || path.includes('..')) {
-		throw new Error(`Invalid path: ${path}. Path must be relative and cannot contain ".."`);
-	}
-
-	const kustomizePath = join(tempDir, path);
-	if (!kustomizePath.startsWith(tempDir)) {
-		throw new Error(`Path traversal detected: ${path}`);
-	}
-
-	return kustomizePath;
+/** Like Flux: `/apps` and `./apps` are the same folder, and `..` stops at the root of the source. */
+export function resolveKustomizationPath(sourceRoot: string, specPath: unknown): string {
+	return resolve(sourceRoot, `.${join('/', typeof specPath === 'string' ? specPath : '')}`);
 }
 
 function cleanMetadataAnnotations(metadata: Record<string, unknown>): void {
@@ -384,9 +375,9 @@ async function buildKustomization(
 	tempDir: string,
 	spec: Record<string, unknown>
 ): Promise<Array<Record<string, unknown>>> {
-	const kustomizePath = validateKustomizationArtifactPath(tempDir, spec.path);
+	const kustomizePath = resolveKustomizationPath(tempDir, spec.path);
 	await writeFluxKustomization(kustomizePath, spec);
-	await assertLocalBuild(tempDir, kustomizePath);
+	await prepareLocalBuild(tempDir, kustomizePath);
 	logger.info({ path: kustomizePath }, 'Running kustomize build');
 	const { stdout } = await execFileAsync('kustomize', ['build', kustomizePath], {
 		// A build needs no network and none of Gyre's settings: these proxies lead nowhere.
@@ -484,7 +475,11 @@ async function compareDesiredResources(params: {
 	return diffs.filter((diff): diff is FluxDiffEntry => diff !== null);
 }
 
-const PREVIEW = { dryRun: 'All', fieldManager: 'gyre-drift-check', force: true };
+/**
+ * The dry run acts as Flux, which owns the fields it applied. Any other manager would only add
+ * fields, and the preview would not show what was removed in Git.
+ */
+const PREVIEW = { dryRun: 'All', fieldManager: 'kustomize-controller', force: true };
 
 function getApiMessage(err: k8s.ApiException<unknown>): string {
 	return getKubernetesErrorDetails(err).statusBody?.message ?? err.message;

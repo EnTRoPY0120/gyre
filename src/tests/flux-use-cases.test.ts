@@ -5,7 +5,7 @@ import {
 	cleanDiffObject,
 	getDiffCacheControl,
 	validateGzipArtifact,
-	validateKustomizationArtifactPath
+	resolveKustomizationPath
 } from '../lib/server/flux/use-cases/resource-diff.js';
 import { getDesiredResourceComparison } from '../lib/server/flux/use-cases/resource-diff-helpers.js';
 import { parseHistoryQuery } from '../lib/server/flux/use-cases/history.js';
@@ -125,13 +125,11 @@ describe('Flux diff use-case helpers', () => {
 		).toThrow(expect.objectContaining({ status: 400 }));
 	});
 
-	test('validates artifact paths and strips noisy diff fields', () => {
-		expect(validateKustomizationArtifactPath('/tmp/gyre-diff-abc', './apps')).toBe(
-			'/tmp/gyre-diff-abc/apps'
-		);
-		expect(() => validateKustomizationArtifactPath('/tmp/gyre-diff-abc', '../apps')).toThrow(
-			'Path must be relative'
-		);
+	test('resolves artifact paths like Flux and strips noisy diff fields', () => {
+		for (const path of ['./apps', '/apps/', 'x/../apps', '../../apps']) {
+			expect(resolveKustomizationPath('/tmp/gyre-diff-abc', path)).toBe('/tmp/gyre-diff-abc/apps');
+		}
+		expect(resolveKustomizationPath('/tmp/gyre-diff-abc', undefined)).toBe('/tmp/gyre-diff-abc');
 
 		expect(
 			cleanDiffObject({

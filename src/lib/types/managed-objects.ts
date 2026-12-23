@@ -2,7 +2,7 @@
  * Health of one object a Kustomization or HelmRelease manages.
  * - `missing`: listed in the inventory but not found in the cluster.
  * - `no-access`: Gyre's Kubernetes identity may not read it (403).
- * - `not-read`: Gyre never reads this kind on purpose (Secrets).
+ * - `not-read`: Gyre does not read it on purpose (Secrets, and objects in another cluster).
  */
 export type ManagedObjectHealth =
 	| 'healthy'

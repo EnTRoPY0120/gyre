@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
 	applyPostBuild,
-	assertLocalBuild,
+	prepareLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
 
@@ -62,13 +62,13 @@ describe('writeFluxKustomization', () => {
 	});
 });
 
-describe('assertLocalBuild', () => {
+describe('prepareLocalBuild', () => {
 	async function check(files: Record<string, string>) {
 		for (const [name, content] of Object.entries(files)) {
 			await mkdir(dirname(join(directory, name)), { recursive: true });
 			await writeFile(join(directory, name), content);
 		}
-		await assertLocalBuild(directory, join(directory, 'app'));
+		await prepareLocalBuild(directory, join(directory, 'app'));
 	}
 	const generator = 'apiVersion: builtin\nkind: ConfigMapGenerator\nfiles: [a=http://host/a]\n';
 
@@ -86,6 +86,38 @@ describe('assertLocalBuild', () => {
 			'base/kustomization.yaml': 'resources: []',
 			'other/kustomization.yaml': 'resources: [https://host/install.yaml]'
 		});
+	});
+
+	test('brings in files from outside the folder, which Flux also loads', async () => {
+		await check({
+			'app/kustomization.yaml': yaml.dump({
+				resources: ['../common/app.yaml', '../base', 'own.yaml', '../common/a=b.yaml'],
+				configMapGenerator: [{ files: ['../common/app.conf', 'x=../common/app.conf'] }],
+				patches: [{ patch: '../common/app.yaml', options: { note: '../common/app.yaml' } }]
+			}),
+			'app/own.yaml': '',
+			'base/kustomization.yaml': 'resources: []',
+			'common/app.yaml': 'kind: ConfigMap',
+			'common/a=b.yaml': '',
+			'common/app.conf': 'a=b'
+		});
+		const built = await readFile(join(directory, 'app', 'kustomization.yaml'), 'utf8');
+		const { resources, configMapGenerator, patches } = yaml.load(built) as Record<string, never[]>;
+		const [{ files }] = configMapGenerator as Array<{ files: string[] }>;
+		expect(resources).toEqual([
+			expect.stringMatching(/^\.gyre-\w+\/app\.yaml$/),
+			'../base',
+			'own.yaml',
+			expect.stringMatching(/^\.gyre-\w+\/a=b\.yaml$/)
+		]);
+		expect(files).toEqual([
+			expect.stringMatching(/^\.gyre-\w+\/app\.conf$/),
+			expect.stringMatching(/^x=\.gyre-\w+\/app\.conf$/)
+		]);
+		expect(patches).toEqual([
+			{ patch: '../common/app.yaml', options: { note: '../common/app.yaml' } }
+		]);
+		expect(await readFile(join(directory, 'app', resources[0]), 'utf8')).toBe('kind: ConfigMap');
 	});
 
 	test.each<[string, Record<string, string>]>([
@@ -106,7 +138,8 @@ describe('assertLocalBuild', () => {
 			{ 'app/kustomization.yaml': 'generators: [gen.yaml]', 'app/gen.yaml': generator }
 		],
 		['an inline generator', { 'app/kustomization.yaml': yaml.dump({ generators: [generator] }) }],
-		['a folder outside the source', { 'app/kustomization.yaml': 'resources: [../..]' }]
+		['a folder outside the source', { 'app/kustomization.yaml': 'resources: [../..]' }],
+		['a file outside the source', { 'app/kustomization.yaml': 'resources: [../../a.yaml]' }]
 	])('refuses %s that is not in the source', async (_label, files) => {
 		await expect(check(files)).rejects.toMatchObject({ status: 400 });
 	});

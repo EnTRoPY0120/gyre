@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
-import { access, readdir, readFile, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { access, copyFile, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 type JsonMap = Record<string, unknown>;
 
@@ -124,6 +124,7 @@ const CONTENT_FIELDS = new Set([
 	'labels',
 	'literals',
 	'metadata',
+	'options',
 	'patch',
 	'sourceValue'
 ]);
@@ -154,11 +155,55 @@ async function readText(path: string): Promise<string | null | undefined> {
 	);
 }
 
+const isInside = (folder: string, path: string) => path === folder || path.startsWith(folder + sep);
+
 /**
- * Refuse a build that needs anything but the files of its source. Follows every reference from the
- * folder to build, so the rest of a shared repository does not matter.
+ * Kustomize only loads files from the folder of a kustomization, while Flux loads any file of the
+ * source. Copy the others into the folder: lifting the restriction would open the whole disk.
  */
-export async function assertLocalBuild(root: string, directory: string): Promise<void> {
+async function bringFilesIn(
+	root: string,
+	kustomizationFile: string,
+	kustomization: unknown
+): Promise<void> {
+	const folder = dirname(kustomizationFile);
+	let isRewritten = false;
+
+	async function rewrite(value: unknown): Promise<unknown> {
+		if (Array.isArray(value)) return Promise.all(value.map(rewrite));
+		if (isMap(value)) {
+			const entries = Object.entries(value).map(async ([key, child]) => [
+				key,
+				CONTENT_FIELDS.has(key) ? child : await rewrite(child)
+			]);
+			return Object.fromEntries(await Promise.all(entries));
+		}
+		if (typeof value !== 'string' || !value.includes('..')) return value;
+
+		// A name can contain "=", which also separates a key from its file.
+		for (const pathStart of new Set([0, value.indexOf('=') + 1])) {
+			const source = resolve(folder, value.slice(pathStart));
+			if (isInside(folder, source) || !isInside(root, source)) continue;
+			if (!(await stat(source).catch(() => null))?.isFile()) continue;
+			// Generators use the name of the file as its key, so only the folder is new.
+			const copy = join(await mkdtemp(join(folder, '.gyre-')), basename(source));
+			await copyFile(source, copy);
+			isRewritten = true;
+			return value.slice(0, pathStart) + relative(folder, copy);
+		}
+		return value;
+	}
+
+	const rewritten = await rewrite(kustomization);
+	if (isRewritten) await writeFile(kustomizationFile, yaml.dump(rewritten, { noRefs: true }));
+}
+
+/**
+ * Refuse a build that needs anything but the files of its source, and make those files available to
+ * it. Follows every reference from the folder to build, so the rest of a shared repository does not
+ * matter.
+ */
+export async function prepareLocalBuild(root: string, directory: string): Promise<void> {
 	const visited = new Set<string>();
 
 	async function visitConfig(config: unknown, base: string): Promise<void> {
@@ -174,7 +219,7 @@ export async function assertLocalBuild(root: string, directory: string): Promise
 				// Kustomize refuses absolute paths itself, and "/" can also be a separator.
 				if (isAbsolute(path)) continue;
 				const target = resolve(base, path);
-				if (target === root || target.startsWith(root + sep)) await visitPath(target, base);
+				if (isInside(root, target)) await visitPath(target, base);
 				else if (!path.includes('\n')) {
 					unsupported(
 						'This Kustomization uses files outside its source, so Gyre cannot preview it.'
@@ -192,7 +237,10 @@ export async function assertLocalBuild(root: string, directory: string): Promise
 		const text = await readText(path);
 		if (text === null) {
 			const file = await findKustomizationFile(path);
-			if (file) await visitConfig(yaml.loadAll(await readFile(file, 'utf8')), path);
+			if (!file) return;
+			const configs = yaml.loadAll(await readFile(file, 'utf8'));
+			await visitConfig(configs, path);
+			if (configs.length === 1) await bringFilesIn(root, file, configs[0]);
 		} else if (text !== undefined) {
 			for (const config of parseBuiltinConfigs(text)) await visitConfig(config, base);
 		}

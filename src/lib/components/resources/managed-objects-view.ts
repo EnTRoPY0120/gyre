@@ -183,6 +183,8 @@ export function fluxResourceRoute(
 	item: ManagedObject
 ): { type: string; namespace: string; name: string } | null {
 	if (!item.group.endsWith('.toolkit.fluxcd.io') || !item.namespace) return null;
+	// Gyre reads every Flux object of its own cluster, so this one is in another.
+	if (item.health === 'not-read') return null;
 	const info = getResourceInfoByKind(item.kind);
 	if (!info) return null;
 	return { type: info.type, namespace: item.namespace, name: item.name };
