@@ -2,6 +2,7 @@ import { logger } from '../logger.js';
 import { IN_CLUSTER_ID, normalizeClusterId } from '#lib/clusters/identity.js';
 import * as k8s from '@kubernetes/client-node';
 import { loadKubeConfig } from './config.js';
+import { loadUploadedKubeconfig } from '../clusters/kubeconfig.js';
 import { getClusterKubeconfig } from '../clusters/repository.js';
 import { hasLocalKubeconfigContext, loadLocalKubeConfig } from '../clusters/local-kubeconfig.js';
 
@@ -45,8 +46,7 @@ async function loadStoredClusterKubeConfig(clusterId: string): Promise<k8s.KubeC
 		throw new Error(`Cluster with ID "${clusterId}" not found or has no valid configuration`);
 	}
 
-	const config = new k8s.KubeConfig();
-	config.loadFromString(kubeconfigYaml);
+	const config = loadUploadedKubeconfig(kubeconfigYaml);
 	logger.debug(`✓ Loaded Kubernetes configuration from database for cluster: ${clusterId}`);
 	return config;
 }

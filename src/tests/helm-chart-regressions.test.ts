@@ -149,9 +149,9 @@ describe('Helm chart rendered regressions', () => {
 					['external-encryption', 'external-metrics'].includes(manifest.metadata?.name ?? '')
 			)
 		).toBe(false);
-		expect(role.rules?.flatMap((rule) => rule.resourceNames ?? [])).toEqual(
-			expect.arrayContaining(['custom-admin-secret', 'gyre-encryption', 'external-encryption'])
-		);
+		expect(role.rules?.flatMap((rule) => rule.resourceNames ?? [])).toEqual([
+			'custom-admin-secret'
+		]);
 		expect(
 			env.find((entry) => entry.name === 'GYRE_ENCRYPTION_KEY')?.valueFrom?.secretKeyRef?.name
 		).toBe('external-encryption');

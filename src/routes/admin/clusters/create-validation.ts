@@ -1,4 +1,5 @@
 import * as yaml from 'js-yaml';
+import { getKubeconfigRefusal } from '#lib/server/clusters/kubeconfig.js';
 import { REQUEST_LIMITS, formatSize } from '#lib/server/request-limits.js';
 
 export interface ClusterCreateInput {
@@ -69,6 +70,8 @@ export function validateClusterCreateInput(
 		if (!Array.isArray(config.clusters) || !Array.isArray(config.contexts)) {
 			return validationError('Invalid kubeconfig: clusters and contexts must be arrays');
 		}
+		const refusal = getKubeconfigRefusal(parsed);
+		if (refusal) return validationError(refusal);
 	} catch {
 		return validationError('Invalid kubeconfig format: could not parse as YAML or JSON');
 	}

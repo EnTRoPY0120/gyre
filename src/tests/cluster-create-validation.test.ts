@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { loadUploadedKubeconfig } from '../lib/server/clusters/kubeconfig.js';
 import { REQUEST_LIMITS } from '../lib/server/request-limits.js';
 import { validateClusterCreateInput } from '../routes/admin/clusters/create-validation.js';
 
@@ -97,6 +98,60 @@ describe('validateClusterCreateInput', () => {
 		expect(validateClusterCreateInput(input({ kubeconfig }))?.error).toBe(
 			'Invalid kubeconfig: missing clusters or contexts'
 		);
+	});
+
+	describe('credentials outside the file', () => {
+		const inline = { token: 'abc' };
+		function kubeconfig(user: object, cluster: object = {}, otherUser: object = inline) {
+			return JSON.stringify({
+				apiVersion: 'v1',
+				kind: 'Config',
+				'current-context': 'main',
+				contexts: [
+					{ name: 'main', context: { cluster: 'c', user: 'u' } },
+					{ name: 'other', context: { cluster: 'c', user: 'o' } }
+				],
+				clusters: [{ name: 'c', cluster: { server: 'https://cluster.example', ...cluster } }],
+				users: [
+					{ name: 'o', user: otherUser },
+					{ name: 'u', user }
+				]
+			});
+		}
+
+		test.each<[string, object, object?]>([
+			['exec', { exec: { command: 'aws' } }],
+			['client-certificate', { 'client-certificate': '/a.crt' }],
+			['client-key', { 'client-key': '/a.key' }],
+			['token-file', { 'token-file': '/token' }],
+			['tokenFile', { tokenFile: '/token' }],
+			['auth-provider', { 'auth-provider': { name: 'x', config: { tokenFile: '/token' } } }],
+			['auth-provider', { 'auth-provider': { name: 'exec', config: {} } }],
+			['auth-provider', { 'auth-provider': { name: 'oidc', config: { exec: { command: 'x' } } } }],
+			['certificate-authority', inline, { 'certificate-authority': '/ca.crt' }]
+		])('refuses %s at upload and when a stored kubeconfig is loaded', (field, user, cluster) => {
+			const content = kubeconfig(user, cluster);
+			const refusal = `Gyre cannot use "${field}" in a kubeconfig`;
+			expect(validateClusterCreateInput(input({ kubeconfig: content }))?.error).toContain(refusal);
+			expect(() => loadUploadedKubeconfig(content)).toThrow(refusal);
+		});
+
+		test('ignores contexts that Gyre does not use, and never loads their users', () => {
+			const content = kubeconfig(inline, {}, { exec: { command: 'aws' }, 'token-file': '/none' });
+			expect(validateClusterCreateInput(input({ kubeconfig: content }))).toBeNull();
+			const config = loadUploadedKubeconfig(content);
+			expect(config.getUsers().map(({ name }) => name)).toEqual(['u']);
+			expect(config.getCurrentUser()?.token).toBe('abc');
+			expect(config.getCurrentCluster()?.server).toBe('https://cluster.example');
+		});
+
+		test('accepts OIDC tokens in the file', () => {
+			const oidc = { 'auth-provider': { name: 'oidc', config: { 'id-token': 'jwt' } } };
+			expect(validateClusterCreateInput(input({ kubeconfig: kubeconfig(oidc) }))).toBeNull();
+			expect(loadUploadedKubeconfig(kubeconfig(oidc)).getCurrentUser()?.authProvider).toEqual(
+				oidc['auth-provider']
+			);
+		});
 	});
 
 	test('accepts an equivalent JSON kubeconfig', () => {

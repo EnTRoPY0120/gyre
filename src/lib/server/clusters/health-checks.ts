@@ -3,6 +3,7 @@ import { sanitizeK8sErrorMessage } from '../kubernetes/errors.js';
 import { disposeKubernetesClient, makeApiClientWithTimeout } from '../kubernetes/client-factory.js';
 import { OPERATION_TIMEOUTS } from '../kubernetes/timeouts.js';
 import type { HealthCheckResult } from './health.js';
+import { loadUploadedKubeconfig } from './kubeconfig.js';
 import {
 	describeAuthenticationFailure,
 	describeReachabilityError,
@@ -20,10 +21,9 @@ export function checkKubeconfigParse(kubeconfig: string): {
 	check: HealthCheckResult;
 	kc?: k8s.KubeConfig;
 } {
-	const kc = new k8s.KubeConfig();
 	const start = Date.now();
 	try {
-		kc.loadFromString(kubeconfig);
+		const kc = loadUploadedKubeconfig(kubeconfig);
 		return {
 			check: {
 				name: 'Kubeconfig Parse',
