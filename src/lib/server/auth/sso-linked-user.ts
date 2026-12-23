@@ -5,7 +5,7 @@ import { deleteUserSessions, updateUser } from '#lib/server/auth.js';
 import { logger } from '../logger.js';
 import type { OAuthUserInfo } from './oauth/types';
 import { extractEmail, canonicalizeEmail } from './sso-claims.js';
-import { mapRoleFromGroups } from './role-mapping.js';
+import { hasMappedGroups, mapRoleFromGroups } from './role-mapping.js';
 import type { SSOUserResult } from './sso';
 
 type Db = Awaited<ReturnType<typeof getDb>>;
@@ -35,11 +35,14 @@ export async function updateLinkedSSOUser(
 			.where(eq(users.id, user.id));
 	}
 
-	const newRole = mapRoleFromGroups(
-		userInfo.groups || [],
-		providerConfig.roleMapping,
-		providerConfig.defaultRole
-	);
+	// Without mapped groups the provider knows nothing about roles, so keep the one set in Gyre.
+	const newRole = hasMappedGroups(providerConfig.roleMapping)
+		? mapRoleFromGroups(
+				userInfo.groups || [],
+				providerConfig.roleMapping,
+				providerConfig.defaultRole
+			)
+		: user.role;
 	if (newRole !== user.role) return syncLinkedUserRole(user, newRole);
 
 	const refreshedUser =

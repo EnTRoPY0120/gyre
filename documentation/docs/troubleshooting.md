@@ -98,7 +98,7 @@ Common issues and their solutions.
    kubectl rollout status deployment/gyre -n flux-system
    ```
 
-   Gyre keeps the current Secret password hash in memory, so restart the deployment after changing the Secret. Adjust the namespace or deployment name if your release uses different values. Never edit the database password hash directly.
+   Gyre keeps the current Secret password hash in memory, so restart the deployment after changing the Secret. The restart also ends the `admin` user's existing sessions. Adjust the namespace or deployment name if your release uses different values. Never edit the database password hash directly.
 
 The in-cluster `admin` password is owned by the Kubernetes Secret. Changing it in the UI returns `403` with a message to update the Secret; use the steps above to rotate it. The `gyre.io/initial-password-consumed` label on the Secret is bookkeeping only; the password keeps working after it is set.
 

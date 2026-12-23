@@ -48,6 +48,9 @@ beforeEach(async () => {
 		validateAdminPasswordStrength,
 		verifyPassword
 	}));
+	vi.doMock('../lib/server/auth/admin-password-change.js', () => ({
+		endAdminSessionsOnPasswordChange: vi.fn()
+	}));
 	vi.doMock('../lib/server/logger.js', () => ({
 		logger: {
 			error: errorLog,

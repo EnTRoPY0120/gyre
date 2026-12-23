@@ -73,6 +73,11 @@
 					</Select.Content>
 				</Select.Root>
 				<input type="hidden" name="role" value={user.role} />
+				{#if !user.isLocal}
+					<p class="mt-1 text-xs text-muted-foreground">
+						If the user's provider has a role mapping, it sets the role again at each sign-in.
+					</p>
+				{/if}
 			</div>
 
 			<div class="flex items-center gap-2">

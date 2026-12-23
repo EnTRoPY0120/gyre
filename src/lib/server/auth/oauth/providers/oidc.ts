@@ -431,11 +431,17 @@ export class OIDCProvider implements IOAuthProvider {
 			}
 		}
 
-		// Include all claims for custom extraction
+		// Include all claims for custom extraction. Groups and the verified flag decide access, so they
+		// only ever come from the claims read above.
 		const sanitizedUserInfo = Object.fromEntries(
 			Object.entries(userInfo).filter(([, value]) => value !== undefined)
 		) as OAuthUserInfo;
 
-		return { ...claims, ...sanitizedUserInfo };
+		return {
+			...claims,
+			...sanitizedUserInfo,
+			groups: userInfo.groups,
+			emailVerified: userInfo.emailVerified
+		};
 	}
 }
