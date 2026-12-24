@@ -4,6 +4,7 @@ import {
 	getKubernetesErrorDetails,
 	isConnectionErrorCode,
 	isKubernetesAbortError,
+	isMissingResourceType,
 	mapKubernetesStatus
 } from './error-classification.js';
 import { DEFAULT_TIMEOUT_MS } from './timeouts.js';
@@ -35,8 +36,9 @@ export function handleK8sError(
 	operation: string,
 	timeoutMs = DEFAULT_TIMEOUT_MS
 ): Error {
-	// Log the full error server-side for debugging
-	logger.error(error, `Kubernetes API error during ${operation}`);
+	// Log the full error server-side for debugging. Optional Flux kinds are often not installed.
+	const level = error instanceof Error && isMissingResourceType(error) ? 'debug' : 'error';
+	logger[level](error, `Kubernetes API error during ${operation}`);
 
 	if (error instanceof Error) {
 		return classifyKubernetesError(error, operation, timeoutMs);

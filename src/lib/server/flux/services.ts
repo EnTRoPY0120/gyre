@@ -11,17 +11,19 @@ import {
 	type ReqCache
 } from '#lib/server/kubernetes/client.js';
 import { validateKubeConfig } from '#lib/server/kubernetes/config.js';
-import { handleApiError } from '#lib/server/kubernetes/errors.js';
+import { handleApiError, KubernetesError } from '#lib/server/kubernetes/errors.js';
 import {
 	getAllResourcePlurals,
 	getAllResourceTypes,
 	resolveFluxResourceType
 } from '#lib/server/kubernetes/flux/resources.js';
+import { OPERATION_TIMEOUTS, requestTimeout } from '#lib/server/kubernetes/timeouts.js';
 import { logger } from '#lib/server/logger.js';
 import { getResourceStatus } from '#lib/utils/relationships.js';
 import { findFailureCondition } from '#lib/utils/resource-health.js';
 import type { ResourceFailure } from '#lib/types/dashboard.js';
 import type { FluxResource } from '#lib/server/kubernetes/flux/types.js';
+import { PageCache } from './page-cache.js';
 import {
 	DEFAULT_FLUX_VERSION,
 	getFluxDeploymentVersion,
@@ -30,10 +32,18 @@ import {
 
 export { DEFAULT_FLUX_VERSION } from './version-helpers.js';
 
-const MAX_CONNECTION_CACHE_SIZE = 20;
 const CONNECTION_CACHE_TTL = 30 * 1000;
+const VERSION_CACHE_TTL = 5 * 60 * 1000;
 
-const connectionCache = new Map<string, { connected: boolean; timestamp: number }>();
+const connections = new PageCache<boolean>(false, () => CONNECTION_CACHE_TTL);
+const versions = new PageCache<string>(DEFAULT_FLUX_VERSION, (version) =>
+	version === DEFAULT_FLUX_VERSION ? CONNECTION_CACHE_TTL : VERSION_CACHE_TTL
+);
+
+/** The server is part of the key because a restored backup can change the kubeconfig of a cluster. */
+function getCacheKey(clusterId: string | undefined, config: k8s.KubeConfig): string {
+	return JSON.stringify([normalizeClusterId(clusterId), config.getCurrentCluster()?.server]);
+}
 
 function getK8sStatusCode(err: unknown): number | undefined {
 	if (typeof err !== 'object' || err === null) {
@@ -84,30 +94,20 @@ function ensureResolvedFluxResourceType(resourceType: string) {
 	return resolvedType;
 }
 
-function pruneConnectionCache() {
-	const now = Date.now();
-	for (const [key, value] of connectionCache.entries()) {
-		if (now - value.timestamp > CONNECTION_CACHE_TTL * 10) {
-			connectionCache.delete(key);
-		}
-	}
-
-	if (connectionCache.size > MAX_CONNECTION_CACHE_SIZE) {
-		const sorted = [...connectionCache.entries()].sort((a, b) => a[1].timestamp - b[1].timestamp);
-		sorted
-			.slice(0, connectionCache.size - MAX_CONNECTION_CACHE_SIZE)
-			.forEach(([key]) => connectionCache.delete(key));
-	}
-}
-
 type DeploymentApi = {
-	listNamespacedDeployment: (options: { namespace: string }) => Promise<{
+	listNamespacedDeployment: (
+		params: { namespace: string },
+		options: k8s.ConfigurationOptions
+	) => Promise<{
 		items?: k8s.V1Deployment[];
 	}>;
 };
 
 type NamespaceApi = {
-	readNamespace: (options: { name: string }) => Promise<k8s.V1Namespace>;
+	readNamespace: (
+		params: { name: string },
+		options: k8s.ConfigurationOptions
+	) => Promise<k8s.V1Namespace>;
 };
 
 async function listFluxDeployments(
@@ -115,7 +115,10 @@ async function listFluxDeployments(
 	namespace: string
 ): Promise<k8s.V1Deployment[] | null> {
 	try {
-		const response = await appsApi.listNamespacedDeployment({ namespace });
+		const response = await appsApi.listNamespacedDeployment(
+			{ namespace },
+			requestTimeout(OPERATION_TIMEOUTS.get)
+		);
 		return response.items ?? [];
 	} catch (err) {
 		if (isNotFoundError(err)) {
@@ -132,7 +135,10 @@ async function readFluxNamespaceVersion(
 	namespace: string
 ): Promise<{ version: string }> {
 	try {
-		const namespaceResponse = await coreApi.readNamespace({ name: namespace });
+		const namespaceResponse = await coreApi.readNamespace(
+			{ name: namespace },
+			requestTimeout(OPERATION_TIMEOUTS.get)
+		);
 		return { version: getFluxNamespaceVersion(namespaceResponse.metadata?.labels) };
 	} catch (err) {
 		if (isNotFoundError(err)) {
@@ -144,29 +150,26 @@ async function readFluxNamespaceVersion(
 	}
 }
 
+/** With `quick`, a slow cluster does not hold up the caller: the last known state then counts. */
 export async function getFluxHealthSummary({
 	locals,
-	includeDetails
+	includeDetails,
+	quick = false
 }: {
 	locals: App.Locals;
 	includeDetails: boolean;
+	quick?: boolean;
 }) {
 	try {
 		const selectedCluster = normalizeClusterId(locals.cluster);
 		const config = await getKubeConfig(selectedCluster);
 		const currentContext = config.getCurrentContext();
 
-		const cacheKey = selectedCluster;
-		const cached = connectionCache.get(cacheKey) || { connected: false, timestamp: 0 };
-
-		let isValid = false;
-		if (Date.now() - cached.timestamp < CONNECTION_CACHE_TTL) {
-			isValid = cached.connected;
-		} else {
-			isValid = await validateKubeConfig(config);
-			pruneConnectionCache();
-			connectionCache.set(cacheKey, { connected: isValid, timestamp: Date.now() });
-		}
+		const isValid = await connections.get(
+			getCacheKey(selectedCluster, config),
+			() => validateKubeConfig(config),
+			quick
+		);
 
 		if (!isValid) {
 			throw error(503, {
@@ -212,6 +215,13 @@ export async function getFluxInstalledVersion({ locals }: { locals: App.Locals }
 	} catch (err) {
 		handleApiError(err, 'Error fetching Flux version');
 	}
+}
+
+/** The version for the page header. It is asked for only now and then, and is never an error. */
+export async function getFluxVersionForPage(locals: App.Locals): Promise<string> {
+	const key = getCacheKey(locals.cluster, await getKubeConfig(locals.cluster));
+	const ask = async () => (await getFluxInstalledVersion({ locals })).version;
+	return versions.get(key, ask, true);
 }
 
 const MAX_OVERVIEW_FAILURES = 50;
@@ -265,6 +275,10 @@ export async function getFluxOverviewSummary({ locals }: { locals: App.Locals })
 					unknown
 				};
 			} catch (err) {
+				// Clusters without the image controllers don't have those kinds at all.
+				if (err instanceof KubernetesError && err.code === 404) {
+					return { type, total: 0, healthy: 0, failed: 0, suspended: 0, unknown: 0 };
+				}
 				logger.warn({ type, err }, 'Failed to list Flux resources for overview');
 				return { type, total: 0, healthy: 0, failed: 0, suspended: 0, unknown: 0, error: true };
 			}

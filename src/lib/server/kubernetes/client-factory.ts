@@ -67,21 +67,31 @@ function writeRequestBody(req: http.ClientRequest, body: unknown): void {
 class NodeHttpLibrary implements k8s.PromiseHttpLibrary {
 	private activeRequests = 0;
 	private retired = false;
+	private disposed = false;
 
 	constructor(
 		private readonly requestHttpAgent: http.Agent,
 		private readonly requestHttpsAgent: http.Agent,
 		private readonly requestOptions: WeakMap<k8s.RequestContext, https.RequestOptions>,
-		private readonly releaseAgents: () => void
+		private readonly releaseAgents: () => void,
+		private readonly revoked?: AbortSignal
 	) {}
 
-	dispose(): void {
+	/** Keep no idle connections from now on. Requests still work. */
+	retire(): void {
 		this.retired = true;
 		if (this.activeRequests === 0) this.releaseAgents();
 	}
 
+	/** Accept no more requests. Active ones can finish. */
+	dispose(): void {
+		this.disposed = true;
+		this.retire();
+	}
+
 	send(request: k8s.RequestContext): Promise<k8s.ResponseContext> {
-		if (this.retired) return Promise.reject(new Error('Kubernetes client has been disposed'));
+		if (this.disposed || this.revoked?.aborted)
+			return Promise.reject(new Error('Kubernetes client has been disposed'));
 		return new Promise((resolve, reject) => {
 			const url = new URL(request.getUrl());
 			const transport = url.protocol === 'https:' ? https : http;
@@ -148,19 +158,31 @@ const httpsAgent = new https.Agent({
 	timeout: 30_000
 });
 
-const retireClients = new Set<() => void>();
-const clientDisposers = new WeakMap<object, () => void>();
+const openTransports = new Set<NodeHttpLibrary>();
+const clientTransports = new WeakMap<object, NodeHttpLibrary>();
 
-/** Retire client-owned connections after active requests complete or time out. Idempotent. */
+/** Refuse new requests, and close the connections once active ones complete or time out. Idempotent. */
 export function disposeKubernetesClient(client: object | undefined): void {
-	if (client) clientDisposers.get(client)?.();
+	if (client) clientTransports.get(client)?.dispose();
 }
 
-/** Creates an API client with kubeconfig TLS settings, timeouts, and HTTP keep-alive. */
+/**
+ * For a client that callers can still hold: it keeps working for them, and closes its connections
+ * whenever it has no active request. Idempotent.
+ */
+export function retireKubernetesClient(client: object): void {
+	clientTransports.get(client)?.retire();
+}
+
+/**
+ * Creates an API client with kubeconfig TLS settings, timeouts, and HTTP keep-alive.
+ * Once `revoked` is aborted, the client refuses new requests.
+ */
 export async function makeApiClientWithTimeout<T extends k8s.ApiType>(
 	kubeConfig: k8s.KubeConfig,
 	apiClientType: k8s.ApiConstructor<T>,
-	timeoutMs: number
+	timeoutMs: number,
+	revoked?: AbortSignal
 ): Promise<T> {
 	const cluster = kubeConfig.getCurrentCluster();
 	if (!cluster) throw new Error('No active cluster!');
@@ -175,15 +197,11 @@ export async function makeApiClientWithTimeout<T extends k8s.ApiType>(
 	});
 	const httpsOptions: https.RequestOptions = {};
 	let ownedAgent: http.Agent | undefined;
-	let released = false;
-	let retire: (() => void) | undefined;
+	let transport: NodeHttpLibrary | undefined;
+	// A retired client can open new connections, so this can run more than once.
 	const releaseAgents = () => {
-		if (released) return;
-		released = true;
-		if (retire) retireClients.delete(retire);
-		if (ownedAgent) {
-			ownedAgent.destroy();
-		}
+		if (transport) openTransports.delete(transport);
+		ownedAgent?.destroy();
 	};
 	try {
 		await clientConfig.applyToHTTPSOptions(httpsOptions);
@@ -202,11 +220,12 @@ export async function makeApiClientWithTimeout<T extends k8s.ApiType>(
 		}
 		const isHttps = cluster.server.startsWith('https:');
 		const requestOptions = new WeakMap<k8s.RequestContext, https.RequestOptions>();
-		const transport = new NodeHttpLibrary(
+		transport = new NodeHttpLibrary(
 			!isHttps && ownedAgent ? ownedAgent : httpAgent,
 			isHttps && ownedAgent ? ownedAgent : httpsAgent,
 			requestOptions,
-			releaseAgents
+			releaseAgents,
+			revoked
 		);
 		const config = k8s.createConfiguration({
 			baseServer: new k8s.ServerConfiguration(cluster.server, {}),
@@ -253,9 +272,8 @@ export async function makeApiClientWithTimeout<T extends k8s.ApiType>(
 			]
 		});
 		const client = new apiClientType(config);
-		retire = () => transport.dispose();
-		retireClients.add(retire);
-		clientDisposers.set(client, retire);
+		openTransports.add(transport);
+		clientTransports.set(client, transport);
 		return client;
 	} catch (error) {
 		// Include agents assigned before an authentication or constructor failure.
@@ -267,7 +285,7 @@ export async function makeApiClientWithTimeout<T extends k8s.ApiType>(
 }
 
 export function destroyHttpAgents(): void {
-	for (const retire of retireClients) retire();
+	for (const transport of openTransports) transport.dispose();
 	httpAgent.destroy();
 	httpsAgent.destroy();
 }

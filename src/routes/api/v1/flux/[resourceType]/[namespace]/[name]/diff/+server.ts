@@ -75,7 +75,7 @@ export const _metadata = {
 			},
 			403: {
 				description:
-					'Permission denied for the Kustomization, for the ConfigMaps it takes variables from, or for a source in another namespace that Flux has not applied',
+					'Permission denied for the Kustomization, for the ConfigMaps it takes variables from, for a source in another namespace that Flux has not applied, or for the source-controller of a remote cluster',
 				content: {
 					'application/json': { schema: errorSchema }
 				}

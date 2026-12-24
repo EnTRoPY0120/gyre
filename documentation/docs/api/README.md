@@ -172,6 +172,12 @@ GET /api/v1/flux/version
 `/api/v1/flux/overview` returns the counts for each kind and, in `failures`, the failed resources
 with their reason and message (most recent first, at most 50).
 
+`/api/v1/flux/events` returns the newest Flux events, up to `limit` (20 by default, at most 1000).
+Kubernetes cannot sort events by time, so Gyre reads them page by page and leaves out those about
+Pods, Deployments and other built-in kinds. If it cannot read them all, for example because that
+takes more than 20 seconds on a very large cluster, it returns what it found with
+`incomplete: true`. Newer events can then be missing.
+
 `/api/v1/flux/health` is public and does not require a session.
 
 ## SSE Stream

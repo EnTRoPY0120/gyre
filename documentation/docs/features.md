@@ -107,7 +107,7 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 - Dashboard and resource views show the active cluster
 - Cluster-specific RBAC
 
-Remote clusters need network access from the Gyre pod to their API servers; with the chart's NetworkPolicy, add a rule in `networkPolicy.egress.additionalRules`.
+Remote clusters need network access from the Gyre pod to their API servers; with the chart's NetworkPolicy, add a rule in `networkPolicy.egress.additionalRules`. The Diff tab also needs a permission in the remote cluster: see [Diff preview of remote clusters](/installation/helm-reference#diff-preview-of-remote-clusters).
 
 ## Authentication & SSO
 

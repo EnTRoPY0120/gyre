@@ -6,7 +6,7 @@ import {
 	getFluxNamespaceVersion
 } from '../lib/server/flux/version-helpers.js';
 
-let validateKubeConfigResult = true;
+const validateKubeConfig = vi.fn<() => Promise<boolean>>();
 let listDeploymentsImpl = async () => ({
 	items: [
 		{ metadata: { labels: { 'app.kubernetes.io/version': 'v2.3.0' }, name: 'source-controller' } }
@@ -35,7 +35,7 @@ let getFluxResourceStatusImpl = async () => ({
 
 beforeEach(() => {
 	vi.resetModules();
-	validateKubeConfigResult = true;
+	validateKubeConfig.mockReset().mockResolvedValue(true);
 	listDeploymentsImpl = async () => ({
 		items: [
 			{ metadata: { labels: { 'app.kubernetes.io/version': 'v2.3.0' }, name: 'source-controller' } }
@@ -90,13 +90,14 @@ beforeEach(() => {
 	});
 
 	vi.doMock('#lib/server/kubernetes/config.js', () => ({
-		validateKubeConfig: async () => validateKubeConfigResult
+		validateKubeConfig
 	}));
 
 	vi.doMock('#lib/server/kubernetes/client.js', () => ({
 		getFluxResource: (...args: unknown[]) => getFluxResourceImpl(...args),
 		getFluxResourceStatus: (...args: unknown[]) => getFluxResourceStatusImpl(...args),
-		getKubeConfig: async () => ({
+		getKubeConfig: async (clusterId: string) => ({
+			getCurrentCluster: () => ({ server: `https://${clusterId}.example.com` }),
 			getContexts: () => [{ name: 'dev-context' }, { name: 'staging-context' }],
 			getCurrentContext: () => 'dev-context',
 			makeApiClient: (clientType: { name?: string }) => {
@@ -140,9 +141,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.resetModules();
 });
+
+const localsFor = (cluster: string) =>
+	({ cluster, requestId: 'req-1', session: null, user: null }) as App.Locals;
 
 describe('flux shared services', () => {
 	test('selects Flux deployment and namespace version labels predictably', () => {
@@ -204,6 +209,76 @@ describe('flux shared services', () => {
 		});
 	});
 
+	test('a page waits a short time only, and a slow answer counts for the next page', async () => {
+		vi.useFakeTimers();
+		const { getFluxHealthSummary } = await import('#lib/server/flux/services.js');
+		const answerAfter = (ms: number, connected: boolean) =>
+			validateKubeConfig.mockImplementationOnce(
+				() => new Promise((resolve) => setTimeout(resolve, ms, connected))
+			);
+		/** What a page shows, and how long it waited for that. */
+		async function loadPage() {
+			const start = Date.now();
+			const page = getFluxHealthSummary({
+				locals: localsFor('cluster-a'),
+				includeDetails: false,
+				quick: true
+			}).then(
+				() => ({ connected: true, waited: Date.now() - start }),
+				() => ({ connected: false, waited: Date.now() - start })
+			);
+			await vi.advanceTimersByTimeAsync(10_000);
+			return page;
+		}
+
+		// The page does not wait for the answer, but the next one has it.
+		answerAfter(8000, true);
+		expect(await loadPage()).toEqual({ connected: false, waited: 3000 });
+		expect(await loadPage()).toEqual({ connected: true, waited: 0 });
+
+		// The answer is old, and the cluster needs 15 seconds to fail.
+		await vi.advanceTimersByTimeAsync(20_000);
+		answerAfter(15_000, false);
+		expect(await loadPage()).toEqual({ connected: true, waited: 3000 });
+		expect(await loadPage()).toEqual({ connected: true, waited: 3000 });
+		expect(await loadPage()).toEqual({ connected: false, waited: 0 });
+		expect(validateKubeConfig).toHaveBeenCalledTimes(2);
+
+		// The cluster is back, but slow.
+		await vi.advanceTimersByTimeAsync(30_000);
+		answerAfter(2000, true);
+		expect(await loadPage()).toEqual({ connected: true, waited: 2000 });
+
+		// After a long time the last answer says nothing any more.
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		answerAfter(15_000, true);
+		expect(await loadPage()).toEqual({ connected: false, waited: 3000 });
+	});
+
+	test('pages ask each cluster for its Flux version once', async () => {
+		vi.useFakeTimers();
+		const listDeployments = vi.fn(listDeploymentsImpl);
+		listDeploymentsImpl = listDeployments;
+		const { getFluxVersionForPage } = await import('#lib/server/flux/services.js');
+
+		expect(await getFluxVersionForPage(localsFor('cluster-a'))).toBe('v2.3.0');
+		expect(await getFluxVersionForPage(localsFor('cluster-a'))).toBe('v2.3.0');
+		expect(listDeployments).toHaveBeenCalledTimes(1);
+
+		listDeployments.mockRejectedValueOnce(new Error('forbidden'));
+		expect(await getFluxVersionForPage(localsFor('cluster-b'))).toBe('v2.x.x');
+		expect(await getFluxVersionForPage(localsFor('cluster-b'))).toBe('v2.x.x');
+		expect(listDeployments).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await getFluxVersionForPage(localsFor('cluster-b'))).toBe('v2.3.0');
+
+		// A known version stays when the cluster does not tell it any more.
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		listDeployments.mockRejectedValueOnce(new Error('forbidden'));
+		expect(await getFluxVersionForPage(localsFor('cluster-b'))).toBe('v2.3.0');
+	});
+
 	test('falls back to the default Flux version when Flux namespace/deployments are missing', async () => {
 		listDeploymentsImpl = async () => {
 			throw Object.assign(new Error('not found'), { code: 404 });
@@ -259,6 +334,27 @@ describe('flux shared services', () => {
 				since: '2026-12-23T08:00:00Z'
 			}
 		]);
+	});
+
+	test('counts Flux kinds that are not installed as none, without a warning', async () => {
+		const { KubernetesError } = await import('#lib/server/kubernetes/errors.js');
+		const { logger } = await import('#lib/server/logger.js');
+		const warn = vi.spyOn(logger, 'warn');
+		listFluxResourcesImpl = async () => {
+			throw new KubernetesError('this resource type is not installed', 404, 'NotFound');
+		};
+		const { getFluxOverviewSummary } = await import('#lib/server/flux/services.js');
+
+		const result = await getFluxOverviewSummary({
+			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null }
+		});
+
+		expect(result.partialFailure).toBe(false);
+		expect(result.results.map(({ type, total }) => [type, total])).toEqual([
+			['GitRepository', 0],
+			['Kustomization', 0]
+		]);
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	test('lists resources with resourceVersion metadata for etag passthrough', async () => {

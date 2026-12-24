@@ -6,7 +6,8 @@ import {
 	destroyHttpAgents,
 	disposeKubernetesClient,
 	logKubernetesShutdownComplete,
-	makeApiClientWithTimeout
+	makeApiClientWithTimeout,
+	retireKubernetesClient
 } from './client-factory.js';
 import { clearBaseKubeConfig, getKubeConfig, type ReqCache } from './kubeconfig-provider.js';
 
@@ -33,15 +34,35 @@ const objectApiPool = new Map<string, PoolEntry<k8s.KubernetesObjectApi>>();
 
 const poolMetricsState = { hits: 0, misses: 0, evictions: 0 };
 
+/**
+ * One for each cluster, aborted when its clients are cleared. This also stops clients that left the
+ * pool earlier and that a caller still holds.
+ */
+const clusterAccess = new Map<string, AbortController>();
+
+function getClusterSignal(clusterId: string): AbortSignal {
+	const access = clusterAccess.get(clusterId) ?? new AbortController();
+	clusterAccess.set(clusterId, access);
+	return access.signal;
+}
+
+function revokeClusterAccess(clusterId: string): void {
+	clusterAccess.get(clusterId)?.abort();
+	clusterAccess.delete(clusterId);
+}
+
+/** Takes a client out of its pool. Requests that hold it can finish. */
+function evict<T>(pool: Map<string, PoolEntry<T>>, key: string, client: T): void {
+	pool.delete(key);
+	retireKubernetesClient(client as object);
+	poolMetricsState.evictions++;
+}
+
 /** Removes the bottom 20% least-recently-used entries from a pool (min 1). */
 function evictLRU<T>(pool: Map<string, PoolEntry<T>>) {
 	const evictCount = Math.max(1, Math.ceil(pool.size * 0.2));
 	const sorted = [...pool.entries()].sort((a, b) => a[1].lastAccess - b[1].lastAccess);
-	for (const [k, entry] of sorted.slice(0, evictCount)) {
-		disposeKubernetesClient(entry.client as object);
-		pool.delete(k);
-		poolMetricsState.evictions++;
-	}
+	for (const [k, entry] of sorted.slice(0, evictCount)) evict(pool, k, entry.client);
 }
 
 /** Proactively removes expired entries from all pools. */
@@ -52,11 +73,7 @@ function pruneExpiredEntries() {
 		PoolEntry<unknown>
 	>[]) {
 		for (const [key, entry] of pool) {
-			if (now - entry.createdAt >= POOL_TTL_MS) {
-				disposeKubernetesClient(entry.client as object);
-				pool.delete(key);
-				poolMetricsState.evictions++;
-			}
+			if (now - entry.createdAt >= POOL_TTL_MS) evict(pool, key, entry.client);
 		}
 	}
 }
@@ -107,6 +124,7 @@ export function clearClientPool(clusterId?: string) {
 		for (const key of pending.keys()) if (key.startsWith(prefix)) pending.delete(key);
 	}
 	if (clusterId === undefined) {
+		for (const id of clusterAccess.keys()) revokeClusterAccess(id);
 		clearPoolByPrefix(customObjectsPool, '');
 		clearPoolByPrefix(coreV1Pool, '');
 		clearPoolByPrefix(appsV1Pool, '');
@@ -117,6 +135,7 @@ export function clearClientPool(clusterId?: string) {
 		return;
 	}
 
+	revokeClusterAccess(normalizeClusterId(clusterId));
 	clearPoolByPrefix(customObjectsPool, prefix);
 	clearPoolByPrefix(coreV1Pool, prefix);
 	clearPoolByPrefix(appsV1Pool, prefix);
@@ -158,9 +177,7 @@ function getPooledClient<T extends object>(
 
 	if (now - entry.createdAt >= POOL_TTL_MS) {
 		// TTL expired — evict stale entry
-		disposeKubernetesClient(entry.client);
-		pool.delete(key);
-		poolMetricsState.evictions++;
+		evict(pool, key, entry.client);
 		return undefined;
 	}
 
@@ -230,7 +247,7 @@ export async function getCustomObjectsApi(
 	const key = normalizeClusterId(context);
 	return getOrCreate(customObjectsPool, `${key}:${timeoutMs}`, async () => {
 		const config = await getKubeConfig(key, reqCache);
-		return makeApiClientWithTimeout(config, k8s.CustomObjectsApi, timeoutMs);
+		return makeApiClientWithTimeout(config, k8s.CustomObjectsApi, timeoutMs, getClusterSignal(key));
 	});
 }
 
@@ -247,7 +264,7 @@ export async function getCoreV1Api(
 	const key = normalizeClusterId(context);
 	return getOrCreate(coreV1Pool, `${key}:${timeoutMs}`, async () => {
 		const config = await getKubeConfig(key, reqCache);
-		return makeApiClientWithTimeout(config, k8s.CoreV1Api, timeoutMs);
+		return makeApiClientWithTimeout(config, k8s.CoreV1Api, timeoutMs, getClusterSignal(key));
 	});
 }
 
@@ -264,6 +281,11 @@ export async function getKubernetesObjectApi(
 	const key = normalizeClusterId(context);
 	return getOrCreate(objectApiPool, `${key}:${timeoutMs}`, async () => {
 		const config = await getKubeConfig(key, reqCache);
-		return makeApiClientWithTimeout(config, k8s.KubernetesObjectApi, timeoutMs);
+		return makeApiClientWithTimeout(
+			config,
+			k8s.KubernetesObjectApi,
+			timeoutMs,
+			getClusterSignal(key)
+		);
 	});
 }
