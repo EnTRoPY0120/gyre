@@ -17,6 +17,8 @@ const PROVIDER_ID = 'test-provider';
 let handleOAuthCallback: CallbackFlowModule['handleOAuthCallback'];
 let validateCallback: ReturnType<typeof vi.fn>;
 let createSession: ReturnType<typeof vi.fn>;
+let logLogin: ReturnType<typeof vi.fn>;
+let ssoResult: Record<string, unknown>;
 
 function createCookieJar(initial: Record<string, string>) {
 	const values = new Map(Object.entries(initial));
@@ -63,6 +65,8 @@ async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
 beforeEach(async () => {
 	validateCallback = vi.fn(async () => ({ accessToken: 'access', tokenType: 'Bearer' }));
 	createSession = vi.fn(async () => {});
+	logLogin = vi.fn(async () => {});
+	ssoResult = { user: { id: 'user-1', active: true }, accountLinked: true };
 
 	vi.doMock('#lib/server/logger.js', () => ({
 		logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
@@ -70,6 +74,7 @@ beforeEach(async () => {
 	vi.doMock('#lib/server/rate-limiter.js', () => ({
 		tryCheckRateLimit: () => ({ limited: false })
 	}));
+	vi.doMock('#lib/server/audit.js', () => ({ logLogin }));
 	vi.doMock('#lib/server/auth.js', () => ({ cleanupSetupTokenFile: () => {} }));
 	vi.doMock('#lib/server/auth/better-auth.js', () => ({
 		createBetterAuthSessionForUser: createSession,
@@ -85,10 +90,7 @@ beforeEach(async () => {
 		})
 	}));
 	vi.doMock('#lib/server/auth/sso.js', () => ({
-		createOrUpdateSSOUser: async () => ({
-			user: { id: 'user-1', active: true },
-			accountLinked: true
-		})
+		createOrUpdateSSOUser: async () => ssoResult
 	}));
 	vi.doMock('#lib/server/auth/oauth/callback-helpers.js', () => ({
 		getSsoLoginErrorMessage: () => 'SSO login failed'
@@ -156,6 +158,45 @@ describe('handleOAuthCallback — PKCE verifier', () => {
 		expect(jar.deleted).toEqual(
 			expect.arrayContaining([`oauth_state_${PROVIDER_ID}`, `oauth_verifier_${PROVIDER_ID}`])
 		);
+	});
+});
+
+describe('handleOAuthCallback — audit log', () => {
+	const sso = { provider: PROVIDER_ID };
+	const signIn = async (query?: Record<string, string>) => {
+		const { event } = createEvent({
+			query,
+			cookies: {
+				[`oauth_state_${PROVIDER_ID}`]: 's1',
+				[`oauth_verifier_${PROVIDER_ID}`]: 'stored-verifier'
+			}
+		});
+		await captureRejection(handleOAuthCallback(event));
+		return logLogin.mock.calls;
+	};
+
+	test('records a successful sign-in', async () => {
+		expect(await signIn()).toEqual([[ssoResult.user, true, '127.0.0.1', undefined, sso]]);
+	});
+
+	test('records a refused and a disabled user', async () => {
+		ssoResult = { user: null, reason: 'domain_not_allowed' };
+		const account = { subject: 'user-sub', email: 'user@example.com', emailVerified: false };
+		expect(await signIn()).toEqual([
+			[null, false, '127.0.0.1', 'domain_not_allowed', { ...sso, ...account }]
+		]);
+
+		logLogin.mockClear();
+		ssoResult = { user: { id: 'user-1', active: false }, reason: 'user_disabled' };
+		expect(await signIn()).toEqual([[ssoResult.user, false, '127.0.0.1', 'account_disabled', sso]]);
+		expect(createSession).not.toHaveBeenCalled();
+	});
+
+	test('records an error of the provider only for a sign-in that started here', async () => {
+		expect(await signIn({ error: 'access_denied', state: 'other' })).toEqual([]);
+		expect(await signIn({ error: 'access_denied', state: 's1' })).toEqual([
+			[null, false, '127.0.0.1', 'provider_error', sso]
+		]);
 	});
 });
 

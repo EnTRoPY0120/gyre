@@ -22,21 +22,26 @@ export function canonicalizeEmail(email: string | null | undefined): string | un
 	return canonicalEmail || undefined;
 }
 
+/**
+ * Read a claim by its name (`groups`, `https://example.com/roles`), or by its path when it is
+ * nested (`realm_access.roles`).
+ */
+export function readClaim(claims: Record<string, unknown>, claimPath: string): unknown {
+	if (Object.hasOwn(claims, claimPath)) return claims[claimPath];
+
+	let value: unknown = claims;
+	for (const part of claimPath.split('.')) {
+		if (!value || typeof value !== 'object' || !Object.hasOwn(value, part)) return undefined;
+		value = (value as Record<string, unknown>)[part];
+	}
+	return value;
+}
+
 export function extractClaim(
 	userInfo: Record<string, unknown>,
 	claimPath: string
 ): string | undefined {
-	const parts = claimPath.split('.');
-	let value: unknown = userInfo;
-
-	for (const part of parts) {
-		if (value && typeof value === 'object' && part in value) {
-			value = (value as Record<string, unknown>)[part];
-		} else {
-			return undefined;
-		}
-	}
-
+	const value = readClaim(userInfo, claimPath);
 	return typeof value === 'string' ? value : undefined;
 }
 

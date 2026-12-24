@@ -11,10 +11,17 @@
 </script>
 
 <AdminConfirmDialog title="Delete Policy" titleId="delete-policy-title" onClose={onClose}>
-	<p class="mb-6 text-muted-foreground">
+	<p class="mb-4 text-muted-foreground">
 		Are you sure you want to delete <strong class="text-foreground">{policy.name}</strong>? This will remove
 		the policy from all assigned users. This action cannot be undone.
 	</p>
+	{#if policy.isDefault}
+		<p class="mb-4 text-muted-foreground">
+			This is a built-in policy. Gyre creates it again at its next start and gives it to users who get
+			the {policy.role} role from then on, but not to users who lose it now. Until then, users who get
+			this role start without this access, so assign them a policy yourself.
+		</p>
+	{/if}
 
 	<form
 		method="POST"
@@ -29,7 +36,7 @@
 				}
 			};
 		}}
-		class="flex justify-end gap-3"
+		class="mt-6 flex justify-end gap-3"
 	>
 		<input type="hidden" name="_csrf" value={getCsrfToken()} />
 		<input type="hidden" name="policyId" value={policy.id} />

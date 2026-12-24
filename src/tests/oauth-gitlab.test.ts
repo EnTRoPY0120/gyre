@@ -121,6 +121,13 @@ describe('GitLabProvider.getAuthorizationUrl()', () => {
 		expect(scope).toContain('email');
 	});
 
+	test('adds read_user to scopes that cannot read the profile', async () => {
+		const scopes = async (config: string) =>
+			(await makeProvider({ scopes: config }).getAuthorizationUrl('s')).searchParams.get('scope');
+		expect(await scopes('openid profile email')).toContain('read_user');
+		expect(await scopes('openid api')).not.toContain('read_user');
+	});
+
 	test('adds read_api scope when roleMapping is set and api/read_api not already present', async () => {
 		const provider = makeProvider({ roleMapping: '{}', scopes: 'read_user openid' });
 		const url = await provider.getAuthorizationUrl('s');

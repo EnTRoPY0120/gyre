@@ -20,6 +20,10 @@ const DEFAULT_POLICY_IDS = {
 	// Admin role doesn't need policies (has full access by role)
 };
 
+export function isDefaultPolicy(policyId: string): boolean {
+	return Object.values(DEFAULT_POLICY_IDS).includes(policyId);
+}
+
 /**
  * Initialize default RBAC policies if they don't exist
  * Called on application startup
@@ -64,16 +68,10 @@ export async function initializeDefaultPolicies(): Promise<void> {
 		}
 	];
 
-	// Insert policies if they don't exist (using INSERT OR IGNORE pattern)
+	// Skips a policy that exists, and one whose name an admin has given to another policy
 	for (const policy of defaultPolicies) {
-		const existing = await db.query.rbacPolicies.findFirst({
-			where: eq(rbacPolicies.id, policy.id)
-		});
-
-		if (!existing) {
-			await db.insert(rbacPolicies).values(policy);
-			logger.info(`   ✓ Created default policy: ${policy.name}`);
-		}
+		const { changes } = await db.insert(rbacPolicies).values(policy).onConflictDoNothing();
+		if (changes > 0) logger.info(`   ✓ Created default policy: ${policy.name}`);
 	}
 }
 
@@ -89,6 +87,17 @@ function getDefaultPolicyIdsForRole(role: User['role']): readonly string[] {
 }
 
 function ensurePolicyBinding(tx: Tx, userId: string, policyId: string): void {
+	const policy = tx
+		.select({ id: rbacPolicies.id })
+		.from(rbacPolicies)
+		.where(eq(rbacPolicies.id, policyId))
+		.get();
+	if (!policy) {
+		// An admin deleted it. The user gets the access that the admin gives them.
+		logger.warn({ userId, policyId }, 'Default policy was deleted, not assigning it');
+		return;
+	}
+
 	const existing = tx
 		.select({ userId: rbacBindings.userId })
 		.from(rbacBindings)

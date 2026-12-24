@@ -48,7 +48,8 @@ function createDbState() {
 		accountFindFirstArgs: [] as Array<unknown>,
 		userFindFirstArgs: [] as Array<unknown>,
 		updatedUserSets: [] as Array<Record<string, unknown>>,
-		roleUpdates: [] as Array<unknown>
+		roleUpdates: [] as Array<unknown>,
+		insertedRows: [] as Array<Record<string, unknown>>
 	};
 }
 
@@ -135,6 +136,15 @@ beforeEach(async () => {
 					findFirst: async () => null
 				}
 			},
+			transaction: async (run: (tx: unknown) => void) =>
+				run({
+					insert: () => ({
+						values: (row: Record<string, unknown>) => {
+							dbState.insertedRows.push(row);
+							return { run: () => {} };
+						}
+					})
+				}),
 			update: () => ({
 				set: (values: Record<string, unknown>) => {
 					dbState.updatedUserSets.push(values);
@@ -212,6 +222,35 @@ describe('SSO auto provisioning', () => {
 		expect(whereParts(dbState.userFindFirstArgs[1] as { where?: unknown })).toEqual(
 			expect.arrayContaining(['column:email', 'lower(', 'disabled@example.com', 'column:active'])
 		);
+	});
+
+	test('returns a disabled linked user, so that the refusal can be logged with the user', async () => {
+		const user = { id: 'user-1', username: 'vera', role: 'viewer', active: false };
+		dbState.existingLink = { userId: user.id };
+		dbState.userLookups = [user];
+
+		const result = await createOrUpdateSSOUser(
+			'oidc-provider',
+			{ sub: 'oidc-user-1' },
+			createProviderConfig()
+		);
+
+		expect(result).toEqual({ user, reason: 'user_disabled' });
+	});
+
+	test('finds a free username when the wanted one and its first alternative are taken', async () => {
+		const free = null;
+		const notDisabled = null;
+		dbState.userLookups = [notDisabled, { id: 'a' }, { id: 'b' }, free, { id: 'new-user' }];
+
+		const result = await createOrUpdateSSOUser(
+			'oidc-provider',
+			{ sub: 'auth0|64f1aaaa', preferred_username: 'john' },
+			createProviderConfig()
+		);
+
+		expect(result.accountLinked).toBe(true);
+		expect(dbState.insertedRows[0]).toEqual(expect.objectContaining({ username: 'john_3' }));
 	});
 
 	test('preserves a verified email when an existing SSO user logs in without an IdP email', async () => {

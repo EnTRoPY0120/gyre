@@ -38,9 +38,7 @@ function validateRoleMapping(roleMapping: string | null | undefined): string[] {
 }
 
 function validateClaimPath(label: string, value: string | null | undefined): string[] {
-	return value && !/^[\w.]+$/.test(value)
-		? [`${label} claim path contains invalid characters`]
-		: [];
+	return value && /\s/.test(value) ? [`${label} claim must not contain spaces`] : [];
 }
 
 /** Validate provider fields without coupling the result to route or form state. */

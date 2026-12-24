@@ -798,6 +798,25 @@ describe('OIDCProvider.getUserInfo()', () => {
 			name: 'Test User'
 		});
 
+		// Each side has a part of the object that holds the roles.
+		const plainClaims = idTokenClaims;
+		idTokenClaims = { ...plainClaims, resource_access: { account: { roles: ['view-profile'] } } };
+		userInfo = () =>
+			new Response(
+				JSON.stringify({ sub: 'user-123', resource_access: { gyre: { roles: ['admin'] } } })
+			);
+		const nested = makeProvider({
+			roleClaim: 'resource_access.gyre.roles',
+			roleMapping: '{"admin":["admin"]}'
+		});
+		const nestedInfo = await nested.getUserInfo({
+			accessToken: 'token',
+			idToken: 'id-token',
+			tokenType: 'Bearer'
+		});
+		expect(nestedInfo.groups).toEqual(['admin']);
+		idTokenClaims = plainClaims;
+
 		// Another user's claims, a refusal and a signed response all leave the ID token as it is.
 		for (const unusable of [
 			() => new Response(JSON.stringify({ ...FULL_CLAIMS, sub: 'someone-else' })),
@@ -914,6 +933,22 @@ describe('OIDCProvider — mapClaimsToUserInfo()', () => {
 			tokenType: 'Bearer'
 		});
 		expect(other.groups).toBeUndefined();
+	});
+
+	test.each([
+		['realm_access.roles', { realm_access: { roles: ['gyre-admins'] } }],
+		['https://example.com/roles', { 'https://example.com/roles': ['gyre-admins'] }]
+	])('reads the groups from the %s claim', async (roleClaim, claims) => {
+		idTokenClaims = { ...FULL_CLAIMS, ...claims };
+		const config = { ...mockConfig, clientSecretEncrypted: 'encrypted-secret', roleClaim };
+		expect(validateProviderConfig(config).errors).toEqual([]);
+
+		const info = await makeProvider({ roleClaim }).getUserInfo({
+			accessToken: 'token',
+			idToken: 'mock-id-token',
+			tokenType: 'Bearer'
+		});
+		expect(info.groups).toEqual(['gyre-admins']);
 	});
 
 	test('normalizes string groups claims to arrays without losing the raw claim fields', async () => {

@@ -3,6 +3,7 @@ import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.spyOn(console, 'log').mockImplementation(() => {});
 
 import Database from 'better-sqlite3';
+import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import * as schema from '../lib/server/db/schema.js';
 
@@ -29,6 +30,10 @@ import {
 	requirePermission,
 	RbacError
 } from '../lib/server/rbac.js?sut';
+import {
+	bindUserToDefaultPoliciesInTx,
+	initializeDefaultPolicies
+} from '../lib/server/rbac-defaults.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -70,7 +75,7 @@ const CREATE_RBAC_POLICIES = `
 const CREATE_RBAC_BINDINGS = `
 	CREATE TABLE IF NOT EXISTS rbac_bindings (
 		user_id TEXT NOT NULL,
-		policy_id TEXT NOT NULL,
+		policy_id TEXT NOT NULL REFERENCES rbac_policies(id) ON DELETE CASCADE,
 		created_at INTEGER NOT NULL DEFAULT (unixepoch()),
 		PRIMARY KEY (user_id, policy_id)
 	)
@@ -579,4 +584,39 @@ describe('requirePermission', () => {
 		// No policies in DB — admin bypasses all checks
 		await expect(requirePermission(admin, 'admin')).resolves.toBeUndefined();
 	});
+});
+
+test('a policy with the name of a deleted default policy stays as it is', async () => {
+	const db = setupInMemoryDb();
+	state.db = db;
+	await createPolicy({
+		name: 'Viewer: Read All Resources',
+		role: 'viewer',
+		action: 'read',
+		namespacePattern: 'apps'
+	});
+
+	await initializeDefaultPolicies();
+
+	const policies = db.select().from(schema.rbacPolicies).all();
+	expect(policies.map((policy) => policy.namespacePattern)).toEqual(['apps', null, null]);
+});
+
+test('a new user gets the default policies that still exist', async () => {
+	const db = setupInMemoryDb();
+	state.db = db;
+	state.sqlite!.pragma('foreign_keys = ON');
+	await initializeDefaultPolicies();
+	db.delete(schema.rbacPolicies)
+		.where(eq(schema.rbacPolicies.name, 'Editor: Write All Resources'))
+		.run();
+
+	db.transaction((tx) => bindUserToDefaultPoliciesInTx(tx, { id: 'editor-1', role: 'editor' }));
+
+	expect(
+		await checkPermission(makeUser('editor-1', 'editor'), 'read', 'Kustomization', 'apps')
+	).toBe(true);
+	expect(
+		await checkPermission(makeUser('editor-1', 'editor'), 'write', 'Kustomization', 'apps')
+	).toBe(false);
 });

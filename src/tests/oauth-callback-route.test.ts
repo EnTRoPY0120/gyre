@@ -18,6 +18,10 @@ function createCallbackState() {
 const callbackState = createCallbackState();
 
 let GET: CallbackRouteModule['GET'];
+let logLogin: ReturnType<typeof vi.fn>;
+/** Codes of the errors that the mocked provider throws. */
+let providerError: string | undefined;
+let exchangeError: string | undefined;
 
 function createUser(): User {
 	const now = new Date();
@@ -57,12 +61,18 @@ function createCookies(overrides: { stateCookie?: string; verifierCookie?: strin
 }
 
 function buildEvent(
-	overrides: { returnedState?: string | null; stateCookie?: string; verifierCookie?: string } = {}
+	overrides: {
+		returnedState?: string | null;
+		stateCookie?: string;
+		verifierCookie?: string;
+		error?: string;
+	} = {}
 ): CallbackEvent {
 	const searchParams = new URLSearchParams({ code: 'auth-code' });
 	if (overrides.returnedState !== null) {
 		searchParams.set('state', overrides.returnedState ?? 'state-123');
 	}
+	if (overrides.error) searchParams.set('error', overrides.error);
 
 	const request = new Request(
 		`http://localhost/api/v1/auth/custom-provider/callback?${searchParams.toString()}`,
@@ -107,26 +117,38 @@ function buildEvent(
 beforeEach(async () => {
 	Object.assign(callbackState, createCallbackState());
 
-	vi.doMock('#lib/server/auth/oauth/index.js', () => ({
-		getOAuthProvider: async () => ({
-			config: { id: 'custom-provider' },
-			validateCallback: async () => ({ accessToken: 'access-token', tokenType: 'Bearer' }),
-			getUserInfo: async () => ({
-				sub: 'provider-user-1',
-				preferred_username: 'jane',
-				name: 'Jane Doe'
-			})
-		}),
-		OAuthError: class OAuthError extends Error {
-			constructor(
-				message: string,
-				public code: string,
-				public details?: unknown
-			) {
-				super(message);
-				this.name = 'OAuthError';
-			}
+	logLogin = vi.fn(async () => {});
+	providerError = undefined;
+	exchangeError = undefined;
+
+	class OAuthError extends Error {
+		constructor(
+			message: string,
+			public code: string,
+			public details?: unknown
+		) {
+			super(message);
+			this.name = 'OAuthError';
 		}
+	}
+
+	vi.doMock('#lib/server/auth/oauth/index.js', () => ({
+		getOAuthProvider: async () => {
+			if (providerError) throw new OAuthError('Provider error', providerError);
+			return {
+				config: { id: 'custom-provider' },
+				validateCallback: async () => {
+					if (exchangeError) throw new OAuthError('Exchange error', exchangeError);
+					return { accessToken: 'access-token', tokenType: 'Bearer' };
+				},
+				getUserInfo: async () => ({
+					sub: 'provider-user-1',
+					preferred_username: 'jane',
+					name: 'Jane Doe'
+				})
+			};
+		},
+		OAuthError
 	}));
 
 	vi.doMock('#lib/server/auth/sso.js', () => ({
@@ -186,6 +208,7 @@ beforeEach(async () => {
 	vi.doMock('#lib/server/rate-limiter.js', () => rateLimiterModuleStub);
 	vi.doMock('#lib/server/rate-limiter.js', () => rateLimiterModuleStub);
 	vi.doMock('#lib/server/logger.js', () => createLoggerModuleStub());
+	vi.doMock('#lib/server/audit.js', () => ({ logLogin }));
 
 	GET = (
 		await importFresh<CallbackRouteModule>('../routes/api/v1/auth/[providerId]/callback/+server.js')
@@ -223,5 +246,23 @@ describe('oauth callback route', () => {
 
 		expect(callbackState.sessionCreations).toEqual([]);
 		expect(callbackState.deletedCookies).toEqual([]);
+	});
+
+	test('records a failed sign-in, but only for a provider that exists', async () => {
+		exchangeError = 'TOKEN_EXCHANGE_FAILED';
+		await expect(GET(buildEvent())).rejects.toMatchObject({ status: 302 });
+		expect(logLogin.mock.calls).toEqual([
+			[null, false, '127.0.0.1', 'token_exchange_failed', { provider: 'custom-provider' }]
+		]);
+
+		logLogin.mockClear();
+		providerError = 'PROVIDER_NOT_FOUND';
+		for (const event of [buildEvent(), buildEvent({ error: 'access_denied' })]) {
+			await expect(GET(event)).rejects.toMatchObject({
+				status: 302,
+				location: `/login?error=${encodeURIComponent('Authentication provider not found')}`
+			});
+		}
+		expect(logLogin).not.toHaveBeenCalled();
 	});
 });

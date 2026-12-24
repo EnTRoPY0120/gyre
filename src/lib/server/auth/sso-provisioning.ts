@@ -69,7 +69,7 @@ export async function provisionNewSSOUser({
 	}
 
 	const role = mapRole(userInfo, providerConfig);
-	const finalUsername = await findAvailableUsername(db, username, userInfo.sub);
+	const finalUsername = await findAvailableUsername(db, username);
 	if (finalUsername !== username) {
 		logger.info(`Username ${username} exists, using ${finalUsername} instead`);
 	}
@@ -121,9 +121,13 @@ function mapRole(userInfo: OAuthUserInfo, providerConfig: AuthProvider): User['r
 	) as User['role'];
 }
 
-async function findAvailableUsername(db: Db, username: string, subject: string): Promise<string> {
-	const existingUsername = await db.query.users.findFirst({ where: eq(users.username, username) });
-	return existingUsername ? `${username}_${subject.substring(0, 8)}` : username;
+async function findAvailableUsername(db: Db, username: string): Promise<string> {
+	let candidate = username;
+	for (let suffix = 2; ; suffix++) {
+		const taken = await db.query.users.findFirst({ where: eq(users.username, candidate) });
+		if (!taken) return candidate;
+		candidate = `${username}_${suffix}`;
+	}
 }
 
 async function insertUserAndAccount(
