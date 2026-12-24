@@ -75,6 +75,9 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 ### Actions
 
 - **Reconcile** - Trigger immediate reconciliation
+- **Reconcile with source** - Check the source for a new version first (Kustomization, HelmRelease and HelmChart). Needs write access to the source as well, and the source must not be suspended.
+- **Retry after failures** - Clear the count of failed attempts of a HelmRelease, so that Flux tries again
+- **Force upgrade** - Run a Helm upgrade of a HelmRelease even if nothing changed (with confirmation)
 - **Suspend** - Pause automated reconciliation
 - **Resume** - Resume automated reconciliation
 - **Delete** - Remove resource (with confirmation)

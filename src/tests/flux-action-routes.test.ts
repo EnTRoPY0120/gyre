@@ -18,6 +18,8 @@ const capturedLogWrites: unknown[][] = [];
 const capturedAuditCalls: unknown[][] = [];
 
 let permissionAllowed = true;
+let deniedType: string | undefined;
+let fluxResources: Record<string, unknown> = {};
 let reconcilePOST: ReconcileRouteModule['POST'];
 let resumePOST: ResumeRouteModule['POST'];
 let suspendPOST: SuspendRouteModule['POST'];
@@ -29,6 +31,8 @@ const resolveFluxResourceType = (resourceType: string) => {
 	if (resourceType === 'Kustomization') return 'Kustomization';
 	if (resourceType === 'GitRepository') return 'GitRepository';
 	if (resourceType === 'HelmRelease') return 'HelmRelease';
+	if (resourceType === 'HelmChart') return 'HelmChart';
+	if (resourceType === 'HelmRepository') return 'HelmRepository';
 	return undefined;
 };
 
@@ -99,8 +103,12 @@ function createUser(role: User['role'] = 'editor'): User {
 	};
 }
 
-function buildEvent(resourceType: string) {
+function buildEvent(resourceType: string, body?: unknown) {
 	return {
+		request: new Request('http://localhost/', {
+			method: 'POST',
+			body: body === undefined ? undefined : JSON.stringify(body)
+		}),
 		params: {
 			resourceType,
 			namespace: 'flux-system',
@@ -116,6 +124,8 @@ function buildEvent(resourceType: string) {
 
 beforeEach(async () => {
 	permissionAllowed = true;
+	deniedType = undefined;
+	fluxResources = {};
 	capturedPermissionChecks.length = 0;
 	capturedReconcileCalls.length = 0;
 	capturedToggleSuspendCalls.length = 0;
@@ -126,13 +136,17 @@ beforeEach(async () => {
 		createRbacModuleStub({
 			checkPermission: async (...args: unknown[]) => {
 				capturedPermissionChecks.push(args);
-				return permissionAllowed;
+				return permissionAllowed && args[2] !== deniedType;
 			}
 		})
 	);
 
 	vi.doMock('#lib/server/kubernetes/flux/actions.js', () => actionsMock);
-	vi.doMock('#lib/server/kubernetes/flux/actions.js', () => actionsMock);
+	vi.doMock('#lib/server/kubernetes/client.js', () => ({
+		getControllerLogs: async () => [],
+		getFluxResource: async (type: string, _namespace: string, name: string) =>
+			fluxResources[`${type}/${name}`]
+	}));
 
 	vi.doMock('#lib/server/kubernetes/flux/resources.js', () => resourcesMock);
 	vi.doMock('#lib/server/kubernetes/flux/resources.js', () => resourcesMock);
@@ -187,7 +201,8 @@ describe('Flux action routes normalize plural resource types', () => {
 			'Kustomization',
 			'flux-system',
 			'demo',
-			'in-cluster'
+			'in-cluster',
+			{}
 		]);
 		expect(capturedAuditCalls[0][1]).toBe('write:reconcile');
 		expect(capturedAuditCalls[0][2]).toMatchObject({ resourceType: 'Kustomization' });
@@ -208,10 +223,75 @@ describe('Flux action routes normalize plural resource types', () => {
 			'GitRepository',
 			'flux-system',
 			'demo',
-			'in-cluster'
+			'in-cluster',
+			{}
 		]);
 		expect(capturedAuditCalls[0][1]).toBe('write:reconcile');
 		expect(capturedAuditCalls[0][2]).toMatchObject({ resourceType: 'GitRepository' });
+	});
+
+	test('reconciles the source before the resource, and audits both', async () => {
+		fluxResources = {
+			'Kustomization/demo': {
+				metadata: { name: 'demo', namespace: 'flux-system' },
+				spec: { sourceRef: { kind: 'GitRepository', name: 'repo', namespace: 'sources' } }
+			},
+			'GitRepository/repo': { metadata: { name: 'repo', namespace: 'sources' }, spec: {} }
+		};
+
+		await reconcilePOST(buildEvent('kustomizations', { withSource: true }));
+
+		expect(capturedReconcileCalls.map((call) => call.slice(0, 3))).toEqual([
+			['GitRepository', 'sources', 'repo'],
+			['Kustomization', 'flux-system', 'demo']
+		]);
+		expect(capturedPermissionChecks.map((check) => check.slice(1, 4))).toContainEqual([
+			'write',
+			'GitRepository',
+			'sources'
+		]);
+		expect(capturedAuditCalls.map(([, , entry]) => entry)).toMatchObject([
+			{ resourceName: 'repo', details: { reconciledWith: 'Kustomization flux-system/demo' } },
+			{ resourceName: 'demo', details: { withSource: true } }
+		]);
+	});
+
+	test('changes nothing when one of the sources may not be reconciled', async () => {
+		// The HelmChart that Flux made is in reach, but the repository behind it is not.
+		fluxResources = {
+			'HelmRelease/demo': {
+				metadata: { name: 'demo', namespace: 'flux-system' },
+				spec: { chart: { spec: { sourceRef: { kind: 'HelmRepository', name: 'charts' } } } },
+				status: { helmChart: 'flux-system/flux-system-demo' }
+			},
+			'HelmChart/flux-system-demo': {
+				metadata: { name: 'flux-system-demo', namespace: 'flux-system' },
+				spec: { sourceRef: { kind: 'HelmRepository', name: 'charts' } }
+			},
+			'HelmRepository/charts': {
+				metadata: { name: 'charts', namespace: 'flux-system' },
+				spec: { suspend: true }
+			}
+		};
+		const reconcile = () => reconcilePOST(buildEvent('helmreleases', { withSource: true }));
+
+		await expect(reconcile()).rejects.toMatchObject({ status: 409 });
+		deniedType = 'HelmRepository';
+		await expect(reconcile()).rejects.toMatchObject({ status: 403 });
+		expect(capturedReconcileCalls).toHaveLength(0);
+	});
+
+	test('forces only a HelmRelease', async () => {
+		await reconcilePOST(buildEvent('helmreleases', { force: true }));
+		expect(capturedReconcileCalls[0][4]).toEqual({ force: true });
+
+		await expect(
+			reconcilePOST(buildEvent('kustomizations', { force: true }))
+		).rejects.toMatchObject({ status: 400 });
+		await expect(
+			reconcilePOST(buildEvent('helmreleases', { withsource: true }))
+		).rejects.toMatchObject({ status: 400 });
+		expect(capturedReconcileCalls).toHaveLength(1);
 	});
 
 	test('suspend route resolves plural params before RBAC and action execution', async () => {

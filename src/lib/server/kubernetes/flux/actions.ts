@@ -57,13 +57,15 @@ export async function toggleSuspendResource(
 
 /**
  * Trigger immediate reconciliation
- * Adds reconcile.fluxcd.io/requestedAt annotation
+ * Adds reconcile.fluxcd.io/requestedAt annotation. For a HelmRelease, `force` runs an upgrade even
+ * without changes, and `reset` clears the count of failed attempts.
  */
 export async function reconcileResource(
 	resourceType: string,
 	namespace: string,
 	name: string,
-	context?: string
+	context?: string,
+	{ force, reset }: { force?: boolean; reset?: boolean } = {}
 ): Promise<void> {
 	const resourceDef = requireResourceDef(resourceType);
 
@@ -77,7 +79,10 @@ export async function reconcileResource(
 		const patchBody = {
 			metadata: {
 				annotations: {
-					'reconcile.fluxcd.io/requestedAt': now
+					'reconcile.fluxcd.io/requestedAt': now,
+					// Flux only honours these when they equal requestedAt.
+					...(force && { 'reconcile.fluxcd.io/forceAt': now }),
+					...(reset && { 'reconcile.fluxcd.io/resetAt': now })
 				}
 			}
 		};

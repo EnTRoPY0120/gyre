@@ -17,6 +17,7 @@ export function createFluxResourceActionMetadata(options: {
 	summary: string;
 	description: string;
 	successDescription: string;
+	bodySchema?: z.ZodType;
 	includeInternalServerError?: boolean;
 }) {
 	return {
@@ -24,7 +25,13 @@ export function createFluxResourceActionMetadata(options: {
 		description: options.description,
 		tags: ['Flux'],
 		request: {
-			params: fluxResourceParamsSchema
+			params: fluxResourceParamsSchema,
+			...(options.bodySchema && {
+				body: {
+					required: false,
+					content: { 'application/json': { schema: options.bodySchema } }
+				}
+			})
 		},
 		responses: {
 			200: {

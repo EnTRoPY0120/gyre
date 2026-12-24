@@ -123,6 +123,14 @@ POST /api/v1/flux/{resourceType}/{namespace}/{name}/resume
 POST /api/v1/flux/{resourceType}/{namespace}/{name}/rollback
 ```
 
+`reconcile` takes an optional JSON body, like the flags of `flux reconcile`:
+
+| Field        | Effect                                                                          |
+| ------------ | ------------------------------------------------------------------------------- |
+| `withSource` | Reconcile the source first. Needs write access to the source as well.           |
+| `force`      | HelmRelease only: run a Helm upgrade even if nothing changed.                   |
+| `reset`      | HelmRelease only: clear the count of failed attempts, so that Flux tries again. |
+
 ### Batch Actions
 
 ```http
