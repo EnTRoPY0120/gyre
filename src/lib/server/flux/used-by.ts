@@ -8,7 +8,6 @@ import { KubernetesError } from '#lib/server/kubernetes/errors.js';
 import type { FluxResourceType } from '#lib/server/kubernetes/flux/resources.js';
 import type { FluxResource } from '#lib/server/kubernetes/flux/types.js';
 import { logger } from '#lib/server/logger.js';
-import { checkPermission } from '#lib/server/rbac.js';
 import { getResourceHealth } from '#lib/utils/flux.js';
 import {
 	getReferrerKinds,
@@ -18,6 +17,7 @@ import {
 	type UsedByItem,
 	type UsedByResponse
 } from '#lib/utils/resource-references.js';
+import { filterReadable } from './readable.js';
 
 export const MAX_USED_BY_ITEMS = 200;
 
@@ -47,25 +47,6 @@ function toUsedByItem(candidate: FluxResource, target: FluxResource): UsedByItem
 			candidate.metadata.generation
 		)
 	};
-}
-
-/** Keep what the user may read. Policies can differ for each kind and namespace. */
-async function filterReadable(
-	items: UsedByItem[],
-	user: User,
-	clusterId: string
-): Promise<UsedByItem[]> {
-	const decisions = new Map<string, Promise<boolean>>();
-	const readable = await Promise.all(
-		items.map(({ kind, namespace }) => {
-			const key = `${kind}/${namespace}`;
-			const decision =
-				decisions.get(key) ?? checkPermission(user, 'read', kind, namespace, clusterId);
-			decisions.set(key, decision);
-			return decision;
-		})
-	);
-	return items.filter((_, index) => readable[index]);
 }
 
 /** Find the Flux resources that point at this one. */

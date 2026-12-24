@@ -7,6 +7,7 @@
 		groupedItems,
 		flatIndexMap,
 		selectedIndex,
+		namesStatus,
 		onSelect,
 		onHover
 	}: {
@@ -14,13 +15,15 @@
 		groupedItems: Map<string, SearchResult[]>;
 		flatIndexMap: Map<string, number>;
 		selectedIndex: number;
+		/** Whether the names of the resources in the cluster are part of the results. */
+		namesStatus: 'loading' | 'complete' | 'incomplete';
 		onSelect: (item: SearchResult['item']) => void;
 		onHover: (index: number) => void;
 	} = $props();
 </script>
 
 <div class="max-h-[500px] overflow-y-auto overflow-x-hidden">
-	{#if filteredItems.length === 0}
+	{#if filteredItems.length === 0 && namesStatus !== 'loading'}
 		<p class="py-6 text-center text-sm text-zinc-500">No results found.</p>
 	{:else}
 		{#each [...groupedItems.entries()] as [category, results], groupIndex (category)}
@@ -40,5 +43,12 @@
 				/>
 			{/each}
 		{/each}
+	{/if}
+	{#if namesStatus !== 'complete'}
+		<p class="px-4 py-3 text-xs text-zinc-500" role="status">
+			{namesStatus === 'loading'
+				? 'Searching the cluster…'
+				: 'Some resources could not be searched by name.'}
+		</p>
 	{/if}
 </div>

@@ -197,7 +197,7 @@ Create new resources with guided forms:
 
 ### Command Palette
 
-Press `Ctrl/Cmd + K` to open the command palette. It searches navigation targets: the dashboard, **Create Resource**, each resource type's list page, and admin pages for admins. It does not search individual resources; use the resource list search below.
+Press `Ctrl/Cmd + K` to open the command palette. Type a name to jump to any Flux resource in the selected cluster, or type `namespace/name` to be exact. Only resources that you may read are found. The palette also opens the dashboard, **Create Resource**, each resource type's list page, and admin pages for admins. To filter by status or label, use the resource list search below.
 
 ### Resource list search
 
