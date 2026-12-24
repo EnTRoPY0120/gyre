@@ -200,7 +200,7 @@ config:
     XFF_DEPTH: '1'
 ```
 
-Set these only when every request passes through a proxy that sets the header; otherwise clients can spoof their address. `PROTOCOL_HEADER` and `HOST_HEADER` are only used when `ORIGIN` is unset, and the chart always sets `ORIGIN`.
+Set these only when every client request passes through a proxy that sets the header; otherwise clients can spoof their address. Requests without the header, such as probes and Prometheus scrapes that reach the pod directly, count with the address of their connection. `PROTOCOL_HEADER` and `HOST_HEADER` are only used when `ORIGIN` is unset, and the chart always sets `ORIGIN`.
 
 ### SSL/TLS and Cookies
 

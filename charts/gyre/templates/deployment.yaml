@@ -22,9 +22,15 @@ spec:
       {{- include "gyre.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
+      {{- if or .Values.config.create .Values.podAnnotations }}
       annotations:
+        {{- if .Values.config.create }}
+        # Restarts the pod when the settings change: it only reads them at startup.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       labels:
         {{- include "gyre.labels" . | nindent 8 }}

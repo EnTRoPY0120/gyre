@@ -201,6 +201,32 @@ describe('request pipeline', () => {
 		expect(observeCalls).toHaveLength(1);
 	});
 
+	test('uses the connection address when the ADDRESS_HEADER is missing', async () => {
+		const { handle } = await importHooks();
+		const missingHeader = () => {
+			throw new Error('Address header was specified with ADDRESS_HEADER but is absent');
+		};
+		const probe = (platform?: unknown) => {
+			const event = {
+				cookies: createCookies(),
+				getClientAddress: missingHeader,
+				locals: {} as App.Locals,
+				platform,
+				request: new Request('http://localhost/api/v1/health'),
+				route: { id: '/api/v1/health' },
+				url: new URL('http://localhost/api/v1/health')
+			};
+			return handle({
+				event,
+				resolve: async (resolved: typeof event) => new Response(resolved.getClientAddress())
+			});
+		};
+
+		const response = await probe({ req: { socket: { remoteAddress: '10.0.0.7' } } });
+		expect(await response.text()).toBe('10.0.0.7');
+		expect((await probe()).status).toBe(500);
+	});
+
 	test('returns JSON 413 for oversized API requests', async () => {
 		const { handle } = await importHooks();
 

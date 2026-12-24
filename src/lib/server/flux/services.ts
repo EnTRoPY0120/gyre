@@ -12,6 +12,7 @@ import {
 } from '#lib/server/kubernetes/client.js';
 import { validateKubeConfig } from '#lib/server/kubernetes/config.js';
 import { handleApiError } from '#lib/server/kubernetes/errors.js';
+import { getFluxNamespace } from '#lib/server/kubernetes/flux/namespace.js';
 import {
 	getAllResourcePlurals,
 	getAllResourceTypes,
@@ -199,7 +200,7 @@ export async function getFluxHealthSummary({
 export async function getFluxInstalledVersion({ locals }: { locals: App.Locals }) {
 	try {
 		const config = await getKubeConfig(locals.cluster);
-		const namespace = 'flux-system';
+		const namespace = getFluxNamespace();
 		const appsApi = config.makeApiClient(k8s.AppsV1Api);
 		const deployments = await listFluxDeployments(appsApi, namespace);
 		if (deployments === null) return { version: DEFAULT_FLUX_VERSION };
