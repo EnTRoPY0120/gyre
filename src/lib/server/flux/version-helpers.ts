@@ -9,19 +9,18 @@ export interface FluxVersionDeployment {
 	metadata?: FluxVersionMetadata;
 }
 
+/** Other apps can run in the same namespace, Gyre itself for example, and have versions of their own. */
 export function getFluxDeploymentVersion(
 	deployments: readonly FluxVersionDeployment[]
 ): string | undefined {
-	const fluxDeployment = deployments.find(
-		(deployment) =>
-			deployment.metadata?.labels?.['app.kubernetes.io/part-of'] === 'flux' ||
-			deployment.metadata?.name?.includes('source-controller')
-	);
-
-	return (
-		fluxDeployment?.metadata?.labels?.['app.kubernetes.io/version'] ||
-		deployments[0]?.metadata?.labels?.['app.kubernetes.io/version']
-	);
+	return deployments
+		.filter(
+			({ metadata }) =>
+				metadata?.labels?.['app.kubernetes.io/part-of'] === 'flux' ||
+				metadata?.name?.includes('source-controller')
+		)
+		.map(({ metadata }) => metadata?.labels?.['app.kubernetes.io/version'])
+		.find(Boolean);
 }
 
 export function getFluxNamespaceVersion(labels?: Record<string, string>): string {

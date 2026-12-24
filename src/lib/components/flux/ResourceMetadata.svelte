@@ -59,7 +59,7 @@
 			<dt class="text-sm font-medium text-gray-500 dark:text-zinc-400">Annotations</dt>
 			<dd class="mt-2 space-y-1">
 				{#each Object.entries(metadata.annotations) as [key, value] (key)}
-					<div class="text-xs">
+					<div class="text-xs wrap-anywhere">
 						<span class="font-medium text-gray-700 dark:text-zinc-300">{key}:</span>
 						<span class="text-gray-600 dark:text-zinc-400">{value}</span>
 					</div>
