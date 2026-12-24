@@ -139,6 +139,8 @@ The encryption Secret (`encryption.existingSecret`) must provide:
 | `FLUX_NAMESPACE`                 | Namespace of the Flux controllers, used for diffs, logs and the Flux version   | `flux-system`                                                                                             |
 | `FLUX_SOURCE_CONTROLLER_SERVICE` | Source-controller Service name accepted for artifact fetches                   | `source-controller`                                                                                       |
 
+`FLUX_NAMESPACE` applies to every cluster in Gyre. With the chart, set `networkPolicy.egress.fluxSourceController.namespace` to the same namespace; otherwise the network policy blocks the downloads for diffs.
+
 `DATABASE_URL` must resolve under `/data` or `./data`; other paths are rejected at startup.
 
 `ADMIN_PASSWORD` is used only when Gyre creates the first `admin` user. In-cluster with the default `admin.autoGenerate: true`, the chart creates the admin Secret with a random 24-character alphanumeric password, so `ADMIN_PASSWORD` is ignored; in-cluster it applies only if that Secret does not exist yet. Out of cluster (local or Docker), Gyre uses `ADMIN_PASSWORD` or generates a password, writes it to `gyre-setup-token-<timestamp>.txt` in the system temp directory, and asks for a new password at first login. In production, a value without 8 characters, an uppercase letter, a lowercase letter, a digit, and a special character stops startup.

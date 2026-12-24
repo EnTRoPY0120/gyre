@@ -157,6 +157,7 @@ afterEach(async () => {
 		await import('../lib/server/request/initialization.js');
 	_resetGyreInitializationForTests();
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	vi.resetModules();
 });
 
@@ -201,17 +202,17 @@ describe('request pipeline', () => {
 		expect(observeCalls).toHaveLength(1);
 	});
 
-	test('uses the connection address when the ADDRESS_HEADER is missing', async () => {
+	test('uses the connection address only when the ADDRESS_HEADER is missing', async () => {
+		vi.stubEnv('ADDRESS_HEADER', 'X-Forwarded-For');
 		const { handle } = await importHooks();
-		const missingHeader = () => {
-			throw new Error('Address header was specified with ADDRESS_HEADER but is absent');
-		};
-		const probe = (platform?: unknown) => {
+		const probe = (headers: Record<string, string>) => {
 			const event = {
 				cookies: createCookies(),
-				getClientAddress: missingHeader,
+				getClientAddress: () => {
+					throw new Error('XFF_DEPTH is 2, but only found 1 addresses');
+				},
 				locals: {} as App.Locals,
-				platform,
+				platform: { req: { headers, socket: { remoteAddress: '10.0.0.7' } } },
 				request: new Request('http://localhost/api/v1/health'),
 				route: { id: '/api/v1/health' },
 				url: new URL('http://localhost/api/v1/health')
@@ -222,9 +223,8 @@ describe('request pipeline', () => {
 			});
 		};
 
-		const response = await probe({ req: { socket: { remoteAddress: '10.0.0.7' } } });
-		expect(await response.text()).toBe('10.0.0.7');
-		expect((await probe()).status).toBe(500);
+		expect(await (await probe({})).text()).toBe('10.0.0.7');
+		expect((await probe({ 'x-forwarded-for': '203.0.113.5' })).status).toBe(500);
 	});
 
 	test('returns JSON 413 for oversized API requests', async () => {

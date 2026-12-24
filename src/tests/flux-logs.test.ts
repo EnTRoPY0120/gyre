@@ -33,6 +33,7 @@ const eventLine = (kind: string, name: string, namespace = 'flux-system') =>
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.stubEnv('FLUX_NAMESPACE', '');
 });
 
 afterEach(() => {

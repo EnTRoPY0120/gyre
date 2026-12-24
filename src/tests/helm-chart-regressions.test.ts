@@ -129,16 +129,16 @@ describe('Helm chart rendered regressions', () => {
 	test('a changed setting changes the pod template, so an upgrade restarts the pod', () => {
 		const annotations = (overrides: string[]) =>
 			findManifest(renderChart(overrides), 'Deployment').spec?.template?.metadata?.annotations;
-		const checksum = annotations([])?.['checksum/config'];
+		const checksum = annotations([])?.['checksum/gyre-config'];
 
 		expect(checksum).toBeTruthy();
-		expect(annotations(['podAnnotations.team=ops'])).toEqual({
-			'checksum/config': checksum,
-			team: 'ops'
+		expect(annotations(['podAnnotations.checksum/config=mine'])).toEqual({
+			'checksum/gyre-config': checksum,
+			'checksum/config': 'mine'
 		});
-		expect(annotations(['config.additionalConfig.LOG_LEVEL=debug'])?.['checksum/config']).not.toBe(
-			checksum
-		);
+		expect(
+			annotations(['config.additionalConfig.LOG_LEVEL=debug'])?.['checksum/gyre-config']
+		).not.toBe(checksum);
 		expect(annotations(['config.create=false'])).toBeUndefined();
 	});
 

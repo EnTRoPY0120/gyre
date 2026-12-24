@@ -26,7 +26,7 @@ spec:
       annotations:
         {{- if .Values.config.create }}
         # Restarts the pod when the settings change: it only reads them at startup.
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/gyre-config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}

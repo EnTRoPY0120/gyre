@@ -141,6 +141,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	vi.resetModules();
 });
 
@@ -216,6 +217,18 @@ describe('flux shared services', () => {
 				locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null }
 			})
 		).resolves.toEqual({ version: DEFAULT_FLUX_VERSION });
+	});
+
+	test('reads the Flux version in the namespace from FLUX_NAMESPACE', async () => {
+		vi.stubEnv('FLUX_NAMESPACE', 'flux');
+		const listDeployments = vi.fn(listDeploymentsImpl);
+		listDeploymentsImpl = listDeployments;
+		const { getFluxInstalledVersion } = await import('#lib/server/flux/services.js');
+
+		await getFluxInstalledVersion({
+			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: null }
+		});
+		expect(listDeployments).toHaveBeenCalledWith({ namespace: 'flux' });
 	});
 
 	test('surfaces non-benign Flux version lookup failures', async () => {
