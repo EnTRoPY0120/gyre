@@ -1392,12 +1392,17 @@ async function clusterAndFlux(image, platform) {
 	await page.goto(`${baseUrl}/resources/kustomizations/${namespace}/diff-fixture?tab=diff`, {
 		waitUntil: 'domcontentloaded'
 	});
+	const diffEditorWidget = page.locator('#diff-panel .monaco-diff-editor');
+	const validButton = page.getByRole('button').filter({ hasText: 'preview-target' });
+	await validButton.click({ timeout: 60_000 });
+	await diffEditorWidget.waitFor({ state: 'visible', timeout: 60_000 });
 	const invalidButton = page.getByRole('button').filter({ hasText: 'preview-invalid' });
-	await invalidButton.getByText('Preview failed').waitFor({ timeout: 60_000 });
+	await invalidButton.getByText('Preview failed').waitFor();
 	await invalidButton.click();
 	await page.getByRole('alert').getByText('Server-side dry-run failed').waitFor();
-	const diffEditorWidget = page.locator('#diff-panel .monaco-diff-editor');
-	await diffEditorWidget.waitFor({ state: 'visible', timeout: 60_000 });
+	// Nothing was compared, so there is only the Git version.
+	await diffEditorWidget.waitFor({ state: 'detached', timeout: 60_000 });
+	await page.locator('#diff-panel .monaco-editor').waitFor({ state: 'visible', timeout: 60_000 });
 	const downloadPromise = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Export drift report' }).click();
 	const download = await downloadPromise;
@@ -1412,6 +1417,8 @@ async function clusterAndFlux(image, platform) {
 		'Drift export omitted the failed resource name or Kubernetes validation detail'
 	);
 
+	await validButton.click();
+	await diffEditorWidget.waitFor({ state: 'visible', timeout: 60_000 });
 	await waitForBrowserRequestsToSettle('Overview tab transition');
 	await page.getByRole('tab', { name: 'Overview', exact: true }).click();
 	await page.locator('#overview-panel').waitFor({ state: 'visible', timeout: 60_000 });
