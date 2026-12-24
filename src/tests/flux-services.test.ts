@@ -161,7 +161,7 @@ describe('flux shared services', () => {
 			getFluxDeploymentVersion([
 				{ metadata: { name: 'other-controller', labels: { 'app.kubernetes.io/version': 'v1' } } }
 			])
-		).toBe('v1');
+		).toBeUndefined();
 		expect(getFluxDeploymentVersion([])).toBeUndefined();
 		expect(getFluxNamespaceVersion({ 'app.kubernetes.io/version': 'v2.4.0' })).toBe('v2.4.0');
 		expect(getFluxNamespaceVersion()).toBe(DEFAULT_FLUX_VERSION);
