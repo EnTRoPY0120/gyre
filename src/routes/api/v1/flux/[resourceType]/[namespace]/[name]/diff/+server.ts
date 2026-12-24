@@ -45,7 +45,10 @@ export const _metadata = {
 									namespace: z.string(),
 									desired: z.string(),
 									live: z.string().nullable(),
-									error: z.string().optional()
+									error: z.string().optional(),
+									notCompared: z.boolean().optional().openapi({
+										description: 'The error is a known limit of the preview, not a failure'
+									})
 								})
 							),
 							skippedSecrets: z.number().openapi({
@@ -59,7 +62,7 @@ export const _metadata = {
 			},
 			400: {
 				description:
-					'Unsupported resource type, missing sourceRef, or a Kustomization that cannot be previewed: substitutions from the cluster, remote files, links in the source, or another target cluster',
+					'Unsupported resource type, missing sourceRef, or a Kustomization that cannot be previewed: a missing ConfigMap in substituteFrom, remote files, links in the source, or another target cluster',
 				content: {
 					'application/json': { schema: errorSchema }
 				}
@@ -72,7 +75,7 @@ export const _metadata = {
 			},
 			403: {
 				description:
-					'Permission denied for the Kustomization, or for a source in another namespace that Flux has not applied',
+					'Permission denied for the Kustomization, for the ConfigMaps it takes variables from, or for a source in another namespace that Flux has not applied',
 				content: {
 					'application/json': { schema: errorSchema }
 				}

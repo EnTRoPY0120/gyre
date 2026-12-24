@@ -26,7 +26,14 @@ import {
 	getDesiredResourceComparison,
 	type DesiredResourceComparison
 } from './resource-diff-helpers.js';
-import { applyPostBuild, prepareLocalBuild, writeFluxKustomization } from './kustomize-source.js';
+import {
+	applyPostBuild,
+	loadBuildVariables,
+	prepareLocalBuild,
+	writeFluxKustomization,
+	type BuildVariables,
+	type BuiltResource
+} from './kustomize-source.js';
 import { getSourceControllerPodName } from './source-controller-pod.js';
 
 const execFileAsync = promisify(execFile);
@@ -38,6 +45,8 @@ export interface FluxDiffEntry {
 	desired: string;
 	live: string | null;
 	error?: string;
+	/** The error is a known limit of the preview, not a failure. */
+	notCompared?: true;
 }
 
 export interface FluxResourceDiffResult {
@@ -373,8 +382,9 @@ async function extractArtifact(tempDir: string, buffer: Buffer): Promise<void> {
 
 async function buildKustomization(
 	tempDir: string,
-	spec: Record<string, unknown>
-): Promise<Array<Record<string, unknown>>> {
+	spec: Record<string, unknown>,
+	variables: BuildVariables
+): Promise<BuiltResource[]> {
 	const kustomizePath = resolveKustomizationPath(tempDir, spec.path);
 	await writeFluxKustomization(kustomizePath, spec);
 	await prepareLocalBuild(tempDir, kustomizePath);
@@ -390,7 +400,7 @@ async function buildKustomization(
 		maxBuffer: 10 * 1024 * 1024
 	});
 	logger.info({ bytes: stdout.length }, 'Kustomize build completed');
-	return applyPostBuild(stdout, spec);
+	return applyPostBuild(stdout, spec, variables);
 }
 
 interface KubernetesClients {
@@ -411,7 +421,8 @@ interface ObjectIdentity {
 	name: string;
 }
 
-class NotReadableError extends Error {}
+/** Gyre leaves this resource out on purpose, and the message says why. */
+class NotComparedError extends Error {}
 
 /**
  * Live content is for objects that Flux applied for this Kustomization, which everyone who can see
@@ -433,7 +444,7 @@ function createReadCheck(
 		const decision = decisions.get(key) ?? canRead(kind, namespace || null);
 		decisions.set(key, decision);
 		if (await decision) return;
-		throw new NotReadableError(
+		throw new NotComparedError(
 			`Flux has not applied this resource for this Kustomization yet, and you may not read ${kind} resources ${namespace ? `in namespace "${namespace}"` : 'of the whole cluster'}. Only the Git version is shown.`
 		);
 	};
@@ -452,7 +463,9 @@ function createDiscovery(api: k8s.CustomObjectsApi): KubernetesClients['discover
 }
 
 async function compareDesiredResources(params: {
-	desiredResources: Array<Record<string, unknown>>;
+	desiredResources: BuiltResource[];
+	/** Secrets that the Kustomization takes variables from. */
+	variableSecrets: string[];
 	assertReadable: KubernetesClients['assertReadable'];
 	clusterId: string | undefined;
 	namespace: string;
@@ -596,9 +609,19 @@ function assertPlainIdentity({ apiVersion, name, namespace }: DesiredResourceCom
 	if (!isPlain) throw new Error('The apiVersion, name or namespace of this resource is not valid.');
 }
 
+/** Without the value of a variable, a comparison would show drift that isn't there. */
+function assertCertain(variables: string[], secrets: string[]): void {
+	if (variables.length === 0) return;
+	const names = variables.map((name) => `\${${name}}`).join(', ');
+	const sources = secrets.map((name) => `"${name}"`).join(' or ');
+	throw new NotComparedError(
+		`This resource uses ${names}. The value can come from the Secret ${sources}, and Gyre never reads Secrets. If it comes from a ConfigMap, list that ConfigMap after the Secret in substituteFrom.`
+	);
+}
+
 async function compareDesiredResource(
-	desired: Record<string, unknown>,
-	params: { namespace: string; spec: Record<string, unknown> },
+	{ resource: desired, uncertain }: BuiltResource,
+	params: { namespace: string; spec: Record<string, unknown>; variableSecrets: string[] },
 	clients: KubernetesClients
 ): Promise<FluxDiffEntry | null> {
 	const comparison = getDesiredResourceComparison(desired, params);
@@ -606,6 +629,7 @@ async function compareDesiredResource(
 
 	const { kind, name, namespace } = comparison;
 	try {
+		assertCertain(uncertain, params.variableSecrets);
 		assertPlainIdentity(comparison);
 		const read = comparison.apiVersion.includes('/') ? readGroupedResource : readCoreResource;
 		const [live, preview] = await read(clients, comparison, desired);
@@ -617,7 +641,8 @@ async function compareDesiredResource(
 			live: live ? yaml.dump(cleanDiffObject(live)) : null
 		};
 	} catch (err) {
-		if (!(err instanceof NotReadableError)) {
+		const notCompared = err instanceof NotComparedError;
+		if (!notCompared) {
 			logger.error(err, 'Error diffing resource', { kind, name });
 		}
 		return {
@@ -626,7 +651,8 @@ async function compareDesiredResource(
 			namespace,
 			desired: yaml.dump(desired),
 			live: null,
-			error: getPreviewErrorMessage(err, comparison)
+			error: getPreviewErrorMessage(err, comparison),
+			...(notCompared && { notCompared })
 		};
 	}
 }
@@ -667,6 +693,36 @@ async function readSource(
 		message: `This Kustomization uses ${kind} "${name}" from namespace "${sourceNamespace}". Flux has not applied its current version, and you may not read that namespace.`,
 		code: 'Forbidden'
 	});
+}
+
+/** ConfigMaps in `substituteFrom` are always in the namespace of the Kustomization. */
+function createConfigMapReader(
+	namespace: string,
+	canRead: CanReadObject,
+	clusterId: string | undefined,
+	reqCache: ReqCache
+) {
+	return async (name: string): Promise<Record<string, string> | null> => {
+		validateK8sName(name);
+		if (!(await canRead('ConfigMap', namespace))) {
+			throw error(403, {
+				message: `This Kustomization takes variables from ConfigMaps, and you may not read those in namespace "${namespace}".`,
+				code: 'Forbidden'
+			});
+		}
+		const api = await getKubernetesObjectApi(clusterId, reqCache);
+		const header = { apiVersion: 'v1', kind: 'ConfigMap', metadata: { name, namespace } };
+		try {
+			const configMap = await nullWhenMissing<k8s.V1ConfigMap>(api.read(header));
+			return configMap && (configMap.data ?? {});
+		} catch (err) {
+			if (!(err instanceof k8s.ApiException) || err.code !== 403) throw err;
+			throw error(403, {
+				message: `Gyre is not allowed to read the ConfigMap "${name}", which this Kustomization takes variables from.`,
+				code: 'Forbidden'
+			});
+		}
+	};
 }
 
 export async function runFluxResourceDiff({
@@ -711,6 +767,10 @@ export async function runFluxResourceDiff({
 			)) as FluxResource
 	);
 	const trustedArtifactUrl = assertReadySourceArtifact(source, sourceRef, fluxNamespace);
+	const variables = await loadBuildVariables(
+		spec,
+		createConfigMapReader(namespace, canRead, clusterId, reqCache)
+	);
 	const tempDir = await mkdtemp(join(tmpdir(), 'gyre-diff-'));
 
 	try {
@@ -725,10 +785,11 @@ export async function runFluxResourceDiff({
 			trustedPathname: trustedArtifactUrl.pathname
 		});
 		await extractArtifact(tempDir, buffer);
-		const built = await buildKustomization(tempDir, spec);
-		const desiredResources = built.filter((resource) => !isSecret(resource));
+		const built = await buildKustomization(tempDir, spec, variables);
+		const desiredResources = built.filter(({ resource }) => !isSecret(resource));
 		const diffs = await compareDesiredResources({
 			desiredResources,
+			variableSecrets: variables.secrets,
 			assertReadable: createReadCheck(kustomization, canRead),
 			clusterId,
 			namespace,

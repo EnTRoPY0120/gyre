@@ -249,16 +249,71 @@ export async function prepareLocalBuild(root: string, directory: string): Promis
 	await visitPath(resolve(directory), resolve(directory));
 }
 
-function substitute(text: string, variables: Record<string, string>): string {
-	return text.replace(/\$?\$\{([^}]*)\}/g, (match, expression: string) => {
+export interface BuildVariables {
+	/** The values that are certain. */
+	values: Map<string, string>;
+	/** Secrets that the Kustomization takes variables from. Gyre never reads those. */
+	secrets: string[];
+}
+
+/**
+ * The variables of `spec.postBuild`. A later entry of `substituteFrom` replaces an earlier one, so
+ * nothing before a Secret is certain. Flux adds the inline variables last.
+ */
+export async function loadBuildVariables(
+	spec: JsonMap,
+	readConfigMap: (name: string) => Promise<Record<string, string> | null>
+): Promise<BuildVariables> {
+	const postBuild = isMap(spec.postBuild) ? spec.postBuild : {};
+	const values = new Map<string, string>();
+	const secrets: string[] = [];
+	const add = (entries: JsonMap, source: string) => {
+		for (const [key, value] of Object.entries(entries)) {
+			if (!/^[A-Za-z_]\w*$/.test(key)) {
+				unsupported(`Flux does not accept "${key}" from ${source} as the name of a variable`);
+			}
+			values.set(key, String(value).replaceAll('\n', ''));
+		}
+	};
+
+	for (const { kind, name, optional } of list(postBuild.substituteFrom).filter(isMap)) {
+		if (kind === 'Secret') {
+			secrets.push(String(name));
+			values.clear();
+			continue;
+		}
+		const data = await readConfigMap(String(name));
+		if (data) add(data, `ConfigMap "${name}"`);
+		else if (optional !== true) {
+			unsupported(`The ConfigMap "${name}" in substituteFrom does not exist`);
+		}
+	}
+	add(isMap(postBuild.substitute) ? postBuild.substitute : {}, 'postBuild.substitute');
+
+	return { values, secrets };
+}
+
+/** Leaves the variables that a Secret can define too as they are, and returns their names. */
+function substitute(
+	text: string,
+	{ values, secrets }: BuildVariables
+): { text: string; uncertain: string[] } {
+	const uncertain = new Set<string>();
+	const substituted = text.replace(/\$?\$\{([^}]*)\}/g, (match, expression: string) => {
 		// `$${VAR}` is an escaped `${VAR}`.
 		if (match.startsWith('$$')) return match.slice(1);
 		const parts = /^([A-Za-z_]\w*)(?::?[-=]([^$]*))?$/.exec(expression);
 		if (!parts) {
 			unsupported(`The preview does not support the substitution "${match}"`);
 		}
-		return variables[parts[1]] || parts[2] || '';
+		const [, name, fallback] = parts;
+		if (secrets.length > 0 && !values.has(name)) {
+			uncertain.add(name);
+			return match;
+		}
+		return values.get(name) || fallback || '';
 	});
+	return { text: substituted, uncertain: [...uncertain] };
 }
 
 function addCommonMetadata(resource: JsonMap, commonMetadata: unknown): void {
@@ -271,31 +326,34 @@ function addCommonMetadata(resource: JsonMap, commonMetadata: unknown): void {
 	}
 }
 
+export interface BuiltResource {
+	resource: JsonMap;
+	/** Variables in this resource that a Secret can define. Their values are unknown. */
+	uncertain: string[];
+}
+
 /** Parse the output of kustomize and apply what Flux changes after the build. */
-export function applyPostBuild(buildOutput: string, spec: JsonMap): JsonMap[] {
-	const postBuild = isMap(spec.postBuild) ? spec.postBuild : {};
-	if (list(postBuild.substituteFrom).length > 0) {
-		unsupported(
-			'This Kustomization takes substitutions from ConfigMaps or Secrets. Gyre does not read those, so a preview would show drift that is not there.'
-		);
-	}
-	const variables = Object.fromEntries(
-		Object.entries(isMap(postBuild.substitute) ? postBuild.substitute : {}).map(([key, value]) => [
-			key,
-			String(value).replaceAll('\n', '')
-		])
-	);
+export function applyPostBuild(
+	buildOutput: string,
+	spec: JsonMap,
+	variables: BuildVariables
+): BuiltResource[] {
+	const hasVariables = variables.values.size > 0 || variables.secrets.length > 0;
 
 	return (yaml.loadAll(buildOutput) as unknown[]).filter(isMap).map((loaded) => {
 		let resource = loaded;
+		let uncertain: string[] = [];
 		const metadata = isMap(resource.metadata) ? resource.metadata : {};
 		const isDisabled = [metadata.labels, metadata.annotations].some(
 			(values) => isMap(values) && values[SUBSTITUTE_KEY] === 'disabled'
 		);
-		if (Object.keys(variables).length > 0 && !isDisabled) {
-			resource = yaml.load(substitute(yaml.dump(resource, { noRefs: true }), variables)) as JsonMap;
+		if (hasVariables && !isDisabled) {
+			const dumped = yaml.dump(resource, { noRefs: true, lineWidth: -1 });
+			const substituted = substitute(dumped, variables);
+			resource = yaml.load(substituted.text) as JsonMap;
+			uncertain = substituted.uncertain;
 		}
 		addCommonMetadata(resource, spec.commonMetadata);
-		return resource;
+		return { resource, uncertain };
 	});
 }
