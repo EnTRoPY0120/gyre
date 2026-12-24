@@ -1,8 +1,15 @@
 import { describe, test, expect, vi } from 'vitest';
 import { commandPaletteOpen } from '../lib/stores/commandPalette.js';
 import { highlightText } from '../lib/components/command-palette-highlighting.js';
-import { buildCommandPaletteSearchResult } from '../lib/components/command-palette-search.js';
-import { buildCommandItems, getResourceIcon } from '../lib/components/command-palette-items.js';
+import {
+	buildCommandPaletteSearchResult,
+	createCommandSearch
+} from '../lib/components/command-palette-search.js';
+import {
+	buildCommandItems,
+	buildNamedResourceItems,
+	getResourceIcon
+} from '../lib/components/command-palette-items.js';
 import {
 	applyCommandPaletteKeyAction,
 	getCommandPaletteKeyAction
@@ -160,6 +167,30 @@ describe('command palette items', () => {
 
 		expect(items.some((item) => item.id === 'nav-create')).toBe(false);
 		expect(getResourceIcon('unknown')).toBe('file');
+	});
+});
+
+describe('searching resources by name', () => {
+	const commands = buildCommandItems(resourceGroups, { isAdmin: true, canCreate: true });
+	const find = (names: string[], query: string) =>
+		createCommandSearch(
+			commands,
+			buildNamedResourceItems(
+				names.map((name) => ({ kind: 'Kustomization', namespace: 'apps', name }))
+			)
+		)(query).map(({ item }) => item.label);
+
+	test('finds the end of a long name, and namespace/name', () => {
+		const long = 'platform-observability-and-monitoring-stack-podinfo';
+		expect(find(['redis', long], 'podinfo')[0]).toBe(long);
+		expect(find(['redis', 'cache'], 'apps/redis')[0]).toBe('redis');
+	});
+
+	test('keeps commands first when they match better, even with many names', () => {
+		const names = Array.from({ length: 50 }, (_, index) => `manage-users-${index}`);
+		const labels = find(names, 'Manage Users');
+		expect(labels[0]).toBe('Manage Users');
+		expect(labels.filter((label) => names.includes(label)).length).toBeLessThanOrEqual(20);
 	});
 });
 

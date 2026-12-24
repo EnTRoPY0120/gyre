@@ -1,4 +1,7 @@
+import { resolve } from '$app/paths';
+import { getResourceInfoByKind } from '#lib/config/resources.js';
 import type { ResourceGroup } from '#lib/types/flux.js';
+import type { ResourceIdentifier } from '#lib/utils/resource-references.js';
 import type { CommandItem } from './CommandPaletteTypes';
 
 const RESOURCE_ICONS: Record<string, string> = {
@@ -11,7 +14,10 @@ const RESOURCE_ICONS: Record<string, string> = {
 	helmreleases: 'ship',
 	alerts: 'shield-alert',
 	providers: 'radio',
-	receivers: 'activity'
+	receivers: 'activity',
+	imagerepositories: 'layers',
+	imagepolicies: 'layers',
+	imageupdateautomations: 'layers'
 };
 
 export function getResourceIcon(type: string): string {
@@ -110,4 +116,21 @@ export function buildCommandItems(
 ): CommandItem[] {
 	const items = [...getNavigationItems(options.canCreate), ...getResourceItems(resourceGroups)];
 	return options.isAdmin ? [...items, ...getAdminItems()] : items;
+}
+
+/** One item for each resource in the cluster, found by its name, namespace or kind. */
+export function buildNamedResourceItems(resources: ResourceIdentifier[]): CommandItem[] {
+	return resources.flatMap(({ kind, namespace, name }) => {
+		const info = getResourceInfoByKind(kind);
+		if (!info) return [];
+		return {
+			id: `${kind}/${namespace}/${name}`,
+			label: name,
+			description: `${info.singularName} in ${namespace}`,
+			icon: getResourceIcon(info.type),
+			href: resolve('/resources/[type]/[namespace]/[name]', { type: info.type, namespace, name }),
+			category: 'In this cluster',
+			keywords: [`${namespace}/${name}`, kind]
+		};
+	});
 }
