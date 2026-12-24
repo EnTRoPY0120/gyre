@@ -2,6 +2,7 @@ import {
 	buildOptimisticResource,
 	isOptimisticAction,
 	resolveResourceActionFeedback,
+	type ReconcileOptions,
 	type ResourceAction,
 	type ResourceActionFeedback
 } from './action-feedback';
@@ -13,6 +14,7 @@ export interface ResourceActionRequest {
 	name: string;
 	action: ResourceAction;
 	csrfToken: string;
+	options?: ReconcileOptions;
 }
 
 export interface ResourceActionExecution {
@@ -43,7 +45,11 @@ export async function postResourceAction(
 		`/api/v1/flux/${encodeURIComponent(request.type)}/${encodeURIComponent(request.namespace)}/${encodeURIComponent(request.name)}/${encodeURIComponent(request.action)}`,
 		{
 			method: 'POST',
-			headers: { 'X-CSRF-Token': request.csrfToken }
+			headers: {
+				'X-CSRF-Token': request.csrfToken,
+				...(request.options && { 'Content-Type': 'application/json' })
+			},
+			...(request.options && { body: JSON.stringify(request.options) })
 		}
 	);
 

@@ -6,11 +6,13 @@
 	import DeleteResourceModal from '#lib/components/flux/DeleteResourceModal.svelte';
 	import {
 		type ActionFeedbackTone,
+		type ReconcileOptions,
 		type ResourceAction
 	} from './action-feedback';
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { resourceCache } from '#lib/stores/resourceCache.svelte.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
+	import { getSourceReference } from '#lib/utils/resource-references.js';
 	import { logger } from '#lib/utils/logger.js';
 	import * as yaml from 'js-yaml';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
@@ -34,6 +36,7 @@
 	let feedbackTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
 	let retryTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
 	let showSuspendDialog = $state(false);
+	let showForceDialog = $state(false);
 	let showEditModal = $state(false);
 	let showDeleteModal = $state(false);
 
@@ -51,6 +54,7 @@
 	const userRole = $derived(page.data.user?.role || 'viewer');
 	const canWrite = $derived(userRole === 'admin' || userRole === 'editor');
 	const isSuspended = $derived(resource.spec?.suspend === true);
+	const source = $derived(getSourceReference(resource));
 
 	$effect(() => {
 		return () => {
@@ -81,14 +85,14 @@
 		}, 5000);
 	}
 
-	async function handleAction(action: ResourceAction) {
+	async function handleAction(action: ResourceAction, options?: ReconcileOptions) {
 		if (!canWrite) return;
 
 		isLoading = true;
 		feedback = null;
 
 		const { feedback: actionFeedback } = await executeOptimisticResourceAction({
-			request: { type, namespace, name, action, csrfToken: getCsrfToken() },
+			request: { type, namespace, name, action, csrfToken: getCsrfToken(), options },
 			resource,
 			cacheKey: `flux:resource:${type}:${namespace}:${name}`,
 			invalidateResource: (key) => invalidate(key),
@@ -116,7 +120,10 @@
 	{isLoading}
 	{isSuspended}
 	{feedback}
+	{source}
+	isHelmRelease={resource.kind === 'HelmRelease'}
 	onAction={handleAction}
+	onForce={() => (showForceDialog = true)}
 	onEdit={() => (showEditModal = true)}
 	onSuspend={() => (showSuspendDialog = true)}
 	onDelete={() => (showDeleteModal = true)}
@@ -129,6 +136,14 @@
 	confirmLabel="Suspend"
 	variant="destructive"
 	onConfirm={() => handleAction('suspend')}
+/>
+
+<ConfirmDialog
+	bind:open={showForceDialog}
+	title="Force a Helm upgrade?"
+	description="Flux runs a Helm upgrade now, even if nothing changed and even if it gave up after failed attempts. Hooks run again."
+	confirmLabel="Force upgrade"
+	onConfirm={() => handleAction('reconcile', { force: true })}
 />
 
 <EditResourceModal

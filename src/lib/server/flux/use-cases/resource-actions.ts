@@ -1,4 +1,5 @@
-import { json } from '@sveltejs/kit';
+import { error, json } from '@sveltejs/kit';
+import { z } from '#lib/server/openapi.js';
 import { getControllerLogs, type ReqCache } from '#lib/server/kubernetes/client.js';
 import { getResourceEvents } from '#lib/server/kubernetes/events.js';
 import { handleApiError } from '#lib/server/kubernetes/errors.js';
@@ -10,16 +11,110 @@ import {
 	logPrivilegedMutationSuccess,
 	requireFluxResourceRead,
 	requireFluxResourceWrite,
-	type FluxRouteParams
+	type FluxRouteParams,
+	type PrivilegedFluxResourceContext
 } from '#lib/server/http/guards.js';
+import { checkPermission } from '#lib/server/rbac.js';
+import { findReconcileSources } from './reconcile-sources.js';
 
 export type FluxResourceAction = 'reconcile' | 'suspend' | 'resume';
+
+export const reconcileOptionsSchema = z
+	.object({
+		withSource: z.boolean().optional().openapi({
+			description: 'Reconcile the source first. Needs write access to the source as well.'
+		}),
+		force: z.boolean().optional().openapi({
+			description: 'HelmRelease only: run a Helm upgrade even if nothing changed.'
+		}),
+		reset: z.boolean().optional().openapi({
+			description: 'HelmRelease only: clear the count of failed attempts, so that Flux retries.'
+		})
+	})
+	.strict();
+
+export type ReconcileOptions = z.infer<typeof reconcileOptionsSchema>;
+
+/** The body is optional: without one this is a plain reconciliation. */
+export async function parseReconcileOptions(request: Request): Promise<ReconcileOptions> {
+	const text = await request.text();
+	if (!text) return {};
+	let body: unknown;
+	try {
+		body = JSON.parse(text);
+	} catch {
+		throw error(400, { message: 'Invalid JSON payload' });
+	}
+	const options = reconcileOptionsSchema.safeParse(body);
+	if (!options.success) {
+		throw error(400, {
+			message: 'The body can only have withSource, force and reset, each true or false'
+		});
+	}
+	return options.data;
+}
 
 export interface FluxActionUseCaseParams {
 	action: FluxResourceAction;
 	getClientAddress: () => string;
 	locals: App.Locals;
 	params: FluxRouteParams;
+	reconcileOptions?: ReconcileOptions;
+}
+
+type ActionContext = PrivilegedFluxResourceContext & { ipAddress: string };
+
+async function reconcileAndRecord(
+	context: ActionContext,
+	{ force, reset }: ReconcileOptions = {},
+	details?: Record<string, unknown>
+): Promise<void> {
+	const { user, clusterId, resourceType, namespace, name } = context;
+	await reconcileResource(resourceType, namespace, name, clusterId, { force, reset });
+
+	try {
+		await captureReconciliation({
+			resourceType,
+			namespace,
+			name,
+			clusterId,
+			triggerType: 'manual',
+			triggeredByUserId: user.id
+		});
+	} catch {
+		// History capture is best-effort; don't fail the reconcile response.
+	}
+	await logPrivilegedMutationSuccess({ action: 'reconcile', ...context, details });
+}
+
+/** Sources go first. Flux builds the resource again on its own when one of them has a new version. */
+async function reconcileWithOptions(
+	context: ActionContext,
+	options: ReconcileOptions
+): Promise<void> {
+	const { user, clusterId, resourceType, namespace, name } = context;
+	if ((options.force || options.reset) && resourceType !== 'HelmRelease') {
+		throw error(400, { message: 'Only a HelmRelease can be forced or reset' });
+	}
+
+	if (options.withSource) {
+		const sources = await findReconcileSources(context, {
+			clusterId,
+			canWrite: (type, sourceNamespace) =>
+				checkPermission(user, 'write', type, sourceNamespace, clusterId)
+		});
+		const details = { reconciledWith: `${resourceType} ${namespace}/${name}` };
+		for (const source of sources) {
+			await reconcileAndRecord({ ...context, ...source }, {}, details);
+		}
+	}
+
+	const chosen = Object.entries(options).filter(([, value]) => value);
+	await reconcileAndRecord(
+		context,
+		options,
+		chosen.length > 0 ? Object.fromEntries(chosen) : undefined
+	);
 }
 
 const actionMessages = {
@@ -32,32 +127,17 @@ export async function runFluxResourceAction({
 	action,
 	getClientAddress,
 	locals,
-	params
+	params,
+	reconcileOptions = {}
 }: FluxActionUseCaseParams) {
-	const context = await requireFluxResourceWrite(locals, params);
-	const ipAddress = getClientAddress();
+	const context = {
+		...(await requireFluxResourceWrite(locals, params)),
+		ipAddress: getClientAddress()
+	};
 
 	try {
 		if (action === 'reconcile') {
-			await reconcileResource(
-				context.resourceType,
-				context.namespace,
-				context.name,
-				context.clusterId
-			);
-
-			try {
-				await captureReconciliation({
-					resourceType: context.resourceType,
-					namespace: context.namespace,
-					name: context.name,
-					clusterId: context.clusterId,
-					triggerType: 'manual',
-					triggeredByUserId: context.user.id
-				});
-			} catch {
-				// History capture is best-effort; don't fail the reconcile response.
-			}
+			await reconcileWithOptions(context, reconcileOptions);
 		} else {
 			await toggleSuspendResource(
 				context.resourceType,
@@ -66,30 +146,12 @@ export async function runFluxResourceAction({
 				action === 'suspend',
 				context.clusterId
 			);
+			await logPrivilegedMutationSuccess({ action, ...context });
 		}
-
-		await logPrivilegedMutationSuccess({
-			action,
-			user: context.user,
-			resourceType: context.resourceType,
-			name: context.name,
-			namespace: context.namespace,
-			clusterId: context.clusterId,
-			ipAddress
-		});
 
 		return json({ success: true, message: actionMessages[action](context.name) });
 	} catch (err) {
-		await logPrivilegedMutationFailure({
-			action,
-			user: context.user,
-			resourceType: context.resourceType,
-			name: context.name,
-			namespace: context.namespace,
-			clusterId: context.clusterId,
-			ipAddress,
-			error: err
-		});
+		await logPrivilegedMutationFailure({ action, ...context, error: err });
 
 		handleApiError(
 			err,

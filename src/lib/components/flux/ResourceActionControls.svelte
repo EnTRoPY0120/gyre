@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Loader2, Pause, Pencil, Play, RefreshCw, Trash2 } from '@lucide/svelte';
-	import type { ActionFeedbackTone, ResourceAction } from './action-feedback';
+	import type { ResourceIdentifier } from '#lib/utils/resource-references.js';
+	import type { ActionFeedbackTone, ReconcileOptions, ResourceAction } from './action-feedback';
+	import ReconcileMenu from './ReconcileMenu.svelte';
 	import ResourceActionPermission from './ResourceActionPermission.svelte';
 
 	let {
@@ -9,7 +11,10 @@
 		isLoading,
 		isSuspended,
 		feedback,
+		source,
+		isHelmRelease,
 		onAction,
+		onForce,
 		onEdit,
 		onSuspend,
 		onDelete
@@ -18,11 +23,16 @@
 		isLoading: boolean;
 		isSuspended: boolean;
 		feedback: { tone: ActionFeedbackTone; message: string } | null;
-		onAction: (action: ResourceAction) => void;
+		source?: ResourceIdentifier;
+		isHelmRelease: boolean;
+		onAction: (action: ResourceAction, options?: ReconcileOptions) => void;
+		onForce: () => void;
 		onEdit: () => void;
 		onSuspend: () => void;
 		onDelete: () => void;
 	} = $props();
+
+	const hasReconcileMenu = $derived(canWrite && (!!source || isHelmRelease));
 </script>
 
 <div class="flex items-center gap-2">
@@ -53,23 +63,34 @@
 		</Button>
 	</ResourceActionPermission>
 
-	<ResourceActionPermission {canWrite} action="reconcile">
-		<Button
-			variant="outline"
-			size="sm"
-			disabled={isLoading || isSuspended || !canWrite}
-			onclick={() => onAction('reconcile')}
-			class={!canWrite ? 'pointer-events-none' : ''}
-			aria-label="Reconcile"
-		>
-			{#if isLoading}
-				<Loader2 class="h-4 w-4 animate-spin md:mr-2" />
-			{:else}
-				<RefreshCw class="h-4 w-4 md:mr-2" />
-			{/if}
-			<span class="hidden md:inline">Reconcile</span>
-		</Button>
-	</ResourceActionPermission>
+	<div class="flex">
+		<ResourceActionPermission {canWrite} action="reconcile">
+			<Button
+				variant="outline"
+				size="sm"
+				disabled={isLoading || isSuspended || !canWrite}
+				onclick={() => onAction('reconcile')}
+				class="{hasReconcileMenu ? 'rounded-r-none' : ''} {!canWrite ? 'pointer-events-none' : ''}"
+				aria-label="Reconcile"
+			>
+				{#if isLoading}
+					<Loader2 class="h-4 w-4 animate-spin md:mr-2" />
+				{:else}
+					<RefreshCw class="h-4 w-4 md:mr-2" />
+				{/if}
+				<span class="hidden md:inline">Reconcile</span>
+			</Button>
+		</ResourceActionPermission>
+		{#if hasReconcileMenu}
+			<ReconcileMenu
+				{source}
+				{isHelmRelease}
+				disabled={isLoading || isSuspended}
+				onReconcile={(options) => onAction('reconcile', options)}
+				{onForce}
+			/>
+		{/if}
+	</div>
 	{/snippet}
 
 	{@render primaryActions()}

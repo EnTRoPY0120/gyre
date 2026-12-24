@@ -171,6 +171,21 @@ describe('reconcileResource', () => {
 		expect(timestamp <= after).toBe(true);
 	});
 
+	// Flux ignores forceAt and resetAt unless they equal requestedAt.
+	test('uses the same timestamp to force and reset', async () => {
+		await fluxActions.reconcileResource('HelmRelease', 'flux-system', 'my-app', undefined, {
+			force: true,
+			reset: true
+		});
+		const [params] = capturedPatchArgs as [
+			{ body: { metadata: { annotations: Record<string, string> } } }
+		];
+		const { annotations } = params.body.metadata;
+		const requestedAt = annotations['reconcile.fluxcd.io/requestedAt'];
+		expect(annotations['reconcile.fluxcd.io/forceAt']).toBe(requestedAt);
+		expect(annotations['reconcile.fluxcd.io/resetAt']).toBe(requestedAt);
+	});
+
 	test('timestamp is valid ISO 8601 format', async () => {
 		await fluxActions.reconcileResource('Kustomization', 'flux-system', 'my-app');
 		const [params] = capturedPatchArgs as [

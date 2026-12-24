@@ -45,6 +45,8 @@ export interface FluxResourceStatus {
 	observedGeneration?: number;
 	lastAppliedRevision?: string;
 	lastAttemptedRevision?: string;
+	/** `namespace/name` of the HelmChart that Flux made for a HelmRelease. */
+	helmChart?: string;
 	artifact?: {
 		path: string;
 		url: string;

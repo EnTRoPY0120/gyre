@@ -119,6 +119,15 @@ export function getResourceReferences(resource: FluxResource): ResourceReference
 	return references;
 }
 
+/** What `flux reconcile --with-source` covers. */
+const KINDS_WITH_SOURCE = ['Kustomization', 'HelmRelease', 'HelmChart'];
+
+/** The source that this resource is built from, if it can be reconciled together with it. */
+export function getSourceReference(resource: FluxResource): ResourceReference | undefined {
+	if (!KINDS_WITH_SOURCE.includes(resource.kind)) return undefined;
+	return getResourceReferences(resource).find(({ relation }) => relation === 'source');
+}
+
 /** Whether a reference covers the target, taking `*` and `matchLabels` into account. */
 export function referenceMatches(reference: ResourceReference, target: FluxResource): boolean {
 	const { name, namespace = '', labels = {} } = target.metadata;

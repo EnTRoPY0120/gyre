@@ -1,6 +1,12 @@
 import type { FluxResource } from '#lib/types/flux.js';
 
 export type ResourceAction = 'suspend' | 'resume' | 'reconcile';
+/** Sent with a reconcile request. Force and reset only exist for a HelmRelease. */
+export interface ReconcileOptions {
+	withSource?: boolean;
+	force?: boolean;
+	reset?: boolean;
+}
 export type ActionFeedbackTone = 'error' | 'warning';
 
 export interface ResourceActionFeedback {
