@@ -25,6 +25,7 @@ const desiredManifest = [
 	'  namespace: apps',
 	'data:',
 	'  desired: value',
+	'  region: ${REGION}',
 	''
 ].join('\n');
 
@@ -310,6 +311,30 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		const [applied, notApplied] = (await runDiff()).diffs;
 		expect(applied.live).toContain('live: state');
 		expect(notApplied.live).toBeNull();
+	});
+
+	test('reads ConfigMaps for variables, but never Secrets or what depends on them', async () => {
+		spec = {
+			postBuild: {
+				substituteFrom: [
+					{ kind: 'Secret', name: 'secret-vars' },
+					{ kind: 'ConfigMap', name: 'vars' }
+				]
+			}
+		};
+		const [configMap, clusterRole] = (await runDiff()).diffs;
+		expect(configMap).toMatchObject({
+			live: null,
+			error: expect.stringContaining('${REGION}'),
+			notCompared: true
+		});
+		expect(clusterRole.error).toBeUndefined();
+		const paths = requests.map(({ url }) => url);
+		expect(paths).toContain('/api/v1/namespaces/flux-system/configmaps/vars');
+		expect(paths.some((path) => /app-config|secret/.test(path))).toBe(false);
+
+		canRead.mockImplementation(async (kind) => kind !== 'ConfigMap');
+		await expect(runDiff()).rejects.toMatchObject({ status: 403 });
 	});
 
 	test('needs read access to a source in another namespace until Flux applied it', async () => {

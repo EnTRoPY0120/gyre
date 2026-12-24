@@ -227,7 +227,9 @@ What a user sees also depends on their Gyre policies:
 - The running version of a resource shows once Flux has applied it for this Kustomization, or when the user's policies let them read that kind in its namespace. Cluster-scoped kinds need a policy that reads everything in the cluster. Otherwise only the Git version shows.
 - A source in another namespace needs read access there, unless Flux has already applied the source's current revision with the current version of the Kustomization.
 
-Gyre cannot preview a Kustomization that loads remote files, such as `https://` entries in `resources`, takes values from `substituteFrom`, deploys to another cluster with `spec.kubeConfig`, or has links in its source. The tab says which of these applies.
+Gyre cannot preview a Kustomization that loads remote files, such as `https://` entries in `resources`, deploys to another cluster with `spec.kubeConfig`, or has links in its source. The tab says which of these applies.
+
+Variables from ConfigMaps in `substituteFrom` are filled in when the user may read ConfigMaps in the Kustomization's namespace. Secrets are never read: a resource that uses a variable which a Secret can define is listed, but not compared. In Flux, a later entry of `substituteFrom` replaces an earlier one. The variables of a ConfigMap are therefore only certain when it comes after the Secrets, so that order lets Gyre compare more resources.
 
 ## Admin Configuration
 

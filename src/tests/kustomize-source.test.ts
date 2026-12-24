@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
 	applyPostBuild,
+	loadBuildVariables,
 	prepareLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
@@ -164,24 +165,61 @@ data:
   set: \${CLUSTER}
 `;
 
-	test('substitutes variables and adds common metadata', () => {
-		const [app, untouched] = applyPostBuild(output, {
-			postBuild: { substitute: { CLUSTER: 'prod' } },
-			commonMetadata: { labels: { team: 'web' } }
-		});
+	const configMaps: Record<string, Record<string, string>> = {
+		defaults: { CLUSTER: 'staging', REGION: 'us' },
+		cluster: { CLUSTER: 'prod\n' },
+		broken: { 'not.a.name': 'x' }
+	};
+	const from = (...names: string[]) =>
+		names.map((name) => ({ kind: name.startsWith('secret') ? 'Secret' : 'ConfigMap', name }));
+
+	async function build(postBuild: object, text = output) {
+		const spec = { postBuild, commonMetadata: { labels: { team: 'web' } } };
+		const variables = await loadBuildVariables(spec, async (name) => configMaps[name] ?? null);
+		return applyPostBuild(text, spec, variables);
+	}
+
+	test('substitutes variables and adds common metadata', async () => {
+		const [app, untouched] = await build({ substitute: { CLUSTER: 'prod' } });
 		expect(app).toMatchObject({
-			metadata: { name: 'app', labels: { team: 'web' } },
-			data: { set: 'prod', fallback: 'eu', unset: '[]', escaped: '${CLUSTER}' }
+			resource: {
+				metadata: { name: 'app', labels: { team: 'web' } },
+				data: { set: 'prod', fallback: 'eu', unset: '[]', escaped: '${CLUSTER}' }
+			},
+			uncertain: []
 		});
-		expect(untouched).toMatchObject({ data: { set: '${CLUSTER}' } });
+		expect(untouched.resource).toMatchObject({ data: { set: '${CLUSTER}' } });
 	});
 
-	test('refuses what it cannot reproduce instead of showing false drift', () => {
-		const build =
-			(postBuild: object, text = output) =>
-			() =>
-				applyPostBuild(text, { postBuild });
-		expect(build({ substituteFrom: [{ kind: 'Secret', name: 'vars' }] })).toThrow();
-		expect(build({ substitute: { A: 'b' } }, 'data:\n  x: ${A^^}')).toThrow();
+	test('takes variables from ConfigMaps, where the last definition wins', async () => {
+		const data = async (postBuild: object) => (await build(postBuild))[0].resource.data;
+		const substituteFrom = from('defaults', 'cluster');
+		await expect(data({ substituteFrom })).resolves.toMatchObject({ set: 'prod', fallback: 'us' });
+		await expect(
+			data({ substituteFrom, substitute: { CLUSTER: 'inline' } })
+		).resolves.toMatchObject({ set: 'inline' });
+
+		const missing = { kind: 'ConfigMap', name: 'missing' };
+		await expect(data({ substituteFrom: [missing] })).rejects.toMatchObject({ status: 400 });
+		await expect(
+			data({ substituteFrom: [{ ...missing, optional: true }, ...substituteFrom] })
+		).resolves.toMatchObject({ set: 'prod' });
+	});
+
+	test('names the variables that a Secret can define or replace', async () => {
+		const uncertain = async (postBuild: object) =>
+			(await build(postBuild)).map((built) => built.uncertain);
+		await expect(uncertain({ substituteFrom: from('defaults', 'secret') })).resolves.toEqual([
+			['CLUSTER', 'REGION', 'NOPE'],
+			[]
+		]);
+		await expect(
+			uncertain({ substituteFrom: from('secret', 'defaults'), substitute: { NOPE: '1' } })
+		).resolves.toEqual([[], []]);
+	});
+
+	test('refuses what it cannot reproduce instead of showing false drift', async () => {
+		await expect(build({ substitute: { A: 'b' } }, 'data:\n  x: ${A^^}')).rejects.toBeDefined();
+		await expect(build({ substituteFrom: from('broken') })).rejects.toMatchObject({ status: 400 });
 	});
 });

@@ -23,6 +23,16 @@ describe('failed drift preview presentation', () => {
 		expect(body).not.toContain('New Resource');
 	});
 
+	test('tells a resource that is not compared from a failure', () => {
+		const diffs = [{ ...failedDiff, error: 'needs a Secret', notCompared: true }];
+		const { body } = render(ResourceDiffViewer, { props: { diffs } });
+
+		expect(body).toContain('Not compared');
+		expect(body).toContain('needs a Secret');
+		expect(body).not.toMatch(/preview failed|dry-run failed/i);
+		expect(formatDiffExport(diffs)).toContain('Not compared: needs a Secret');
+	});
+
 	test('includes preview errors in the exported drift report', () => {
 		expect(formatDiffExport([failedDiff])).toContain(
 			'Preview failed: server-side apply rejected: forbidden'

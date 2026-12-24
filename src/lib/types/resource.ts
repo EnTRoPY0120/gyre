@@ -8,6 +8,8 @@ export interface ResourceDiff {
 	desired: string;
 	live: string | null;
 	error?: string;
+	/** The error is a known limit of the preview, not a failure. */
+	notCompared?: boolean;
 }
 
 export interface DiffResponse {

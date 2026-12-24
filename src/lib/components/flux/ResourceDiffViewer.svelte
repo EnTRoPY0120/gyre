@@ -1,5 +1,6 @@
 <script lang="ts">
 	import MonacoDiffEditor from '#lib/components/editors/MonacoDiffEditor.svelte';
+	import MonacoEditor from '#lib/components/editors/MonacoEditor.svelte';
 	import { FileDiff, CheckCircle2, PlusCircle } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
 	import type { ResourceDiff } from '#lib/types/resource.js';
@@ -36,7 +37,14 @@
 							<span class="truncate text-xs font-semibold text-foreground">
 								{diff.name}
 							</span>
-							{#if diff.error}
+							{#if diff.notCompared}
+								<span
+									class="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+									title={diff.error}
+								>
+									Not compared
+								</span>
+							{:else if diff.error}
 								<span
 									class="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive"
 									title={diff.error}
@@ -79,11 +87,19 @@
 								{selectedDiff.kind}
 							</span>
 						</div>
-						<p class="text-[10px] text-muted-foreground">Comparing Git (Left) vs Cluster (Right)</p>
+						<p class="text-[10px] text-muted-foreground">
+							{selectedDiff.error ? 'Git version only' : 'Comparing Git (Left) vs Cluster (Right)'}
+						</p>
 					</div>
 				</div>
 
-					{#if selectedDiff.error}
+					{#if selectedDiff.notCompared}
+						<span
+							class="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+						>
+							Not compared
+						</span>
+					{:else if selectedDiff.error}
 						<span
 							class="rounded-full bg-destructive/10 px-2.5 py-0.5 text-[10px] font-medium text-destructive"
 						>
@@ -110,7 +126,11 @@
 				{/if}
 			</div>
 
-				{#if selectedDiff.error}
+				{#if selectedDiff.notCompared}
+					<div role="status" class="border-b border-border bg-muted/40 px-4 py-2 text-xs text-foreground">
+						{selectedDiff.error}
+					</div>
+				{:else if selectedDiff.error}
 					<div
 						role="alert"
 						class="border-b border-destructive/20 bg-destructive/5 px-4 py-2 text-xs text-destructive"
@@ -119,13 +139,18 @@
 					</div>
 				{/if}
 				<div class="flex-1 overflow-hidden">
-				<MonacoDiffEditor
-					original={selectedDiff.desired}
-					modified={selectedDiff.live || ''}
-					language="yaml"
-					height="100%"
-					readonly={true}
-				/>
+				{#if selectedDiff.error}
+					<!-- A comparison with nothing would look as if everything gets deleted. -->
+					<MonacoEditor value={selectedDiff.desired} language="yaml" height="100%" readonly={true} />
+				{:else}
+					<MonacoDiffEditor
+						original={selectedDiff.desired}
+						modified={selectedDiff.live || ''}
+						language="yaml"
+						height="100%"
+						readonly={true}
+					/>
+				{/if}
 			</div>
 		{:else}
 			<div
