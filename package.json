@@ -79,7 +79,7 @@
 		"@types/node": "^26.6.5",
 		"@vitest/coverage-istanbul": "5.1.2",
 		"devalue": "5.9.3",
-		"drizzle-kit": "^0.31.8",
+		"drizzle-kit": "^0.31.11",
 		"fallow": "3.22.0",
 		"jsdom": "^31.0.1",
 		"oxfmt": "^0.80.0",
