@@ -8,6 +8,8 @@ export interface Policy {
 	namespacePattern: string | null;
 	clusterId: string | null;
 	isActive: boolean;
+	/** Gyre gives it to every new user with its role. */
+	isDefault: boolean;
 	createdAt: Date;
 	updatedAt: Date;
 }

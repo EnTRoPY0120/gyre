@@ -8,6 +8,7 @@ import { getOAuthProvider } from '#lib/server/auth/oauth/index.js';
 import { getOAuthRedirectUri } from '#lib/server/auth/oauth/redirect-uri.js';
 import { createOrUpdateSSOUser } from '#lib/server/auth/sso.js';
 import { tryCheckRateLimit } from '#lib/server/rate-limiter.js';
+import { logLogin } from '#lib/server/audit.js';
 import { logger } from '#lib/server/logger.js';
 import { getSsoLoginErrorMessage } from '#lib/server/auth/oauth/callback-helpers.js';
 import type { RequestEvent } from './$types';
@@ -31,6 +32,7 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 	const returnedState = url.searchParams.get('state');
 	const errorParam = url.searchParams.get('error');
 	const errorDescription = url.searchParams.get('error_description');
+	const storedState = cookies.get(`oauth_state_${providerId}`);
 
 	if (errorParam) {
 		logger.error(
@@ -38,6 +40,11 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 			'OAuth error from IdP:',
 			errorParam
 		);
+		if (storedState && storedState === returnedState) {
+			// Throws for an unknown provider: the audit log only names those that exist
+			await getOAuthProvider(providerId);
+			await logLogin(null, false, ipAddress, 'provider_error', { provider: providerId });
+		}
 		throw redirect(302, `/login?error=${encodeURIComponent(errorDescription || errorParam)}`);
 	}
 
@@ -45,7 +52,6 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 		throw error(400, { message: 'Missing code or state parameter' });
 	}
 
-	const storedState = cookies.get(`oauth_state_${providerId}`);
 	if (!storedState || storedState !== returnedState) {
 		logger.error(
 			{ err: new Error('State mismatch: CSRF state validation failed') },
@@ -77,6 +83,12 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 	const result = await createOrUpdateSSOUser(providerId, userInfo, provider.config, tokens);
 
 	if (!result.user) {
+		await logLogin(null, false, ipAddress, result.reason, {
+			provider: providerId,
+			subject: userInfo.sub,
+			email: userInfo.email,
+			emailVerified: userInfo.emailVerified === true
+		});
 		throw redirect(
 			302,
 			`/login?error=${encodeURIComponent(getSsoLoginErrorMessage(result.reason))}`
@@ -85,6 +97,7 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 
 	const user = result.user;
 	if (!user.active) {
+		await logLogin(user, false, ipAddress, 'account_disabled', { provider: providerId });
 		throw redirect(
 			302,
 			`/login?error=${encodeURIComponent('Your account has been disabled. Please contact your administrator.')}`
@@ -100,6 +113,7 @@ export async function handleOAuthCallback(event: RequestEvent): Promise<never> {
 	});
 	cleanupSetupTokenFile();
 
+	await logLogin(user, true, ipAddress, undefined, { provider: providerId });
 	logger.info({ providerId, userId: user.id }, 'SSO login successful');
 	throw redirect(302, '/');
 }

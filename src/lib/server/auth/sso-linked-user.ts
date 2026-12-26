@@ -24,7 +24,7 @@ export async function updateLinkedSSOUser(
 
 	if (!user.active) {
 		logger.warn(`Blocked SSO login attempt for disabled user ${user.id}`);
-		return { user: null, reason: 'user_disabled' };
+		return { user, reason: 'user_disabled' };
 	}
 
 	const profileUpdates = buildProfileUpdates(user, userInfo, providerConfig);

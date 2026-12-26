@@ -139,6 +139,11 @@ export function GitLabProvider(options: OAuthProviderOptions): IOAuthProvider {
 				scopes.push('read_api');
 			}
 
+			// GitLab only answers /api/v4/user for one of these scopes, and none is in Gyre's defaults
+			if (!['read_user', 'read_api', 'api'].some((scope) => scopes.includes(scope))) {
+				scopes.push('read_user');
+			}
+
 			const url = await client.createAuthorizationURL(state, scopes);
 
 			// Arctic's GitLab class doesn't expose PKCE params — append them manually.

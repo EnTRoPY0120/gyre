@@ -101,18 +101,20 @@ export async function logAudit(
 }
 
 /**
- * Log a login attempt
+ * Log a login attempt. An SSO sign-in also names its provider.
  */
 export async function logLogin(
 	user: User | null,
 	success: boolean,
 	ipAddress?: string,
-	failureReason?: string
+	failureReason?: string,
+	sso?: { provider: string; subject?: string; email?: string; emailVerified?: boolean }
 ): Promise<void> {
+	const details = { ...(failureReason && { failureReason }), ...sso };
 	await logAudit(user, 'login', {
 		success,
 		ipAddress,
-		details: failureReason ? { failureReason } : undefined
+		details: Object.keys(details).length > 0 ? details : undefined
 	});
 }
 
