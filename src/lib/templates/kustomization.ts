@@ -1,4 +1,4 @@
-import { CEL_VALIDATION, DURATION_VALIDATION, type ResourceTemplate } from './types.js';
+import { DURATION_VALIDATION, type ResourceTemplate } from './types.js';
 
 export const KUSTOMIZATION_TEMPLATE: ResourceTemplate = {
 	id: 'kustomization-base',
@@ -241,11 +241,24 @@ spec:
 			section: 'health',
 			arrayItemType: 'object',
 			arrayItemFields: [
+				{
+					name: 'apiVersion',
+					label: 'API Version',
+					path: 'apiVersion',
+					type: 'string',
+					placeholder: 'apps/v1',
+					// Without an API version, Flux looks for the kind in apps/v1.
+					requiredUnless: {
+						field: 'kind',
+						value: ['DaemonSet', 'Deployment', 'ReplicaSet', 'StatefulSet']
+					}
+				},
 				{ name: 'kind', label: 'Kind', path: 'kind', type: 'string', required: true },
 				{ name: 'name', label: 'Name', path: 'name', type: 'string', required: true },
 				{ name: 'namespace', label: 'Namespace', path: 'namespace', type: 'string' }
 			],
-			description: 'List of resources to be included in health assessment'
+			description:
+				'Resources that must be healthy. Flux needs the namespace too, unless the kind is cluster-wide.'
 		},
 		{
 			name: 'healthCheckExprs',
@@ -268,16 +281,14 @@ spec:
 					label: 'In Progress Expression',
 					path: 'inProgress',
 					type: 'textarea',
-					description: 'CEL expression to check if the resource is still progressing',
-					validation: CEL_VALIDATION
+					description: 'CEL expression to check if the resource is still progressing'
 				},
 				{
 					name: 'failed',
 					label: 'Failed Expression',
 					path: 'failed',
 					type: 'textarea',
-					description: 'CEL expression to check if the resource has failed',
-					validation: CEL_VALIDATION
+					description: 'CEL expression to check if the resource has failed'
 				},
 				{
 					name: 'current',
@@ -285,8 +296,7 @@ spec:
 					path: 'current',
 					type: 'textarea',
 					required: true,
-					description: 'CEL expression to check if the resource is healthy',
-					validation: CEL_VALIDATION
+					description: 'CEL expression to check if the resource is healthy'
 				}
 			],
 			description:

@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
 import { access, copyFile, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dumpManifest, loadManifest, loadManifests } from '#lib/utils/manifest-yaml.js';
 
 type JsonMap = Record<string, unknown>;
 
@@ -76,7 +77,7 @@ function mergeImages(images: unknown[], overrides: unknown[]): unknown[] {
  */
 export async function writeFluxKustomization(directory: string, spec: JsonMap): Promise<void> {
 	const existing = await findKustomizationFile(directory);
-	const loaded = existing ? yaml.load(await readFile(existing, 'utf8')) : null;
+	const loaded = existing ? loadManifest(await readFile(existing, 'utf8')) : null;
 	const kustomization: JsonMap = isMap(loaded)
 		? loaded
 		: {
@@ -107,10 +108,7 @@ export async function writeFluxKustomization(directory: string, spec: JsonMap): 
 	const images = mergeImages(list(kustomization.images), list(spec.images));
 	if (images.length > 0) kustomization.images = images;
 
-	await writeFile(
-		existing ?? join(directory, 'kustomization.yaml'),
-		yaml.dump(kustomization, { noRefs: true })
-	);
+	await writeFile(existing ?? join(directory, 'kustomization.yaml'), dumpManifest(kustomization));
 }
 
 const REMOTE_FILE = /^\s*https?:|^[^=\n]*=\s*https?:/i;
@@ -195,7 +193,7 @@ async function bringFilesIn(
 	}
 
 	const rewritten = await rewrite(kustomization);
-	if (isRewritten) await writeFile(kustomizationFile, yaml.dump(rewritten, { noRefs: true }));
+	if (isRewritten) await writeFile(kustomizationFile, dumpManifest(rewritten));
 }
 
 /**
@@ -238,7 +236,7 @@ export async function prepareLocalBuild(root: string, directory: string): Promis
 		if (text === null) {
 			const file = await findKustomizationFile(path);
 			if (!file) return;
-			const configs = yaml.loadAll(await readFile(file, 'utf8'));
+			const configs = loadManifests(await readFile(file, 'utf8'));
 			await visitConfig(configs, path);
 			if (configs.length === 1) await bringFilesIn(root, file, configs[0]);
 		} else if (text !== undefined) {
@@ -340,7 +338,8 @@ export function applyPostBuild(
 ): BuiltResource[] {
 	const hasVariables = variables.values.size > 0 || variables.secrets.length > 0;
 
-	return (yaml.loadAll(buildOutput) as unknown[]).filter(isMap).map((loaded) => {
+	const resources = loadManifests(buildOutput).filter(isMap);
+	return resources.map((loaded) => {
 		let resource = loaded;
 		let uncertain: string[] = [];
 		const metadata = isMap(resource.metadata) ? resource.metadata : {};
@@ -348,9 +347,8 @@ export function applyPostBuild(
 			(values) => isMap(values) && values[SUBSTITUTE_KEY] === 'disabled'
 		);
 		if (hasVariables && !isDisabled) {
-			const dumped = yaml.dump(resource, { noRefs: true, lineWidth: -1 });
-			const substituted = substitute(dumped, variables);
-			resource = yaml.load(substituted.text) as JsonMap;
+			const substituted = substitute(dumpManifest(resource), variables);
+			resource = loadManifest(substituted.text) as JsonMap;
 			uncertain = substituted.uncertain;
 		}
 		addCommonMetadata(resource, spec.commonMetadata);

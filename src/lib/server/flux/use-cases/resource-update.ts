@@ -2,7 +2,8 @@ import { error } from '@sveltejs/kit';
 import { getResourceDef, type FluxResourceType } from '#lib/server/kubernetes/flux/resources.js';
 import { validateFluxResourceSpec } from '#lib/server/validation.js';
 import type { K8sResource } from '#lib/types/kubernetes.js';
-import * as yaml from 'js-yaml';
+import { getInexactIntegerError } from '#lib/utils/exact-integers.js';
+import { loadExactManifest } from '#lib/utils/manifest-yaml.js';
 
 export interface ValidateFluxResourceUpdateParams {
 	name: string;
@@ -34,7 +35,7 @@ export function validateFluxResourceUpdateManifest({
 }: ValidateFluxResourceUpdateParams): K8sResource {
 	let resource: K8sResource;
 	try {
-		resource = yaml.load(requestBody as string, { schema: yaml.JSON_SCHEMA }) as K8sResource;
+		resource = loadExactManifest(requestBody as string) as K8sResource;
 	} catch (err) {
 		throw error(400, {
 			message: `Invalid YAML: ${err instanceof Error ? err.message : 'Unable to parse'}`
@@ -67,10 +68,9 @@ export function validateFluxResourceUpdateManifest({
 		});
 	}
 
-	const specError = validateFluxResourceSpec(
-		resourceType,
-		(resource.spec ?? {}) as Record<string, unknown>
-	);
+	const specError =
+		getInexactIntegerError(resource) ??
+		validateFluxResourceSpec(resourceType, (resource.spec ?? {}) as Record<string, unknown>);
 	if (specError) {
 		throw error(422, { message: specError });
 	}

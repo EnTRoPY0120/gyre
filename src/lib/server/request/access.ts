@@ -1,5 +1,10 @@
 import { ADMIN_ROUTE_PREFIXES } from '#lib/server/config.js';
 import { resolveClusterSelectionFromCookie } from '#lib/server/clusters/selection.js';
+import {
+	CLUSTER_CHANGED_MESSAGE,
+	CLUSTER_HEADER,
+	normalizeClusterId
+} from '#lib/clusters/identity.js';
 import { isPublicRoute } from '#lib/isPublicRoute.js';
 import type { RequestEvent } from '@sveltejs/kit';
 
@@ -84,6 +89,33 @@ export function enforceStaleClusterWriteGate(
 			error: 'Conflict',
 			message:
 				'The selected cluster is no longer available. Choose a cluster from the cluster menu and try again.'
+		}),
+		{ status: 409, headers: { 'Content-Type': 'application/json' } }
+	);
+}
+
+function isSameCluster(encodedId: string, clusterId?: string): boolean {
+	try {
+		return normalizeClusterId(decodeURIComponent(encodedId)) === normalizeClusterId(clusterId);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Refuse a request that names another cluster than the one it would run against. The selection is
+ * a cookie, so another tab can change it after a page was loaded or while a bulk action runs.
+ */
+export function enforceExpectedClusterGate(
+	event: Pick<RequestEvent, 'locals' | 'request'>
+): Response | null {
+	const expected = event.request.headers.get(CLUSTER_HEADER);
+	if (expected === null || isSameCluster(expected, event.locals.cluster)) return null;
+
+	return new Response(
+		JSON.stringify({
+			error: 'Conflict',
+			message: CLUSTER_CHANGED_MESSAGE
 		}),
 		{ status: 409, headers: { 'Content-Type': 'application/json' } }
 	);

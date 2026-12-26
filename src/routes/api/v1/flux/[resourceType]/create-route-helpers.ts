@@ -7,6 +7,7 @@ import {
 	type FluxResourceType
 } from '#lib/server/kubernetes/flux/resources.js';
 import { validateK8sNamespace, validateFluxResourceSpec } from '#lib/server/validation.js';
+import { getInexactIntegerError } from '#lib/utils/exact-integers.js';
 
 /** Zod schema shared by the runtime request validator and OpenAPI metadata. */
 export const createFluxResourceBodySchema = z.looseObject({
@@ -48,7 +49,8 @@ function validateResourceIdentity(
 		});
 	}
 
-	const specError = validateFluxResourceSpec(resolvedType, body.spec);
+	const specError =
+		getInexactIntegerError(body) ?? validateFluxResourceSpec(resolvedType, body.spec);
 	if (specError) {
 		throw error(422, { message: specError });
 	}

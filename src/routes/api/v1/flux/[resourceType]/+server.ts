@@ -23,6 +23,7 @@ import {
 	setPrivateCacheHeaders
 } from '#lib/server/http/transport.js';
 import { listFluxResourcesForType } from '#lib/server/flux/services.js';
+import { parseExactJson } from '#lib/utils/exact-integers.js';
 import {
 	createFluxResourceBodySchema,
 	validateCreateFluxResourceRequest
@@ -179,7 +180,7 @@ export const POST: RequestHandler = async ({ params, locals, request, getClientA
 
 	let rawBody: unknown;
 	try {
-		rawBody = await request.json();
+		rawBody = parseExactJson(await request.text());
 	} catch {
 		throw error(400, { message: 'Invalid JSON in request body' });
 	}

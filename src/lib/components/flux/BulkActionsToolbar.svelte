@@ -1,6 +1,9 @@
 <script lang="ts">
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { toast } from 'svelte-sonner';
+	import { CLUSTER_CHANGED_MESSAGE } from '#lib/clusters/identity.js';
+	import { MAX_BATCH_SIZE } from '#lib/config/limits.js';
+	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import BulkActionsDeleteDialog from './BulkActionsDeleteDialog.svelte';
 	import BulkActionsProcessingOverlay from './BulkActionsProcessingOverlay.svelte';
@@ -8,7 +11,7 @@
 	import BulkActionsSelectionBar from './BulkActionsSelectionBar.svelte';
 	import {
 		partitionBatchOperationResult,
-		toBatchResourceItem,
+		runBatchOperation,
 		type BatchAction,
 		type BatchOperationResponse,
 		type FailedBatchResource
@@ -16,14 +19,24 @@
 
 	interface Props {
 		selectedResources: FluxResource[];
+		/** The cluster that the resources were loaded from. */
+		clusterId: string;
 		onClearSelection: () => void;
 		onSetSelection: (resources: FluxResource[]) => void;
 		onOperationComplete?: () => void;
 	}
 
-	let { selectedResources, onClearSelection, onSetSelection, onOperationComplete }: Props = $props();
+	let {
+		selectedResources,
+		clusterId,
+		onClearSelection,
+		onSetSelection,
+		onOperationComplete
+	}: Props = $props();
 
 	let isProcessing = $state(false);
+	let processed = $state(0);
+	let total = $state(0);
 	let showDeleteDialog = $state(false);
 	let currentOperation = $state<BatchAction | null>(null);
 	let lastBatchResult = $state<{
@@ -42,37 +55,22 @@
 		return `${resource.kind || ''}:${resource.metadata.namespace || ''}:${resource.metadata.name || ''}`;
 	}
 
-	function selectionMatchesFailedResources(
-		selection: FluxResource[],
-		failedResources: FailedBatchResource[]
-	): boolean {
-		if (selection.length !== failedResources.length) return false;
-
-		const selectedKeys = new Set(selection.map((resource) => getResourceKey(resource)));
-		return failedResources.every((failure) => selectedKeys.has(getResourceKey(failure.originalResource)));
-	}
-
+	// A failed resource can be deselected or disappear from the list, and the others can still be
+	// retried. Selecting anything else ends the retry.
 	$effect(() => {
 		if (!lastBatchResult) return;
 
-		if (!selectionMatchesFailedResources(selectedResources, lastBatchResult.failedResources)) {
+		const { action, failedResources } = lastBatchResult;
+		const selectedKeys = new Set(selectedResources.map((resource) => getResourceKey(resource)));
+		const remaining = failedResources.filter((failure) =>
+			selectedKeys.has(getResourceKey(failure.originalResource))
+		);
+		if (remaining.length !== selectedResources.length) {
 			lastBatchResult = null;
+		} else if (remaining.length !== failedResources.length) {
+			lastBatchResult = { action, failedResources: remaining };
 		}
 	});
-
-	async function submitBatchOperation(
-		action: BatchAction,
-		resources: ReturnType<typeof toBatchResourceItem>[]
-	): Promise<BatchOperationResponse> {
-		const response = await fetch(`/api/v1/flux/batch/${action}`, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken() },
-			body: JSON.stringify({ resources })
-		});
-
-		if (!response.ok) throw new Error(`Failed to ${action} resources`);
-		return response.json();
-	}
 
 	function applyBatchResult(
 		action: BatchAction,
@@ -80,6 +78,7 @@
 		data: BatchOperationResponse
 	): void {
 		const result = partitionBatchOperationResult(resourcesToOperateOn, data);
+		const reason = data.refusal ? `. ${data.refusal}` : '';
 
 		if (result.allSucceeded) {
 			toast.success(`Successfully ${pastTenseMap[action]} ${data.summary.successful} resource(s)`, {
@@ -89,13 +88,13 @@
 			onClearSelection();
 		} else if (result.allFailed) {
 			toast.error(`Failed to ${action} resources`, {
-				description: `All ${data.summary.failed} operations failed`
+				description: `All ${data.summary.failed} operations failed${reason}`
 			});
 			lastBatchResult = { action, failedResources: result.failedResources };
 			onSetSelection(result.nextSelectedResources);
 		} else {
 			toast.warning(`Partially completed ${action} operation`, {
-				description: `${data.summary.successful} succeeded, ${data.summary.failed} failed`
+				description: `${data.summary.successful} succeeded, ${data.summary.failed} failed${reason}`
 			});
 			lastBatchResult = { action, failedResources: result.failedResources };
 			onSetSelection(result.nextSelectedResources);
@@ -104,24 +103,42 @@
 		onOperationComplete?.();
 	}
 
+	// Closing or reloading the tab drops the parts that are not sent yet.
+	function confirmLeaving(event: BeforeUnloadEvent) {
+		if (total - processed > MAX_BATCH_SIZE) event.preventDefault();
+	}
+
 	async function performBatchOperation(
 		action: BatchAction,
 		resourcesToOperateOn: FluxResource[] = selectedResources
 	) {
 		if (resourcesToOperateOn.length === 0) return;
 
+		// The rows can come from another cluster than the header shows, for example right after a switch.
+		if (clusterId !== clusterStore.current) {
+			toast.error(`Failed to ${action} resources`, { description: CLUSTER_CHANGED_MESSAGE });
+			return;
+		}
+
 		isProcessing = true;
 		currentOperation = action;
-		const resources = resourcesToOperateOn.map((resource) => toBatchResourceItem(resource));
+		processed = 0;
+		total = resourcesToOperateOn.length;
+		window.addEventListener('beforeunload', confirmLeaving);
 
 		try {
-			const data = await submitBatchOperation(action, resources);
+			const data = await runBatchOperation(action, resourcesToOperateOn, {
+				clusterId,
+				csrfToken: getCsrfToken(),
+				onProgress: (count) => (processed = count)
+			});
 			applyBatchResult(action, resourcesToOperateOn, data);
 		} catch (err) {
 			toast.error(`Error performing ${action} operation`, {
 				description: err instanceof Error ? err.message : 'Unknown error'
 			});
 		} finally {
+			window.removeEventListener('beforeunload', confirmLeaving);
 			isProcessing = false;
 			currentOperation = null;
 		}
@@ -191,5 +208,5 @@
 />
 
 {#if isProcessing}
-	<BulkActionsProcessingOverlay {currentOperation} />
+	<BulkActionsProcessingOverlay {currentOperation} {processed} {total} />
 {/if}

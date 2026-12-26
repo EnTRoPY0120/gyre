@@ -1,3 +1,4 @@
+import { CLUSTER_HEADER } from '#lib/clusters/identity.js';
 import { MAX_BATCH_SIZE } from '#lib/server/config/limits.js';
 import {
 	batchResourceSchema,
@@ -52,7 +53,10 @@ export function createBatchRouteMetadata({
 					}
 				},
 				400: { description: 'Invalid request body or missing cluster context' },
-				401: { description: 'Authentication required' }
+				401: { description: 'Authentication required' },
+				409: {
+					description: `Another cluster is selected than ${CLUSTER_HEADER} names, or the selected one is gone`
+				}
 			}
 		}
 	};

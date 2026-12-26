@@ -1,4 +1,4 @@
-import { flushSync } from 'svelte';
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ResourceEvent } from '../lib/stores/events/types.js';
 
@@ -17,7 +17,14 @@ vi.mock('../lib/stores/events.svelte.js', () => ({
 	}
 }));
 
+vi.mock('$app/env', () => ({ browser: false, dev: false }));
+vi.mock('$app/env/public', () => ({ PUBLIC_LOG_LEVEL: undefined }));
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidate: vi.fn(), invalidateAll: vi.fn() }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('$app/state', () => ({ page: { url: new URL('http://gyre.test/'), data: {} } }));
+
 import { createLiveReload } from '../lib/utils/live-reload.svelte.js';
+import ListPage from '../routes/resources/[type]/+page.svelte';
 
 const changed: ResourceEvent = { type: 'MODIFIED', timestamp: '' };
 const synced: ResourceEvent = { type: 'SYNCED', timestamp: '' };
@@ -67,6 +74,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	destroyPage();
+	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
 
@@ -165,4 +173,49 @@ describe('createLiveReload', () => {
 		await page.answer(1, ['newest']);
 		expect(page.shown()).toEqual(['newest']);
 	});
+});
+
+test('the list reloads from the cluster it was loaded from, or keeps what it shows', async () => {
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
+	const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
+		Response.json({ message: 'Another cluster is selected' }, { status: 409 })
+	);
+	vi.stubGlobal('fetch', fetch);
+	const target = document.createElement('div');
+	const page = mount(ListPage, {
+		target,
+		props: {
+			data: {
+				clusterId: 'prod/ü',
+				resourceType: 'gitrepositories',
+				resourceInfo: { displayName: 'Git Repositories', description: '' },
+				resources: [
+					{
+						apiVersion: 'source.toolkit.fluxcd.io/v1',
+						kind: 'GitRepository',
+						metadata: { name: 'app', namespace: 'flux-system', uid: '1' }
+					}
+				],
+				total: 1,
+				sortBy: undefined,
+				sortOrder: 'asc',
+				error: null
+			}
+		}
+	});
+	destroyPage = () => void unmount(page);
+	flushSync();
+
+	stream.send({ ...changed, resourceType: 'GitRepository' });
+	await vi.advanceTimersByTimeAsync(300);
+	expect(fetch).toHaveBeenCalledTimes(1);
+	expect(new Headers(fetch.mock.calls[0][1].headers).get('X-Gyre-Cluster')).toBe('prod%2F%C3%BC');
+	expect(target.querySelector('tbody')?.textContent).toContain('app');
 });

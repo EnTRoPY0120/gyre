@@ -6,7 +6,8 @@
  * restrictions — without requiring full SvelteKit route infrastructure.
  */
 import { describe, test, expect, vi } from 'vitest';
-import * as yaml from 'js-yaml';
+import { parse, stringify } from 'yaml';
+import { MANIFEST_YAML_OPTIONS, dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
 
 vi.restoreAllMocks();
 vi.resetModules();
@@ -23,7 +24,6 @@ import {
 	validateLabelMap,
 	validateSubstituteVars,
 	validateFluxResourceSpec,
-	CEL_PATTERN,
 	LABEL_KEY_PATTERN,
 	LABEL_VALUE_PATTERN,
 	SUBSTITUTE_VAR_PATTERN
@@ -188,88 +188,75 @@ describe('validateK8sName throws 400 on invalid input', () => {
 });
 
 // ---------------------------------------------------------------------------
-// YAML JSON_SCHEMA — verifies YAML-specific types are rejected
+// YAML of resources, read and written as kubectl does
 // ---------------------------------------------------------------------------
 
-describe('YAML JSON_SCHEMA parsing', () => {
-	test('parses plain YAML objects correctly', () => {
-		const input = `
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: GitRepository
-metadata:
-  name: my-repo
-  namespace: flux-system
-spec:
-  url: https://github.com/org/repo
-`;
-		const result = yaml.load(input, { schema: yaml.JSON_SCHEMA }) as Record<string, unknown>;
-		expect(result.apiVersion).toBe('source.toolkit.fluxcd.io/v1');
-		expect(result.kind).toBe('GitRepository');
+describe('manifest YAML', () => {
+	// Checked against sigs.k8s.io/yaml v1.6.0 with go.yaml.in/yaml/v2 v2.4.4, as used in kubectl.
+	const values: Array<[string, unknown]> = [
+		['yes', true],
+		['On', true],
+		['TRUE', true],
+		['n', false],
+		['False', false],
+		['oN', 'oN'],
+		['', null],
+		['~', null],
+		['Null', null],
+		['0644', 420],
+		['0o644', 420],
+		['0X1F', 31],
+		['-0o17', -15],
+		['0b101', 5],
+		['0xFFFFFFFFFFFFFFFF', 2 ** 64],
+		['08', 8],
+		['1_000', 1000],
+		['1_0.5e3', 10500],
+		['1e3', 1000],
+		['+.5', 0.5],
+		['._5', '._5'],
+		['_1', '_1'],
+		['1e400', '1e400'],
+		['0x52908400098527886E0F7030069857D2E4169EE7', '0x52908400098527886E0F7030069857D2E4169EE7'],
+		['22:22', '22:22'],
+		['2024-01-01', '2024-01-01'],
+		['5m', '5m']
+	];
+	const readers: Array<[string, (text: string) => unknown, (value: unknown) => string]> = [
+		['the editor', loadManifest, dumpManifest],
+		[
+			'the wizard',
+			(text) => parse(text, MANIFEST_YAML_OPTIONS),
+			(value) => stringify(value, MANIFEST_YAML_OPTIONS)
+		]
+	];
+
+	test.each(readers)('%s reads values as kubectl does', (_name, read) => {
+		const text = values.map(([source], index) => `v${index}: ${source}`).join('\n');
+		expect(Object.values(read(text) as object)).toEqual(values.map(([, value]) => value));
+		expect(() => read('limit: .inf')).toThrow('.inf is not a valid value');
+		expect(() => read('a: 1\na: 2')).toThrow();
+		// Merge keys are not supported.
+		expect(read('base: &base\n  a: 1\nuse:\n  <<: *base')).toMatchObject({
+			use: { '<<': { a: 1 } }
+		});
 	});
 
-	test('rejects !!timestamp tag under JSON_SCHEMA', () => {
-		const input = 'createdAt: !!timestamp 2024-01-01';
-		expect(() => yaml.load(input, { schema: yaml.JSON_SCHEMA })).toThrow();
+	test.each(readers)('%s writes text that stays text', (_name, read, write) => {
+		const texts = [...values.map(([source]) => source), '.inf', 'a: b', '# c', 'two\nlines'];
+		const resource = { list: texts, map: Object.fromEntries(texts.map((text) => [text, text])) };
+		expect(read(write(resource))).toEqual(resource);
 	});
 
-	test('rejects !!binary tag under JSON_SCHEMA', () => {
-		const input = 'data: !!binary aGVsbG8=';
-		expect(() => yaml.load(input, { schema: yaml.JSON_SCHEMA })).toThrow();
-	});
-
-	test('bare date string is kept as string under JSON_SCHEMA', () => {
-		// Without JSON_SCHEMA, "2024-01-01" would become a Date object.
-		// With JSON_SCHEMA it stays a string.
-		const input = 'date: 2024-01-01';
-		const result = yaml.load(input, { schema: yaml.JSON_SCHEMA }) as Record<string, unknown>;
-		expect(typeof result.date).toBe('string');
-		expect(result.date).toBe('2024-01-01');
-	});
-
-	test('booleans and nulls parse as JSON equivalents', () => {
-		const input = `
-suspended: false
-value: null
-count: 42
-`;
-		const result = yaml.load(input, { schema: yaml.JSON_SCHEMA }) as Record<string, unknown>;
-		expect(result.suspended).toBe(false);
-		expect(result.value).toBeNull();
-		expect(result.count).toBe(42);
+	test('the editor refuses binary and timestamp tags', () => {
+		expect(() => loadManifest('data: !!binary aGVsbG8=')).toThrow('unknown scalar tag');
+		expect(() => loadManifest('date: !!timestamp 2024-01-01')).toThrow('unknown scalar tag');
 	});
 });
 
 // ---------------------------------------------------------------------------
 // Server-side spec validation (Item 1 of Issue #308)
 // ---------------------------------------------------------------------------
-
-describe('CEL_PATTERN validation', () => {
-	test('accepts valid CEL expressions', () => {
-		const valid = [
-			'status.phase == "Running"',
-			'metadata.name == "test"',
-			'status.readyReplicas >= 1',
-			'has(status.conditions)',
-			'items[0].name'
-		];
-		for (const expr of valid) {
-			expect(CEL_PATTERN.test(expr)).toBe(true);
-		}
-	});
-
-	test('rejects CEL expressions with disallowed characters', () => {
-		const invalid = [
-			'$(whoami)',
-			'`cat /etc/passwd`',
-			'{{template}}',
-			'; rm -rf /',
-			'\\$(cat /etc/passwd)'
-		];
-		for (const expr of invalid) {
-			expect(CEL_PATTERN.test(expr)).toBe(false);
-		}
-	});
-});
 
 describe('LABEL_KEY_PATTERN validation', () => {
 	test('accepts valid label keys', () => {
@@ -360,10 +347,8 @@ describe('validateSubstituteVars', () => {
 		expect(result).not.toBeNull();
 	});
 
-	test('rejects values over 1000 chars', () => {
-		const longValue = 'a'.repeat(1001);
-		const result = validateSubstituteVars({ myvar: longValue });
-		expect(result).not.toBeNull();
+	test('accepts long values', () => {
+		expect(validateSubstituteVars({ CA_BUNDLE: 'a'.repeat(5000) })).toBeNull();
 	});
 
 	test('rejects non-object input', () => {
@@ -372,21 +357,19 @@ describe('validateSubstituteVars', () => {
 });
 
 describe('validateFluxResourceSpec', () => {
-	test('Kustomization: accepts valid CEL expressions', () => {
+	test('Kustomization: leaves the syntax of CEL expressions to Flux', () => {
+		const ready = `status.conditions.exists(c, c.type == 'Ready' && c.reason.matches("^\\w{2,}$"))`;
 		const spec = {
 			healthCheckExprs: [
-				{ inProgress: 'status.phase == "Running"', current: 'status.readyReplicas >= 1' }
+				{ inProgress: '', failed: null, current: Array(10).fill(ready).join(' || ') }
 			]
 		};
 		expect(validateFluxResourceSpec('Kustomization', spec)).toBeNull();
 	});
 
-	test('Kustomization: rejects invalid CEL expressions', () => {
-		const spec = {
-			healthCheckExprs: [{ current: '$(whoami)' }]
-		};
-		const result = validateFluxResourceSpec('Kustomization', spec);
-		expect(result).not.toBeNull();
+	test.each([' ', 5])('Kustomization: rejects %j as a CEL expression', (current) => {
+		const spec = { healthCheckExprs: [{ current }] };
+		expect(validateFluxResourceSpec('Kustomization', spec)).toContain('healthCheckExprs.current');
 	});
 
 	test('Kustomization: accepts valid commonMetadata labels', () => {

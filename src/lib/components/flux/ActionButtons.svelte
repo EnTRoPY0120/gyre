@@ -14,7 +14,7 @@
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
 	import { getSourceReference } from '#lib/utils/resource-references.js';
 	import { logger } from '#lib/utils/logger.js';
-	import * as yaml from 'js-yaml';
+	import { dumpManifest } from '#lib/utils/manifest-yaml.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { executeOptimisticResourceAction } from './resource-action';
 	import ResourceActionControls from './ResourceActionControls.svelte';
@@ -43,8 +43,7 @@
 	// Serialize resource to YAML for editing
 	const resourceYaml = $derived.by(() => {
 		try {
-			const sanitized = sanitizeResource(resource);
-			return yaml.dump(sanitized, { noRefs: true, lineWidth: -1 });
+			return dumpManifest(sanitizeResource(resource));
 		} catch (err) {
 			logger.error(err, 'Failed to serialize resource:');
 			return '';

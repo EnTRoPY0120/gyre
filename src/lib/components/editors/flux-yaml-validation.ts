@@ -1,6 +1,7 @@
 import { isMap, isPair, isScalar, parseDocument } from 'yaml';
 import type { Pair, Scalar, YAMLMap } from 'yaml';
 import type * as Monaco from 'monaco-editor';
+import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 import {
 	DURATION_PATTERN,
 	FREE_FORM_SPEC_FIELDS,
@@ -83,11 +84,12 @@ function validateBooleanField(
 		);
 		if (marker) markers.push(marker);
 	} else if (typeof item.value.value !== 'boolean') {
+		const { value } = item.value;
 		markers.push(
 			scalarMarker(
 				content,
 				item.value,
-				`"${key}" must be a boolean (true or false), got: ${JSON.stringify(item.value.value)}`,
+				`"${key}" must be a boolean (true or false), got: ${typeof value === 'bigint' ? value : JSON.stringify(value)}`,
 				errorSeverity
 			)
 		);
@@ -383,7 +385,7 @@ export function validateFluxYaml(
 
 	let document;
 	try {
-		document = parseDocument(content, { logLevel: 'silent' });
+		document = parseDocument(content, { ...MANIFEST_YAML_OPTIONS, logLevel: 'silent' });
 	} catch {
 		return markers;
 	}

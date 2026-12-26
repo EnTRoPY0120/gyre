@@ -1,11 +1,14 @@
 import { afterAll, describe, expect, test, vi } from 'vitest';
 import type { FluxResource } from '../lib/types/flux.js';
-import type { BatchOperationResponse } from '../lib/components/flux/bulk-actions.js';
+import type {
+	BatchOperationResponse,
+	BatchResourceItem
+} from '../lib/components/flux/bulk-actions.js';
 
 vi.mock('$app/env', () => ({ dev: false }));
 vi.mock('$app/env/public', () => ({ PUBLIC_LOG_LEVEL: undefined }));
 
-const { buildRetryPayload, partitionBatchOperationResult } =
+const { buildRetryPayload, partitionBatchOperationResult, runBatchOperation } =
 	await import('../lib/components/flux/bulk-actions.js');
 
 function createResource(name: string, namespace: string): FluxResource {
@@ -175,6 +178,42 @@ describe('partitionBatchOperationResult', () => {
 			{ type: 'Kustomization', namespace: 'default', name: 'app-b' }
 		]);
 	});
+});
+
+test('runs a large selection in parts and keeps a refused part for a retry', async () => {
+	const selection = Array.from({ length: 250 }, (_, index) => createResource(`app-${index}`, 'x'));
+	const parts: number[] = [];
+	const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+		const { resources } = JSON.parse(String(init?.body)) as { resources: BatchResourceItem[] };
+		parts.push(resources.length);
+		if (parts.length === 2) return Response.json({ message: 'Too many requests' }, { status: 429 });
+		return Response.json({
+			results: resources.map((resource) => ({ resource, success: true, message: 'ok' }))
+		});
+	});
+
+	const onProgress = vi.fn();
+	const response = await runBatchOperation('suspend', selection, {
+		clusterId: 'prod/ü',
+		csrfToken: 'csrf-token',
+		onProgress,
+		fetcher
+	});
+
+	expect(parts).toEqual([100, 100, 50]);
+	expect(onProgress.mock.calls).toEqual([[100], [200], [250]]);
+	const clusters = fetcher.mock.calls.map(([, init]) =>
+		new Headers(init?.headers).get('X-Gyre-Cluster')
+	);
+	expect(clusters).toEqual(Array(3).fill('prod%2F%C3%BC'));
+	expect(response.summary).toEqual({ total: 250, successful: 150, failed: 100 });
+	expect(response.refusal).toBe('Too many requests');
+	const { failedResources, nextSelectedResources } = partitionBatchOperationResult(
+		selection,
+		response
+	);
+	expect(nextSelectedResources).toEqual(selection.slice(100, 200));
+	expect(failedResources[0].message).toBe('Too many requests');
 });
 
 afterAll(() => {

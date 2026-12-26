@@ -10,6 +10,7 @@ export interface KustomizationDependency {
 }
 
 export interface KustomizationHealthCheck {
+	apiVersion?: string;
 	kind: string;
 	name: string;
 	namespace: string;

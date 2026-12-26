@@ -1,1 +1,1 @@
-export const MAX_BATCH_SIZE = 100;
+export { MAX_BATCH_SIZE } from '#lib/config/limits.js';
