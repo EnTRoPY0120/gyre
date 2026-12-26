@@ -8,7 +8,7 @@ export const _metadata = {
 	GET: {
 		summary: 'Get Flux version',
 		description:
-			'Retrieve the Flux version installed in the cluster by inspecting deployment labels in the flux-system namespace. Requires explicit cluster-wide read permission.',
+			'Retrieve the Flux version installed in the cluster by inspecting deployment labels in the Flux namespace (FLUX_NAMESPACE, flux-system by default). Requires explicit cluster-wide read permission.',
 		tags: ['Flux'],
 		responses: {
 			200: {
@@ -30,7 +30,7 @@ export const _metadata = {
 /**
  * GET /api/flux/version
  * Fetches the Flux version from the cluster by checking the 'app.kubernetes.io/version' label
- * on the flux-system deployments or namespace.
+ * on the deployments or the namespace of Flux.
  */
 export const GET: RequestHandler = async ({ locals }) => {
 	await requireClusterWideRead(locals);

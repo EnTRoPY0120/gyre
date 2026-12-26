@@ -33,9 +33,13 @@ const eventLine = (kind: string, name: string, namespace = 'flux-system') =>
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.stubEnv('FLUX_NAMESPACE', '');
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
+});
 
 describe('getControllerLogs', () => {
 	test('selects a running controller pod and filters matching lines', async () => {
@@ -62,7 +66,8 @@ describe('getControllerLogs', () => {
 		});
 	});
 
-	test('falls back to the app.kubernetes.io/name selector', async () => {
+	test('falls back to the app.kubernetes.io/name selector in the namespace of Flux', async () => {
+		vi.stubEnv('FLUX_NAMESPACE', 'flux');
 		const listNamespacedPod = vi
 			.fn()
 			.mockResolvedValueOnce({ items: [] })
@@ -77,9 +82,12 @@ describe('getControllerLogs', () => {
 			'No controller log lines matched'
 		);
 		expect(listNamespacedPod).toHaveBeenNthCalledWith(2, {
-			namespace: 'flux-system',
+			namespace: 'flux',
 			labelSelector: 'app.kubernetes.io/name=helm-controller'
 		});
+		expect(coreApi.readNamespacedPodLog).toHaveBeenCalledWith(
+			expect.objectContaining({ namespace: 'flux' })
+		);
 	});
 
 	test('maps controller lookup failures through the Kubernetes error handler', async () => {

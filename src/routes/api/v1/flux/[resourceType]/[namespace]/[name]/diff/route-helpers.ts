@@ -1,5 +1,6 @@
 import { error, isHttpError, isRedirect } from '@sveltejs/kit';
 import { logger } from '#lib/server/logger.js';
+import { getFluxNamespace } from '#lib/server/kubernetes/flux/namespace.js';
 import { getResourceTypeByPlural } from '#lib/server/kubernetes/flux/resources.js';
 import { requireAuthenticatedUser, requireScopedPermission } from '#lib/server/http/guards.js';
 import type { CanReadObject } from '#lib/server/flux/use-cases/resource-diff.js';
@@ -52,7 +53,7 @@ export function validateDiffRoute(params: {
 		name,
 		namespace,
 		resourceType,
-		fluxNamespace: process.env.FLUX_NAMESPACE || 'flux-system'
+		fluxNamespace: getFluxNamespace()
 	};
 }
 
