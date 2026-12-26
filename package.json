@@ -78,7 +78,7 @@
 		"@types/js-yaml": "^4.0.9",
 		"@types/node": "^26.6.5",
 		"@vitest/coverage-istanbul": "5.1.2",
-		"devalue": "5.9.3",
+		"devalue": "6.0.4",
 		"drizzle-kit": "^0.31.8",
 		"fallow": "3.22.0",
 		"jsdom": "^31.0.1",
