@@ -1,3 +1,4 @@
+import { setImmediate as nextEventLoopTurn } from 'node:timers/promises';
 import { logger } from '../logger.js';
 import { IN_CLUSTER_ID } from '#lib/clusters/identity.js';
 import { listFluxResources } from '../kubernetes/client.js';
@@ -8,7 +9,7 @@ import { captureReconciliation } from '../kubernetes/flux/reconciliation-tracker
 import { getKubernetesErrorDetails } from '../kubernetes/error-classification.js';
 import { POLL_INTERVAL_MS, SETTLING_PERIOD_MS } from '../config/constants.js';
 import { broadcast } from './dispatcher.js';
-import { normalizeError, type ClusterContext } from './types.js';
+import { createSyncedEvent, normalizeError, type ClusterContext } from './types.js';
 
 const WATCH_RESOURCES: FluxResourceType[] = [...getAllResourceTypes()];
 const UNAVAILABLE_RESOURCE_COOLDOWN_MS = 60_000;
@@ -64,6 +65,11 @@ async function pollResourceType(
 
 		if (resourceList && resourceList.items) {
 			const shouldContinue = await processResourceItems(context, resourceType, resourceList.items);
+			// Only now, so that a first poll that fails halfway does not announce the rest as created.
+			if (shouldContinue && !context.baselinedTypes.has(resourceType)) {
+				context.baselinedTypes.add(resourceType);
+				broadcast(context, createSyncedEvent(context.clusterId, resourceType));
+			}
 			resourcePollsTotal.labels(context.clusterId, resourceType, 'success').inc();
 			return shouldContinue;
 		}
@@ -97,8 +103,7 @@ async function processResourceItems(
 		if (!shouldContinue) return false;
 	}
 
-	pruneMissingResources(context, resourceType, currentKeys);
-	return true;
+	return pruneMissingResources(context, resourceType, currentKeys);
 }
 
 async function processResource(
@@ -125,34 +130,21 @@ async function processResource(
 	const currentState = buildResourceState(resource);
 	const notificationState = buildNotificationState(resource);
 	const previousState = context.lastStates.get(key);
-	const now = Date.now();
-
-	if (!context.resourceFirstSeen.has(key) && !context.lastStates.has(key)) {
-		context.resourceFirstSeen.set(key, now);
-	}
+	const details = { resourceType, resource, key, currentState, notificationState };
 
 	if (!previousState) {
+		if (!context.baselinedTypes.has(resourceType)) {
+			return rememberExistingResource(context, details);
+		}
+
+		const now = Date.now();
+		if (!context.resourceFirstSeen.has(key)) context.resourceFirstSeen.set(key, now);
 		if (!isResourceSettled(context, key, now)) return true;
 
-		return handleAddedResource(context, {
-			resourceType,
-			resource,
-			key,
-			currentState,
-			notificationState
-		});
+		return handleAddedResource(context, details);
 	}
 
-	if (previousState !== currentState) {
-		const shouldContinue = await handleModifiedResource(context, {
-			resourceType,
-			resource,
-			key,
-			currentState,
-			notificationState
-		});
-		if (!shouldContinue) return false;
-	}
+	if (previousState !== currentState) return handleModifiedResource(context, details);
 
 	return true;
 }
@@ -163,6 +155,26 @@ interface ResourceChangeDetails {
 	key: string;
 	currentState: string;
 	notificationState: string;
+}
+
+/** The resource was there before anyone watched, so it is not news: no event, only history. */
+async function rememberExistingResource(
+	context: ClusterContext,
+	details: ResourceChangeDetails
+): Promise<boolean> {
+	const { resourceType, resource, key, currentState, notificationState } = details;
+
+	// While it reconciles there is no outcome yet; handleModifiedResource captures that later.
+	if (getReadyCondition(resource)?.status !== 'Unknown') {
+		await captureReconciliationSafely(context, resourceType, resource);
+
+		if (!context.isActive) return false;
+	}
+
+	context.lastStates.set(key, currentState);
+	context.lastNotificationStates.set(key, notificationState);
+
+	return letOthersRun(context);
 }
 
 async function handleAddedResource(
@@ -181,7 +193,7 @@ async function handleAddedResource(
 	context.lastNotificationStates.set(key, notificationState);
 	context.resourceFirstSeen.delete(key);
 
-	return true;
+	return letOthersRun(context);
 }
 
 async function handleModifiedResource(
@@ -199,7 +211,8 @@ async function handleModifiedResource(
 		if (shouldNotify) {
 			resourceUpdatesTotal.labels(context.clusterId, resourceType, 'modified').inc();
 		}
-		if (shouldNotify || (decision.specChanged && !decision.isTransientState)) {
+		const historyDue = decision.specChanged || decision.wasReconciling;
+		if (shouldNotify || (historyDue && !decision.isTransientState)) {
 			await captureReconciliationSafely(context, resourceType, resource);
 
 			if (!context.isActive) return false;
@@ -221,17 +234,19 @@ async function handleModifiedResource(
 		shouldNotify ? undefined : false
 	);
 	context.lastStates.set(key, currentState);
-	return true;
+
+	return letOthersRun(context);
 }
 
-function pruneMissingResources(
+async function pruneMissingResources(
 	context: ClusterContext,
 	resourceType: FluxResourceType,
 	currentKeys: Set<string>
-): void {
+): Promise<boolean> {
 	for (const key of Array.from(context.lastStates.keys())) {
 		if (key.startsWith(`${resourceType}/`) && !currentKeys.has(key)) {
 			broadcastDeletedResource(context, key);
+			if (!(await letOthersRun(context))) return false;
 		}
 	}
 
@@ -244,6 +259,17 @@ function pruneMissingResources(
 			}
 		}
 	}
+
+	return true;
+}
+
+/**
+ * Broadcasts and history writes do not wait for I/O, so without a pause a poll with many changes
+ * sends nothing, and answers no other request, until its end. Returns false if the worker stopped.
+ */
+async function letOthersRun(context: ClusterContext): Promise<boolean> {
+	await nextEventLoopTurn();
+	return context.isActive;
 }
 
 async function captureReconciliationSafely(
@@ -349,7 +375,12 @@ function isResourceSettled(context: ClusterContext, key: string, now: number): b
 function shouldNotifyModified(
 	previousNotificationState: string | undefined,
 	notificationState: string
-): { shouldNotify: boolean; specChanged: boolean; isTransientState: boolean } {
+): {
+	shouldNotify: boolean;
+	specChanged: boolean;
+	wasReconciling: boolean;
+	isTransientState: boolean;
+} {
 	const prevState = previousNotificationState ? JSON.parse(previousNotificationState) : {};
 	const currState = JSON.parse(notificationState);
 
@@ -361,6 +392,7 @@ function shouldNotifyModified(
 	return {
 		shouldNotify: revisionChanged || becameFailed || becameHealthy,
 		specChanged: prevState.observedGeneration !== currState.observedGeneration,
+		wasReconciling: prevState.readyStatus === 'Unknown',
 		isTransientState
 	};
 }

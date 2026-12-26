@@ -94,9 +94,14 @@ src/lib/server/
 ### Real-time Updates
 
 1. Client opens an SSE stream to `/api/v1/events`
-2. Server polls Kubernetes resources and emits normalized events
-3. Resource changes trigger SSE events
-4. Client receives updates and refreshes UI
+2. Server polls Kubernetes resources while at least one client is connected
+3. The first successful poll of a resource type is the baseline. What it finds goes into the version history, but causes no events or notifications. A resource that is still reconciling goes into the history once its outcome is known. A `SYNCED` event then tells clients that changes to this type are reported from now on
+4. Later changes trigger SSE events
+5. Client receives updates and refreshes UI. It also refreshes after a `SYNCED` event, to pick up changes from before that. If a refresh fails, the page keeps what it shows and tries again later
+
+The server closes the stream of a client that reads nothing for 30 seconds while events wait, or that has more than 8 MiB of events waiting. The client then reconnects.
+
+A client that loses the stream keeps trying to reconnect, at most 30 seconds apart, and at once when the browser is online again or the user returns to the tab. When the server ends the stream because the session has ended or lost its permission, the client waits until the user returns to the tab.
 
 ## Database Schema
 

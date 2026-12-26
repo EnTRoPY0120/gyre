@@ -7,7 +7,7 @@ export function normalizeError(value: unknown): Error | { message: string; value
 }
 
 export interface SSEEvent {
-	type: 'CONNECTED' | 'ADDED' | 'MODIFIED' | 'DELETED' | 'HEARTBEAT' | 'SHUTDOWN';
+	type: 'CONNECTED' | 'SYNCED' | 'ADDED' | 'MODIFIED' | 'DELETED' | 'HEARTBEAT' | 'SHUTDOWN';
 	clusterId?: string;
 	resourceType?: string;
 	resource?: unknown;
@@ -16,6 +16,14 @@ export interface SSEEvent {
 	timestamp: string;
 	serverSessionId?: string;
 	reason?: string;
+}
+
+/**
+ * Tells a client that changes to this type are reported from now on. What it loaded before may miss
+ * a change that nobody reported.
+ */
+export function createSyncedEvent(clusterId: string, resourceType: FluxResourceType): SSEEvent {
+	return { type: 'SYNCED', clusterId, resourceType, timestamp: new Date().toISOString() };
 }
 
 export type Subscriber = (event: SSEEvent) => void;
@@ -31,4 +39,6 @@ export interface ClusterContext {
 	lastNotificationStates: Map<string, string>;
 	resourceFirstSeen: Map<string, number>;
 	pollCooldowns: Map<FluxResourceType, number>;
+	/** Types with a completed first poll: only what appears after it counts as created. */
+	baselinedTypes: Set<FluxResourceType>;
 }

@@ -10,14 +10,14 @@
 // SSE / reconnection
 // ---------------------------------------------------------------------------
 
-/** Maximum number of SSE reconnect attempts before giving up. */
-export const MAX_RECONNECT_ATTEMPTS = 5;
-
 /** Base delay between SSE reconnect attempts (ms), doubled on each retry. */
 export const RECONNECT_DELAY_MS = 1_000;
 
-/** Maximum reconnect delay (ms) regardless of backoff calculation. */
+/** Maximum reconnect delay (ms). Attempts continue at this pace until the stream is back. */
 export const MAX_RECONNECT_DELAY_MS = 30_000;
+
+/** Random part of each delay (0-1), so that open tabs do not all return at the same moment. */
+export const RECONNECT_DELAY_SPREAD = 0.25;
 
 // ---------------------------------------------------------------------------
 // Notifications

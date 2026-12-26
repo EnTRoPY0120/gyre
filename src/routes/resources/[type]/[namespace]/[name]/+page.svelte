@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { eventsStore } from '#lib/stores/events.svelte.js';
 	import { resourceCache } from '#lib/stores/resourceCache.svelte.js';
+	import { createLiveReload, fetchFresh } from '#lib/utils/live-reload.svelte.js';
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { getResourceTabs, type TabId } from '#lib/config/tabs.js';
@@ -34,8 +34,28 @@
 
 	let { data }: Props = $props();
 
+	const live = createLiveReload<FluxResource>({
+		loaded: () => data.resource,
+		isRelevant: (event) =>
+			matchesResourceEvent(event, data.resourceType, data.namespace, data.name),
+		load: async () => {
+			const loadKey = `flux:resource:${data.resourceType}:${data.namespace}:${data.name}`;
+			const response = await fetchFresh(resourceEndpoint(data, 'detail'));
+			// Deleted: let the page say so. A proxy in front of Gyre has its own 404, but not in JSON.
+			if (
+				response.status === 404 &&
+				response.headers.get('content-type')?.startsWith('application/json')
+			) {
+				await invalidate(loadKey);
+				return data.resource;
+			}
+			if (!response.ok) throw new Error(`Failed to reload the resource: ${response.status}`);
+			return response.json();
+		}
+	});
+	const latest = $derived(live.latest ?? data.resource);
 	const resource = $derived(
-		resourceCache.getResource(data.resourceType, data.namespace, data.name) || data.resource
+		resourceCache.getResource(data.resourceType, data.namespace, data.name) || latest
 	);
 
 	createAutoRefresh({
@@ -50,16 +70,7 @@
 	});
 
 	$effect(() => {
-		resourceCache.setResource(data.resourceType, data.namespace, data.name, data.resource);
-	});
-
-	onMount(() => {
-		const unsubscribe = eventsStore.onEvent((event) => {
-			if (matchesResourceEvent(event, data.resourceType, data.namespace, data.name)) {
-				invalidate(`flux:resource:${data.resourceType}:${data.namespace}:${data.name}`);
-			}
-		});
-		return unsubscribe;
+		resourceCache.setResource(data.resourceType, data.namespace, data.name, latest);
 	});
 
 	function getAvailableTabIds(resourceType = data.resourceType): TabId[] {

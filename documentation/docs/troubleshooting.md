@@ -294,6 +294,7 @@ If the error persists, check the user's role and RBAC policies in **Admin → Po
 
 2. Check SSE stream connection (`/api/v1/events`) in browser DevTools Network tab.
    Server endpoint: `src/routes/api/v1/events/+server.ts`, client store: `src/lib/stores/events.svelte.ts`.
+   The notification menu shows "Connection error" or "Disconnected" while live updates are down. Gyre keeps trying to reconnect. If it does not recover, sign in again, or close other Gyre tabs: one session can have 3 streams (`GYRE_SSE_MAX_CONNECTIONS_PER_SESSION`).
 
 3. Restart Gyre pod:
    ```bash

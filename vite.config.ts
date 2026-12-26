@@ -25,7 +25,8 @@ const DOM_TEST_FILES = [
 	'src/tests/managed-objects-tab.dom.test.ts',
 	'src/tests/managed-objects-graph.dom.test.svelte.ts',
 	'src/tests/edit-resource-modal.dom.test.svelte.ts',
-	'src/tests/resource-wizard.dom.test.ts'
+	'src/tests/resource-wizard.dom.test.ts',
+	'src/tests/live-reload.dom.test.svelte.ts'
 ];
 
 function getVendorChunk(id: string): string | null {

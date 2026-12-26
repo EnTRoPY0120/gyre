@@ -2,10 +2,10 @@
 	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { resolveResourceRouteType } from '#lib/config/resources.js';
 	import { preferences } from '#lib/stores/preferences.svelte.js';
-	import { eventsStore } from '#lib/stores/events.svelte.js';
+	import { createLiveReload, fetchFresh } from '#lib/utils/live-reload.svelte.js';
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
 	import {
 		filterResources,
@@ -35,6 +35,8 @@
 			};
 			resources: FluxResource[];
 			total: number | null;
+			limit?: number;
+			offset?: number;
 			sortBy: 'name' | 'age' | 'status' | undefined;
 			sortOrder: 'asc' | 'desc';
 			error: string | null;
@@ -54,17 +56,22 @@
 		}
 	});
 
-	onMount(() => {
-		const unsubscribe = eventsStore.onEvent((event) => {
-			const eventRouteType = event.resourceType ? resolveResourceRouteType(event.resourceType) : null;
-
-			if (eventRouteType === data.resourceType) {
-				invalidate(`flux:${data.resourceType}`);
+	const live = createLiveReload({
+		loaded: () => data.resources,
+		isRelevant: (event) => resolveResourceRouteType(event.resourceType ?? '') === data.resourceType,
+		load: async () => {
+			const query = new URLSearchParams();
+			for (const key of ['limit', 'offset', 'sortBy', 'sortOrder'] as const) {
+				if (data[key] !== undefined) query.set(key, String(data[key]));
 			}
-		});
-
-		return unsubscribe;
+			const url = resolve('/api/v1/flux/[resourceType]', { resourceType: data.resourceType });
+			const response = await fetchFresh(`${url}?${query}`);
+			if (!response.ok) throw new Error(`Failed to reload the list: ${response.status}`);
+			const { items, total } = await response.json();
+			return { resources: items as FluxResource[], total: total as number | null, error: null };
+		}
 	});
+	const list = $derived(live.latest ?? data);
 
 	function parseSortBy(raw: string | null): SortBy | undefined {
 		return SORT_FIELDS.some((field) => field.key === raw) ? (raw as SortBy) : undefined;
@@ -101,9 +108,9 @@
 		return () => clearTimeout(timeoutId);
 	});
 
-	const namespaces = $derived(getUniqueNamespaces(data.resources || []));
+	const namespaces = $derived(getUniqueNamespaces(list.resources || []));
 	const filteredResources = $derived(
-		filterResources(data.resources || [], { ...filters, search: debouncedSearch })
+		filterResources(list.resources || [], { ...filters, search: debouncedSearch })
 	);
 	const regexError = $derived(
 		filters.useRegex ? validateResourceSearchRegex(debouncedSearch).error : null
@@ -194,8 +201,8 @@
 		{sortBy}
 		{sortOrder}
 		filteredCount={filteredResources.length}
-		total={data.total}
-		resourceCount={data.resources?.length ?? 0}
+		total={list.total}
+		resourceCount={list.resources?.length ?? 0}
 		{hasActiveFilters}
 		validationSearch={debouncedSearch}
 		onClearFilters={clearFilters}
@@ -203,7 +210,7 @@
 		onSort={applySort}
 	/>
 
-	{#if data.error}
+	{#if list.error}
 		<div class="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
 			<div class="flex items-center gap-3">
 				<svg class="h-5 w-5 text-destructive" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -214,7 +221,7 @@
 						d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
 					/>
 				</svg>
-				<p class="text-sm text-destructive">{data.error}</p>
+				<p class="text-sm text-destructive">{list.error}</p>
 			</div>
 		</div>
 	{/if}

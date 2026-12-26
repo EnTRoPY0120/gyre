@@ -25,6 +25,12 @@ describe('matchesResourceEvent', () => {
 		expect(matchesResourceEvent(kindEvent, 'kustomizations', 'flux-system', 'app')).toBe(true);
 	});
 
+	test('reloads once the server reports changes to this type', () => {
+		const synced: ResourceEvent = { type: 'SYNCED', resourceType: 'Kustomization', timestamp: '' };
+		expect(matchesResourceEvent(synced, 'kustomizations', 'flux-system', 'app')).toBe(true);
+		expect(matchesResourceEvent(synced, 'gitrepositories', 'flux-system', 'app')).toBe(false);
+	});
+
 	test('rejects missing or mismatched resource identity', () => {
 		expect(
 			matchesResourceEvent(

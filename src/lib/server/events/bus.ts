@@ -5,7 +5,12 @@ import { activeWorkers, SERVER_SESSION_ID } from './state.js';
 import { activeWorkersGauge, fluxResourceStatusGauge, sseSubscribersGauge } from '../metrics.js';
 import { poll } from './poller.js';
 import { broadcast } from './dispatcher.js';
-import { normalizeError, type ClusterContext, type Subscriber } from './types.js';
+import {
+	createSyncedEvent,
+	normalizeError,
+	type ClusterContext,
+	type Subscriber
+} from './types.js';
 
 /**
  * Subscribe to events for a specific cluster
@@ -28,7 +33,8 @@ export function subscribe(subscriber: Subscriber, clusterId: string = IN_CLUSTER
 			lastStates: new Map(),
 			lastNotificationStates: new Map(),
 			resourceFirstSeen: new Map(),
-			pollCooldowns: new Map()
+			pollCooldowns: new Map(),
+			baselinedTypes: new Set()
 		};
 		activeWorkers.set(canonicalClusterId, context);
 	}
@@ -45,6 +51,9 @@ export function subscribe(subscriber: Subscriber, clusterId: string = IN_CLUSTER
 			message: `Connected to event stream for cluster: ${canonicalClusterId}`,
 			timestamp: new Date().toISOString()
 		});
+		for (const resourceType of context.baselinedTypes) {
+			subscriber(createSyncedEvent(canonicalClusterId, resourceType));
+		}
 	} catch (err) {
 		context.subscribers.delete(subscriber);
 		sseSubscribersGauge.labels(canonicalClusterId).set(context.subscribers.size);
@@ -105,7 +114,7 @@ function stopWorker(context: ClusterContext, reason: string = 'no active subscri
 		clearInterval(context.heartbeatInterval);
 		context.heartbeatInterval = null;
 	}
-	for (const key of context.lastStates.keys()) {
+	for (const key of [...context.lastStates.keys(), ...context.resourceFirstSeen.keys()]) {
 		const [type, namespace, name] = key.split('/');
 		fluxResourceStatusGauge.remove(context.clusterId, type, namespace, name, 'Ready');
 	}
@@ -113,6 +122,7 @@ function stopWorker(context: ClusterContext, reason: string = 'no active subscri
 	context.lastNotificationStates.clear();
 	context.resourceFirstSeen.clear();
 	context.pollCooldowns.clear();
+	context.baselinedTypes.clear();
 	logger.info(
 		{ clusterId: context.clusterId, reason },
 		'[EventBus] Stopping consolidated polling worker'
