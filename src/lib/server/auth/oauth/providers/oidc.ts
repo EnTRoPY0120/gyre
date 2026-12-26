@@ -23,7 +23,7 @@ import { OAuthError } from '../types';
 import { generateCodeChallenge } from '#lib/server/auth/pkce.js';
 import { decryptSecret } from '#lib/server/auth/crypto.js';
 import { hasMappedGroups } from '#lib/server/auth/role-mapping.js';
-import { extractClaim } from '#lib/server/auth/sso-claims.js';
+import { extractClaim, readClaim } from '#lib/server/auth/sso-claims.js';
 import { logger } from '#lib/server/logger.js';
 import { assertSafeIssuerUrl, assertSafeOidcDiscoveryDocument } from '../url-security';
 
@@ -305,14 +305,18 @@ export class OIDCProvider implements IOAuthProvider {
 		accessToken: string
 	): Promise<Record<string, unknown>> {
 		const { emailClaim, roleClaim, roleMapping } = this.config;
-		const needsGroups = hasMappedGroups(roleMapping) && claims[roleClaim] === undefined;
+		const needsGroups = hasMappedGroups(roleMapping) && readClaim(claims, roleClaim) === undefined;
 		const isComplete = !needsGroups && extractClaim(claims, emailClaim) !== undefined;
 		if (isComplete || !(await this.discover()).userinfo_endpoint) return claims;
 
 		try {
 			const userInfo = await this.fetchUserInfoClaims(accessToken);
 			// Only the ID token proves who signed in, so the answer must be about the same user.
-			if (userInfo.sub === claims.sub) return { ...userInfo, ...claims };
+			if (userInfo.sub === claims.sub) {
+				// The parent object of a nested role claim can be in both, with the roles only in userinfo.
+				const groups = needsGroups && { [roleClaim]: readClaim(userInfo, roleClaim) };
+				return { ...userInfo, ...claims, ...groups };
+			}
 			logger.warn('[OIDC] Ignoring userinfo claims: their subject differs from the ID token');
 		} catch (error) {
 			// The provider can't be asked right now. Going on without groups would take the role away.
@@ -442,7 +446,7 @@ export class OIDCProvider implements IOAuthProvider {
 			// Some IdPs (e.g. older Amazon Cognito pools) send the boolean as a string.
 			emailVerified: parseBooleanClaim(claims.email_verified),
 			username:
-				(claims[this.config.usernameClaim] as string | undefined) ||
+				extractClaim(claims, this.config.usernameClaim) ||
 				(claims.preferred_username as string | undefined) ||
 				(claims.email as string | undefined),
 			name: claims.name as string | undefined,
@@ -453,7 +457,7 @@ export class OIDCProvider implements IOAuthProvider {
 		};
 
 		// Extract groups/roles from configured claim
-		const groupsClaim = claims[this.config.roleClaim];
+		const groupsClaim = readClaim(claims, this.config.roleClaim);
 		if (groupsClaim) {
 			if (Array.isArray(groupsClaim)) {
 				userInfo.groups = groupsClaim.filter((g): g is string => typeof g === 'string');

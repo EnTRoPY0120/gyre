@@ -1,6 +1,7 @@
 import { getResourceDef, getResourceTypeByPlural } from './resources.js';
 import { getCoreV1Api } from '../client-pool.js';
 import type { ReqCache } from '../kubeconfig-provider.js';
+import { getFluxNamespace } from './namespace.js';
 import { handleK8sError } from '../error-handler.js';
 import { OPERATION_TIMEOUTS } from '../timeouts.js';
 import type { CoreV1Api } from '@kubernetes/client-node';
@@ -13,19 +14,20 @@ function getResourceDefinition(resourceType: string) {
 }
 
 async function findControllerPod(coreApi: CoreV1Api, controllerName: string): Promise<string> {
+	const namespace = getFluxNamespace();
 	const primaryResponse = await coreApi.listNamespacedPod({
-		namespace: 'flux-system',
+		namespace,
 		labelSelector: `app=${controllerName}`
 	});
 	let pods = primaryResponse.items;
 
 	if (pods.length === 0) {
 		const fallbackResponse = await coreApi.listNamespacedPod({
-			namespace: 'flux-system',
+			namespace,
 			labelSelector: `app.kubernetes.io/name=${controllerName}`
 		});
 		if (fallbackResponse.items.length === 0) {
-			throw new Error(`No pods found for controller ${controllerName} in namespace flux-system`);
+			throw new Error(`No pods found for controller ${controllerName} in namespace ${namespace}`);
 		}
 		pods = fallbackResponse.items;
 	}
@@ -136,7 +138,7 @@ export async function getControllerLogs(
 		// 2. Fetch logs (last 500 lines)
 		const logsResponse = await coreApi.readNamespacedPodLog({
 			name: podName,
-			namespace: 'flux-system',
+			namespace: getFluxNamespace(),
 			tailLines: 1000
 		});
 

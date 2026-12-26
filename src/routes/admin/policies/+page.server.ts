@@ -8,6 +8,7 @@ import {
 	unbindPolicyFromUser,
 	type RbacAction
 } from '#lib/server/rbac.js';
+import { isDefaultPolicy } from '#lib/server/rbac-defaults.js';
 import { listUsers } from '#lib/server/auth.js';
 import { logRbacChange } from '#lib/server/audit.js';
 import { parseAdminPagination } from '../pagination';
@@ -90,6 +91,7 @@ export const load: PageServerLoad = async ({ url }) => {
 			namespacePattern: p.namespacePattern,
 			clusterId: p.clusterId,
 			isActive: p.isActive,
+			isDefault: isDefaultPolicy(p.id),
 			createdAt: p.createdAt,
 			updatedAt: p.updatedAt
 		})),

@@ -30,6 +30,7 @@ interface RenderedManifest {
 	}>;
 	spec?: {
 		template?: {
+			metadata?: { annotations?: Record<string, string> };
 			spec?: { containers?: Array<{ env?: EnvironmentVariable[] }> };
 		};
 	};
@@ -123,6 +124,22 @@ describe('Helm chart rendered regressions', () => {
 		expect(
 			env.find((entry) => entry.name === 'GYRE_METRICS_TOKEN')?.valueFrom?.secretKeyRef
 		).toEqual({ name: 'gyre-metrics', key: 'GYRE_METRICS_TOKEN', optional: false });
+	});
+
+	test('a changed setting changes the pod template, so an upgrade restarts the pod', () => {
+		const annotations = (overrides: string[]) =>
+			findManifest(renderChart(overrides), 'Deployment').spec?.template?.metadata?.annotations;
+		const checksum = annotations([])?.['checksum/gyre-config'];
+
+		expect(checksum).toBeTruthy();
+		expect(annotations(['podAnnotations.checksum/config=mine'])).toEqual({
+			'checksum/gyre-config': checksum,
+			'checksum/config': 'mine'
+		});
+		expect(
+			annotations(['config.additionalConfig.LOG_LEVEL=debug'])?.['checksum/gyre-config']
+		).not.toBe(checksum);
+		expect(annotations(['config.create=false'])).toBeUndefined();
 	});
 
 	test('external secrets and custom admin secret names are wired into rendered resources', () => {

@@ -82,6 +82,8 @@ config:
 `config.additionalConfig` is passed through as extra environment variables, for example `LOG_LEVEL` or `ADDRESS_HEADER`.
 Chart-owned names such as `BODY_SIZE_LIMIT`, `ORIGIN`, and `PORT` are reserved and rejected; see the [full list](/installation/helm-reference#application-configuration).
 
+Gyre reads these settings at startup, so `helm upgrade` restarts the pod when one of them changes.
+
 ### Origin
 
 The chart sets `ORIGIN` and `BETTER_AUTH_URL` to the same value: `origin` if set, otherwise the first ingress host (`https://` only when `ingress.tls` is non-empty), otherwise the first `gatewayApi.hostnames` entry, otherwise `http://localhost:3000` for `kubectl port-forward -n flux-system svc/gyre 3000:80`. Set `origin` to the exact browser URL for any other access, such as a load balancer or a different local port:
@@ -134,8 +136,10 @@ The encryption Secret (`encryption.existingSecret`) must provide:
 | `MAX_SESSIONS_PER_USER`          | Sessions kept per user; older ones are revoked                                 | `10`                                                                                                      |
 | `LOG_LEVEL`                      | Server log level                                                               | `info` in production, `debug` otherwise                                                                   |
 | `PUBLIC_LOG_LEVEL`               | Browser console log level                                                      | `info` in production, `debug` in development                                                              |
-| `FLUX_NAMESPACE`                 | Namespace of the Flux source-controller, used for Kustomization diffs          | `flux-system`                                                                                             |
+| `FLUX_NAMESPACE`                 | Namespace of the Flux controllers, used for diffs, logs and the Flux version   | `flux-system`                                                                                             |
 | `FLUX_SOURCE_CONTROLLER_SERVICE` | Source-controller Service name accepted for artifact fetches                   | `source-controller`                                                                                       |
+
+`FLUX_NAMESPACE` applies to every cluster in Gyre. With the chart, set `networkPolicy.egress.fluxSourceController.namespace` to the same namespace; otherwise the network policy blocks the downloads for diffs.
 
 `DATABASE_URL` must resolve under `/data` or `./data`; other paths are rejected at startup.
 

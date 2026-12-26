@@ -6,6 +6,7 @@ import {
 	enforceStaleClusterWriteGate,
 	resolveClusterContext
 } from '#lib/server/request/access.js';
+import { useConnectionAddressAsFallback } from '#lib/server/request/client-address.js';
 import { assignRequestContext, finalizeResponse } from '#lib/server/request/context.js';
 import { enforceCsrfProtection } from '#lib/server/request/csrf.js';
 import { normalizeHandleError, resolveRouteAndMapErrors } from '#lib/server/request/errors.js';
@@ -23,6 +24,7 @@ const initializationBypassRoutes = new Set(['/api/health', '/api/v1/health', ...
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const context = assignRequestContext(event);
+	useConnectionAddressAsFallback(event);
 
 	return withRequestContext(context.requestId, async () => {
 		const bypassInitialization = initializationBypassRoutes.has(event.url.pathname);

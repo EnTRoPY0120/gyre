@@ -11,6 +11,8 @@ export function enforceGlobalRateLimit(
 	const isHealthEndpoint =
 		path === '/api/health' ||
 		path === '/api/v1/health' ||
+		path === '/api/ready' ||
+		path === '/api/v1/ready' ||
 		path === '/api/flux/health' ||
 		path === '/api/v1/flux/health';
 

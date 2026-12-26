@@ -13,10 +13,12 @@
  * 8. Redirect to home
  */
 
+import { logLogin } from '#lib/server/audit.js';
 import { logger } from '#lib/server/logger.js';
 import { redirect, isHttpError, isRedirect } from '@sveltejs/kit';
 import { z } from '#lib/server/openapi.js';
 import type { RequestHandler } from './$types';
+import { OAuthError } from '#lib/server/auth/oauth/index.js';
 import { getOAuthCallbackErrorMessage } from '#lib/server/auth/oauth/callback-helpers.js';
 import { handleOAuthCallback } from './oauth-callback-flow';
 
@@ -64,6 +66,12 @@ export const GET: RequestHandler = async (event) => {
 		}
 
 		logger.error(err, 'OAuth callback error:');
+		const reason = err instanceof OAuthError ? err.code.toLowerCase() : 'sso_error';
+		if (reason !== 'provider_not_found') {
+			await logLogin(null, false, event.getClientAddress(), reason, {
+				provider: event.params.providerId
+			});
+		}
 
 		// Redirect to login page with error message instead of showing error page
 		throw redirect(302, `/login?error=${encodeURIComponent(getOAuthCallbackErrorMessage(err))}`);

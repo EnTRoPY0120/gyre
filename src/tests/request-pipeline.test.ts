@@ -157,6 +157,7 @@ afterEach(async () => {
 		await import('../lib/server/request/initialization.js');
 	_resetGyreInitializationForTests();
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	vi.resetModules();
 });
 
@@ -199,6 +200,31 @@ describe('request pipeline', () => {
 			}
 		]);
 		expect(observeCalls).toHaveLength(1);
+	});
+
+	test('uses the connection address only when the ADDRESS_HEADER is missing', async () => {
+		vi.stubEnv('ADDRESS_HEADER', 'X-Forwarded-For');
+		const { handle } = await importHooks();
+		const probe = (headers: Record<string, string>) => {
+			const event = {
+				cookies: createCookies(),
+				getClientAddress: () => {
+					throw new Error('XFF_DEPTH is 2, but only found 1 addresses');
+				},
+				locals: {} as App.Locals,
+				platform: { req: { headers, socket: { remoteAddress: '10.0.0.7' } } },
+				request: new Request('http://localhost/api/v1/health'),
+				route: { id: '/api/v1/health' },
+				url: new URL('http://localhost/api/v1/health')
+			};
+			return handle({
+				event,
+				resolve: async (resolved: typeof event) => new Response(resolved.getClientAddress())
+			});
+		};
+
+		expect(await (await probe({})).text()).toBe('10.0.0.7');
+		expect((await probe({ 'x-forwarded-for': '203.0.113.5' })).status).toBe(500);
 	});
 
 	test('returns JSON 413 for oversized API requests', async () => {
