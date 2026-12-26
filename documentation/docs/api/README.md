@@ -114,6 +114,8 @@ PUT /api/v1/flux/{resourceType}/{namespace}/{name}
 DELETE /api/v1/flux/{resourceType}/{namespace}/{name}
 ```
 
+Creating and updating answer `422` when an integer between 2^53 and 2^63 would be saved rounded.
+
 ### Resource Actions
 
 ```http
@@ -139,6 +141,10 @@ POST /api/v1/flux/batch/suspend
 POST /api/v1/flux/batch/resume
 POST /api/v1/flux/batch/delete
 ```
+
+The body lists the resources, for example `{"resources": [{"type": "Kustomization", "namespace": "flux-system", "name": "apps"}]}`. A request takes up to 100 resources, and each user can send 60 batch requests a minute. The response has a result for every resource; one that fails does not stop the others.
+
+The optional `X-Gyre-Cluster` header names the cluster the request is meant for, by its URL-encoded ID (`in-cluster` for the default one). When another cluster is selected by then, the answer is `409 Conflict` and nothing is done. Without the header, a request runs against the selected cluster.
 
 ### Resource Diagnostics
 

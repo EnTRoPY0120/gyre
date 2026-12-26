@@ -37,7 +37,6 @@ export function isAllowedBackupExtension(name: string): boolean {
 }
 
 export {
-	CEL_PATTERN,
 	LABEL_KEY_PATTERN,
 	LABEL_VALUE_PATTERN,
 	SUBSTITUTE_VAR_PATTERN,

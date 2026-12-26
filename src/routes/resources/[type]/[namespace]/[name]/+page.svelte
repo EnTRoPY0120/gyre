@@ -40,7 +40,7 @@
 			matchesResourceEvent(event, data.resourceType, data.namespace, data.name),
 		load: async () => {
 			const loadKey = `flux:resource:${data.resourceType}:${data.namespace}:${data.name}`;
-			const response = await fetchFresh(resourceEndpoint(data, 'detail'));
+			const response = await fetchFresh(resourceEndpoint(data, 'detail'), data.clusterId);
 			// Deleted: let the page say so. A proxy in front of Gyre has its own 404, but not in JSON.
 			if (
 				response.status === 404 &&

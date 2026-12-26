@@ -3,6 +3,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Plus, Trash2 } from '@lucide/svelte';
 	import { cn } from '#lib/utils.js';
+	import { toComparableJson } from '#lib/utils/exact-integers.js';
 	import type { ReferenceOption } from './reference-fetch';
 	import ArrayFieldObjectItem from './ArrayFieldObjectItem.svelte';
 	import type { TemplateField } from '#lib/templates/index.js';
@@ -36,7 +37,7 @@
 	$effect.pre(() => {
 		const incoming = value;
 		untrack(() => {
-			if (JSON.stringify(incoming) === JSON.stringify(toValues(items))) return;
+			if (toComparableJson(incoming) === toComparableJson(toValues(items))) return;
 			items = synchronizeArrayFieldItems(incoming, items, createId);
 		});
 	});

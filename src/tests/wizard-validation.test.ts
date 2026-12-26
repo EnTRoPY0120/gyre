@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { validateWizardField } from '../lib/components/wizards/field-validation.js';
 import { coerceWizardFieldValue } from '../lib/components/wizards/wizard-values.js';
 import { validateHelmReleaseResourceValues } from '../lib/components/wizards/helm-release-validation.js';
+import { KUSTOMIZATION_TEMPLATE } from '../lib/templates/kustomization.js';
 import type { ResourceTemplate, TemplateField } from '../lib/templates/types.js';
 
 const numberField: TemplateField = {
@@ -50,6 +51,16 @@ describe('wizard field validation', () => {
 		expect(validateWizardField(invalid, 'value', true)).toBe(
 			'Invalid validation pattern for Replicas'
 		);
+	});
+
+	test('asks for the API version of a health check unless Flux can guess it', () => {
+		const healthChecks = KUSTOMIZATION_TEMPLATE.fields.find(({ name }) => name === 'healthChecks')!;
+		const validate = (check: object) =>
+			validateWizardField(healthChecks, [{ name: 'app', ...check }], true);
+
+		expect(validate({ kind: 'Deployment' })).toBeNull();
+		expect(validate({ kind: 'Job' })).toBe('Entry 1: API Version is required');
+		expect(validate({ apiVersion: 'batch/v1', kind: 'Job' })).toBeNull();
 	});
 
 	test('detects conflicting HelmRelease resource values', () => {

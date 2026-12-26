@@ -38,13 +38,26 @@ function validateYaml(field: TemplateField, value: unknown): string | null {
 	}
 }
 
+function isItemFieldRequired(
+	{ required, requiredUnless }: TemplateField,
+	item: unknown,
+	itemFields: TemplateField[]
+): boolean | undefined {
+	if (!requiredUnless) return required;
+	const sibling = itemFields.find(({ name }) => name === requiredUnless.field);
+	const value = sibling && getWizardValueAtPath(item, sibling.path);
+	return !requiredUnless.value.includes(String(value));
+}
+
 function validateItems(field: TemplateField, items: unknown[]): string | null {
+	const itemFields = field.arrayItemFields ?? [];
 	for (const [index, item] of items.entries()) {
 		// An entry that was added but not filled in is left out of the manifest.
 		if (isEmptyWizardValue(item)) continue;
-		for (const itemField of field.arrayItemFields ?? []) {
+		for (const itemField of itemFields) {
 			const value = getWizardValueAtPath(item, itemField.path);
-			const error = validateWizardField(itemField, value, true);
+			const required = isItemFieldRequired(itemField, item, itemFields);
+			const error = validateWizardField({ ...itemField, required }, value, true);
 			if (error) return `Entry ${index + 1}: ${error}`;
 		}
 	}

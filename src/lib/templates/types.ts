@@ -25,6 +25,8 @@ export interface TemplateField {
 	default?: string | number | boolean | unknown[];
 	options?: { label: string; value: string }[];
 	required?: boolean;
+	/** For the fields of a list entry: required unless the named sibling has one of these values. */
+	requiredUnless?: { field: string; value: string[] };
 	description?: string;
 	section?: string; // Section grouping for fields
 	placeholder?: string;
@@ -55,11 +57,6 @@ export interface TemplateSection {
 	collapsible?: boolean;
 	defaultExpanded?: boolean;
 }
-
-export const CEL_VALIDATION = {
-	pattern: '^[\\s\\S]{1,500}$',
-	message: 'CEL expression must be 500 characters or fewer.'
-};
 
 export const DURATION_VALIDATION = {
 	pattern: '^([0-9]+(\\.[0-9]+)?(s|m|h))+$',

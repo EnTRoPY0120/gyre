@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { parseExactJson } from '../lib/utils/exact-integers.js';
 import {
 	validateCreateFluxResourceRequest,
 	type CreateFluxResourceBody
@@ -71,14 +72,32 @@ describe('validateCreateFluxResourceRequest', () => {
 		});
 	});
 
-	test('rejects unsafe Kustomization expressions with the validation status', () => {
+	test('rejects an integer that would be created as another one', () => {
+		const create = (value: string) => {
+			const body = JSON.stringify(gitRepositoryBody({ spec: { limits: ['VALUE'] } }));
+			return validateCreateFluxResourceRequest(
+				parseExactJson(body.replace('"VALUE"', value)),
+				'gitrepositories'
+			).body.spec;
+		};
+		expect(captureError(() => create('100000000000000001'))).toMatchObject({
+			status: 422,
+			body: { message: expect.stringContaining('spec.limits.0 is too large') }
+		});
+		// The wizard sends 1e17 as the first of these.
+		for (const value of ['100000000000000000', '1e17', '1.5e300', '"100000000000000001"']) {
+			expect(create(value)).toEqual({ limits: [JSON.parse(value)] });
+		}
+	});
+
+	test('rejects empty Kustomization expressions with the validation status', () => {
 		const thrown = captureError(() =>
 			validateCreateFluxResourceRequest(
 				{
 					apiVersion: 'kustomize.toolkit.fluxcd.io/v1',
 					kind: 'Kustomization',
 					metadata: { name: 'demo', namespace: 'team-a' },
-					spec: { healthCheckExprs: [{ current: '$(whoami)' }] }
+					spec: { healthCheckExprs: [{ current: '' }] }
 				},
 				'kustomizations'
 			)
@@ -86,7 +105,7 @@ describe('validateCreateFluxResourceRequest', () => {
 
 		expect(thrown).toMatchObject({
 			status: 422,
-			body: { message: 'Invalid CEL expression in healthCheckExprs.current' }
+			body: { message: 'healthCheckExprs.current must not be empty' }
 		});
 	});
 });

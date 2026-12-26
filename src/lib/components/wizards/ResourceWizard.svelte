@@ -6,6 +6,8 @@
 	import WizardPreview from '#lib/components/wizards/WizardPreview.svelte';
 	import type { ResourceTemplate, TemplateField } from '#lib/templates/index.js';
 	import { logger } from '#lib/utils/logger.js';
+	import { getInexactIntegerError, toComparableJson } from '#lib/utils/exact-integers.js';
+	import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 	import { parse, parseDocument } from 'yaml';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { validateWizardField } from './field-validation';
@@ -14,15 +16,17 @@
 	import {
 		buildWizardFormValues,
 		coerceWizardFieldValue,
-		isEmptyWizardValue,
 		isInsideYamlField,
 		mergeWizardFormValues,
-		toManifestValue
+		toManifestValue,
+		withInnerFieldValues
 	} from './wizard-values';
 import {
 		deleteWizardYamlPath,
 		getWizardYamlError,
-		removeEmptyWizardFieldValue
+		removeEmptyWizardFieldValue,
+		replaceYamlAliases,
+		setWizardYamlValue
 	} from './wizard-yaml';
 import { getReferenceNamespaceUpdate } from './reference-namespace';
 
@@ -41,6 +45,8 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	let copySuccess = $state(false);
 	let validationErrors = $state<Record<string, string>>({});
 	let yamlError = $state<string | null>(null);
+	/** Why the YAML does not have what is in the form. */
+	let writeError = $state<string | null>(null);
 
 	// Track which sections are expanded
 	let expandedSections = $state<Record<string, boolean>>({});
@@ -76,8 +82,9 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	// Validate YAML in real-time when in YAML mode
 	$effect(() => {
 		if (mode === 'yaml' && currentYaml) {
+			writeError = null;
 			try {
-				parse(currentYaml);
+				parse(currentYaml, MANIFEST_YAML_OPTIONS);
 				yamlError = null;
 			} catch (err) {
 				yamlError = getWizardYamlError(err);
@@ -88,7 +95,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	// Initialize form values from initial YAML and defaults
 	$effect(() => {
 		try {
-			const parsed = parse(template.yaml) as Record<string, unknown> & {
+			const parsed = parse(template.yaml, MANIFEST_YAML_OPTIONS) as Record<string, unknown> & {
 				metadata?: { namespace?: string; name?: string };
 			};
 			formValues = buildWizardFormValues(template, parsed, defaultNamespace);
@@ -104,41 +111,50 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	$effect(() => {
 		if (mode !== 'wizard' || !currentYaml || !hasInitializedFormValues) return;
 
-		JSON.stringify(formValues);
+		toComparableJson(formValues);
 		updateYamlFromForm();
 	});
 
 	// Synchronize YAML when form values change (Wizard -> YAML)
 	function writeFormToYaml() {
-		const doc = parseDocument(currentYaml || template.yaml);
-		template.fields.forEach((field) => applyFieldToYaml(doc, field));
+		const source = currentYaml || template.yaml;
+		const doc = parseDocument(source, MANIFEST_YAML_OPTIONS);
+		if (doc.errors.length > 0) throw doc.errors[0];
 
-		currentYaml = doc.toString();
+		const before = toComparableJson(doc.toJS());
+		replaceYamlAliases(doc);
+		template.fields.forEach((field) => applyFieldToYaml(doc, field));
+		currentYaml = toComparableJson(doc.toJS()) === before ? source : doc.toString();
 	}
 
-	function updateYamlFromForm() {
+	/** Returns false, and shows why, when the YAML cannot take what is in the form. */
+	function updateYamlFromForm(): boolean {
 		try {
 			writeFormToYaml();
+			writeError = null;
+			return true;
 		} catch (err) {
 			logger.error(err, 'Failed to update YAML from form');
+			writeError = `The form could not be written as YAML: ${(err as Error).message}`;
+			return false;
 		}
 	}
 
 	function applyFieldToYaml(doc: ReturnType<typeof parseDocument>, field: TemplateField) {
-		if (field.virtual || removeHiddenField(doc, field)) return;
+		// A field inside another field's YAML is written with that one.
+		if (field.virtual || isInsideYamlField(field, template.fields)) return;
+		if (removeHiddenField(doc, field)) return;
 
 		let value: unknown;
 		try {
 			value = toManifestValue(field, coerceFieldValue(field, formValues[field.name]));
-		} catch {
-			// Not valid yet. The field shows the error, and the preview keeps the last valid value.
-			return;
+		} catch (err) {
+			throw new Error(validateField(field) ?? (err as Error).message, { cause: err });
 		}
-		// The YAML around it has just been written afresh, so an unset value has nothing to remove.
-		if (isEmptyWizardValue(value) && isInsideYamlField(field, template.fields)) return;
+		if (field.format) value = withInnerFieldValues(field, template.fields, value, formValues);
 		if (removeEmptyFieldValue(doc, field, value)) return;
 
-		doc.setIn(field.path.split('.'), doc.createNode(value));
+		setWizardYamlValue(doc, field.path.split('.'), value);
 	}
 
 	function removeHiddenField(doc: ReturnType<typeof parseDocument>, field: TemplateField): boolean {
@@ -164,13 +180,21 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	}
 
 	// Synchronize form values when YAML changes (YAML -> Wizard)
-	function updateFormFromYaml() {
+	function updateFormFromYaml(): boolean {
 		try {
-			const parsed = parse(currentYaml) as Record<string, unknown>;
+			const parsed = parse(currentYaml, MANIFEST_YAML_OPTIONS) as Record<string, unknown>;
 			yamlError = null;
-			formValues = mergeWizardFormValues(template, parsed, formValues);
+			// A map of text, such as labels, keeps values like `yes` and `0644` as they were typed.
+			// All keys are text here, so keys such as 1 and "1" are the same.
+			const textSource = parse(currentYaml, {
+				schema: 'failsafe',
+				uniqueKeys: false
+			}) as Record<string, unknown>;
+			formValues = mergeWizardFormValues(template, parsed, formValues, textSource);
+			return true;
 		} catch (err) {
 			yamlError = getWizardYamlError(err);
+			return false;
 		}
 	}
 
@@ -240,9 +264,12 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 	async function createSubmittedResource(): Promise<Awaited<ReturnType<typeof createResourceFromWizard>>> {
 		prepareWizardSubmission();
-		const parsed = parse(currentYaml) as Record<string, unknown> & {
+		const parsed = parse(currentYaml, MANIFEST_YAML_OPTIONS) as Record<string, unknown> & {
 			metadata?: { namespace?: string; name?: string };
 		};
+		const inexactIntegerError = getInexactIntegerError(parsed);
+		if (inexactIntegerError) throw new Error(inexactIntegerError);
+
 		return createResourceFromWizard(template.plural, parsed, getCsrfToken());
 	}
 
@@ -263,6 +290,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 		isSubmitting = true;
 		error = null;
+		writeError = null;
 
 		try {
 			const createdResource = await createSubmittedResource();
@@ -306,12 +334,10 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 	}
 
 	function toggleMode(newMode: 'wizard' | 'yaml') {
-		if (newMode === 'wizard') {
-			updateFormFromYaml();
-		} else {
-			updateYamlFromForm();
-		}
-		mode = newMode;
+		if (newMode === mode) return;
+		// Stay when the other side cannot take over everything. The rest would be lost.
+		if (newMode === 'wizard' && !updateFormFromYaml()) return;
+		if (updateYamlFromForm()) mode = newMode;
 	}
 
 	function toggleSection(sectionId: string) {
@@ -320,9 +346,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 	async function copyYaml() {
 		try {
-			if (mode === 'wizard') {
-				updateYamlFromForm();
-			}
+			if (mode === 'wizard' && !updateYamlFromForm()) return;
 			await navigator.clipboard.writeText(currentYaml);
 			copySuccess = true;
 			setTimeout(() => {
@@ -442,7 +466,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 			{isSubmitting}
 			{success}
 			{isFormValid}
-			{error}
+			error={writeError ?? error}
 			onSubmit={handleSubmit}
 		/>
 	</div>

@@ -25,7 +25,7 @@ Deploys resources defined in a source via Kustomize.
 | `spec.serviceAccountName`  | Service Account         | `string`        | No       | ServiceAccount to impersonate for reconciliation.                        |
 | `spec.targetNamespace`     | Target Namespace        | `string`        | No       | Override namespace for all resources.                                    |
 | `spec.dependsOn`           | Dependencies            | `array[object]` | No       | List of Kustomizations this depends on.                                  |
-| `spec.healthChecks`        | Health Checks           | `array[object]` | No       | List of resources to be included in health assessment.                   |
+| `spec.healthChecks`        | Health Checks           | `array[object]` | No       | Resources that must be healthy, see [Health checks](#health-checks).     |
 | `spec.deletionPolicy`      | Deletion Policy         | `string`        | No       | Control garbage collection when Kustomization is deleted.                |
 | `spec.commonMetadata`      | Common Metadata         | `object`        | No       | Labels and annotations to apply to all resources.                        |
 | `spec.namePrefix`          | Name Prefix             | `string`        | No       | Prefix to add to all resource names.                                     |
@@ -35,6 +35,12 @@ Deploys resources defined in a source via Kustomize.
 | `spec.postBuild`           | Post Build              | `object`        | No       | Variable substitution after manifests are built.                         |
 | `spec.decryption`          | Decryption              | `object`        | No       | Secrets decryption configuration (e.g., SOPS).                           |
 | `spec.kubeConfig`          | Remote KubeConfig       | `object`        | No       | KubeConfig for remote cluster deployment.                                |
+
+## Health checks
+
+Each entry in `spec.healthChecks` needs the `apiVersion`, `kind` and `name` of a resource, and its `namespace` unless the kind is cluster-wide. Without an `apiVersion`, Flux looks for the kind in `apps/v1`, so the form asks for one unless the kind is a Deployment, StatefulSet, DaemonSet or ReplicaSet.
+
+Gyre does not check the syntax of the CEL expressions in `spec.healthCheckExprs`. If there is a mistake, Flux reports it in the status of the Kustomization.
 
 ## Example
 

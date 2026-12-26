@@ -1,6 +1,3 @@
-// CEL expressions accepted by Flux health checks.
-export const CEL_PATTERN = /^[a-zA-Z0-9_.()[\]"' !&|=<>+\-*/%?:,\n\r\t]{1,500}$/;
-
 // Kubernetes label and Flux substitution variable formats.
 export const LABEL_KEY_PATTERN =
 	/^([a-z0-9]([a-z0-9\-.]*)?[a-z0-9]?\/)?[a-zA-Z0-9]([a-zA-Z0-9\-._]{0,61}[a-zA-Z0-9])?$/;
@@ -73,9 +70,6 @@ export function validateSubstituteVars(vars: unknown): string | null {
 		if (typeof value !== 'string') {
 			return `Variable "${key}" value must be a string`;
 		}
-		if (value.length > 1000) {
-			return `Variable "${key}" value exceeds maximum length of 1000 characters`;
-		}
 	}
 
 	return null;
@@ -88,11 +82,13 @@ function validateCelField(
 	field: 'inProgress' | 'failed' | 'current'
 ): string | null {
 	const value = expression[field];
-	if (value !== undefined && typeof value !== 'string') {
+	if (value === undefined || value === null) return null;
+	if (typeof value !== 'string') {
 		return `healthCheckExprs.${field} must be a string`;
 	}
-	if (value && typeof value === 'string' && !CEL_PATTERN.test(value)) {
-		return `Invalid CEL expression in healthCheckExprs.${field}`;
+	// To Flux, an empty `inProgress` or `failed` is one that is not set.
+	if (field === 'current' && value.trim() === '') {
+		return 'healthCheckExprs.current must not be empty';
 	}
 	return null;
 }

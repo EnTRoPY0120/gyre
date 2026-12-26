@@ -14,6 +14,8 @@ vi.mock('../lib/components/editors/YamlEditor.svelte', async () => ({
 }));
 import ResourceWizard from '../lib/components/wizards/ResourceWizard.svelte';
 import { templates, type ResourceTemplate } from '../lib/templates/index.js';
+import { MANIFEST_YAML_OPTIONS } from '../lib/utils/manifest-yaml.js';
+import { parse } from 'yaml';
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
@@ -37,6 +39,28 @@ function renderWizard(template: ResourceTemplate, items: unknown[] = []) {
 		mount(ResourceWizard, { target, props: { template, defaultNamespace: 'flux-system' } })
 	);
 	return { target, posted };
+}
+
+const editor = '[data-testid="editor"]';
+
+function getControls(target: HTMLElement) {
+	const press = (text: string) => {
+		[...target.querySelectorAll('button')]
+			.find((button) => button.textContent?.trim() === text)!
+			.click();
+		flushSync();
+		for (const header of target.querySelectorAll<HTMLElement>('[aria-expanded="false"]')) {
+			header.click();
+		}
+		flushSync();
+	};
+	const change = (selector: string, update: (value: string) => string) => {
+		const field = target.querySelector<HTMLTextAreaElement>(selector)!;
+		field.value = update(field.value);
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+		flushSync();
+	};
+	return { press, change };
 }
 
 /** Paths of null values and empty objects or arrays, which the API server rejects or ignores. */
@@ -139,6 +163,130 @@ describe('ResourceWizard', () => {
 		expect(emptyPaths(posted[0])).toEqual([]);
 	});
 
+	test('keeps what was typed as YAML when the form is used in between', async () => {
+		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
+		const { target, posted } = renderWizard(template);
+		await tick();
+		const { press, change } = getControls(target);
+		const values = `
+  values:
+    # From the chart
+    mode: 0644 # octal
+    id: 1234567890123456789
+    # Of one pod
+    resources:
+      limits:
+        cpu: 100m # low
+    same: { 1: a, "1": b }
+    hosts:
+      - a # first
+`;
+		change('#field-name', () => 'my-release');
+		press('Edit as YAML');
+		change(editor, (yaml) =>
+			yaml.replace(
+				'\nspec:\n',
+				`
+spec:
+  commonMetadata:
+    annotations: ~
+    labels:
+      # The owner
+      team: web # not api
+      yes: on
+      mode: 0644
+      version: 1.10
+      id: 1234567890123456789
+      empty:${values}`
+			)
+		);
+
+		press('Form');
+		change('#field-commonMetadataLabels', (text) => `${text}tier: 1\n`);
+		change('#field-values', (text) => `${text}  - b\nlimit: 1e17\n`);
+		press('Edit as YAML');
+
+		const yaml = target.querySelector<HTMLTextAreaElement>(editor)!.value;
+		expect(yaml).toContain('      # The owner\n      team: web # not api\n');
+		expect(yaml).toContain(`${values}      - b\n    limit: 1e+17\n`);
+
+		change(editor, (text) => text.replace('    labels:\n', '    annotations: none\n    labels:\n'));
+		press('Form');
+		expect(target.textContent).toContain('Annotations must be YAML');
+		press('Create HelmRelease');
+		await vi.waitFor(() => expect(target.textContent).toContain('spec.values.id is too large'));
+		expect(posted).toEqual([]);
+
+		change(editor, (text) => text.replace('id: 1234567890123456789', 'id: "1234567890123456789"'));
+		press('Create HelmRelease');
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0].spec).toMatchObject({
+			commonMetadata: {
+				labels: {
+					team: 'web',
+					yes: 'on',
+					mode: '0644',
+					version: '1.10',
+					id: '1234567890123456789',
+					empty: '',
+					tier: '1'
+				}
+			},
+			values: { mode: 420, id: '1234567890123456789', hosts: ['a', 'b'], limit: 1e17 }
+		});
+	});
+
+	test('writes changes in the form to YAML with anchors, or says that it cannot', async () => {
+		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
+		const { target } = renderWizard(template);
+		await tick();
+		const { press, change } = getControls(target);
+		press('Edit as YAML');
+		change(editor, (yaml) =>
+			yaml.replace(
+				'  interval: 5m\n',
+				`  interval: &time 5m
+  timeout: *time
+  values:
+    resources: &res
+      limits: { cpu: 100m }
+    worker: *res
+    modes: { "420": a, 0644: b }
+    hosts:
+      # The public API
+      - name: api
+`
+			)
+		);
+
+		press('Form');
+		change('#field-interval', () => '10m');
+		change('#field-values', (text) =>
+			text.replace('"420": b', '"420": c').replace('hosts:\n', 'hosts:\n  - name: internal\n')
+		);
+		press('Edit as YAML');
+		const yaml = target.querySelector<HTMLTextAreaElement>(editor)!.value;
+		const limits = { cpu: '100m' };
+		expect(parse(yaml, MANIFEST_YAML_OPTIONS).spec).toMatchObject({
+			interval: '10m',
+			timeout: '5m',
+			values: {
+				resources: { limits },
+				worker: { limits },
+				modes: { 420: 'c' },
+				hosts: [{ name: 'internal' }, { name: 'api' }]
+			}
+		});
+		// It is not certain which entry it belongs to now.
+		expect(yaml).not.toContain('# The public API');
+
+		press('Form');
+		change('#field-values', () => 'hosts: [');
+		press('Edit as YAML');
+		expect(target.querySelector(editor)).toBeNull();
+		expect(target.textContent).toContain('The form could not be written as YAML: Values must be');
+	});
+
 	test('creates structured values from the form', async () => {
 		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
 		const { target, posted } = renderWizard(template);
@@ -156,8 +304,8 @@ describe('ResourceWizard', () => {
 		};
 		type('#field-name', 'my-release');
 		// Its limit has a field of its own, which is empty and must not remove this one.
-		type('#field-values', 'replicaCount: 3\nresources:\n  limits:\n    cpu: 500m');
-		type('#field-commonMetadataLabels', 'tier: 1');
+		type('#field-values', 'replicaCount: 3\nmode: 0644\nresources:\n  limits:\n    cpu: 500m');
+		type('#field-commonMetadataLabels', 'tier: 1\nbeta: yes');
 		const addEntry = [...target.querySelectorAll('button')].find((button) =>
 			button.textContent?.includes('Add Entry')
 		)!;
@@ -174,9 +322,9 @@ describe('ResourceWizard', () => {
 		await vi.waitFor(() => expect(posted).toHaveLength(1));
 		expect(posted[0]).toMatchObject({
 			spec: {
-				values: { replicaCount: 3, resources: { limits: { cpu: '500m' } } },
+				values: { replicaCount: 3, mode: 420, resources: { limits: { cpu: '500m' } } },
 				valuesFrom: [{ name: 'app-values', optional: true }],
-				commonMetadata: { labels: { tier: '1' } }
+				commonMetadata: { labels: { tier: '1', beta: 'yes' } }
 			}
 		});
 	});

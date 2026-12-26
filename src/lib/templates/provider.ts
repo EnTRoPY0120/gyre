@@ -1,4 +1,4 @@
-import { CEL_VALIDATION, type ResourceTemplate } from './types.js';
+import type { ResourceTemplate } from './types.js';
 
 export const PROVIDER_TEMPLATE: ResourceTemplate = {
 	id: 'provider-base',
@@ -196,8 +196,7 @@ spec:
 			type: 'textarea',
 			section: 'provider',
 			placeholder: 'event.message',
-			description: 'CEL expression for custom commit status message',
-			validation: CEL_VALIDATION
+			description: 'CEL expression for custom commit status message'
 		}
 	]
 };

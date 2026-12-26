@@ -10,8 +10,10 @@ import {
 	getWizardYamlError,
 	removeEmptyWizardFieldValue
 } from '../lib/components/wizards/wizard-yaml.js';
+import { templates } from '../lib/templates/index.js';
 import type { ResourceTemplate, TemplateField } from '../lib/templates/types.js';
-import { parseDocument } from 'yaml';
+import { MANIFEST_YAML_OPTIONS } from '../lib/utils/manifest-yaml.js';
+import { parse, parseDocument } from 'yaml';
 
 const fields: TemplateField[] = [
 	{
@@ -197,6 +199,24 @@ describe('structured fields', () => {
 		).toEqual([
 			{ repository: { name: 'shared' }, target: { kind: 'Deployment' }, fromPath: './kept' }
 		]);
+	});
+
+	test('keeps the text maps of list entries as they were typed', () => {
+		const patches = templates
+			.find(({ kind }) => kind === 'Kustomization')!
+			.fields.find(({ name }) => name === 'patches')!;
+		const yaml =
+			'spec: {patches: [{patch: "a: 1", target: {name: 0644, kind: yes}}, {patch: "b: 1"}]}';
+		expect(
+			mergeWizardFormValues(
+				{ ...template, fields: [patches] },
+				parse(yaml, MANIFEST_YAML_OPTIONS),
+				{},
+				parse(yaml, { schema: 'failsafe' })
+			)
+		).toEqual({
+			patches: [{ patch: 'a: 1', target: { name: '0644', kind: 'yes' } }, { patch: 'b: 1' }]
+		});
 	});
 
 	test('shows a value that has its own field only there', () => {

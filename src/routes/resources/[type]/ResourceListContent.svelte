@@ -6,6 +6,7 @@
 
 	let {
 		resources,
+		clusterId,
 		viewMode,
 		showNamespace,
 		hasActiveFilters,
@@ -15,6 +16,7 @@
 		invalidSearch = false
 	}: {
 		resources: FluxResource[];
+		clusterId: string;
 		viewMode: 'table' | 'grid';
 		showNamespace: boolean;
 		hasActiveFilters: boolean;
@@ -59,7 +61,13 @@
 			</div>
 		{/if}
 	{:else if viewMode === 'table'}
-		<ResourceTable {resources} {showNamespace} onRowClick={onResourceClick} {getResourceUrl} />
+		<ResourceTable
+			{resources}
+			{clusterId}
+			{showNamespace}
+			onRowClick={onResourceClick}
+			{getResourceUrl}
+		/>
 	{:else}
 		<ResourceGrid {resources} {showNamespace} onCardClick={onResourceClick} />
 	{/if}

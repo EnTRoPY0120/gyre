@@ -1,9 +1,11 @@
 import { parse, stringify } from 'yaml';
 import type { ResourceTemplate, TemplateField } from '#lib/templates/index.js';
+import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 
 export function coerceWizardFieldValue(field: TemplateField, value: unknown): unknown {
 	if (field.type !== 'number') return value;
 	if (value === '' || value === null || value === undefined) return undefined;
+	if (typeof value === 'bigint') return value;
 	if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
 	if (typeof value === 'string') {
 		const parsedValue = Number(value);
@@ -23,7 +25,7 @@ export function getWizardValueAtPath(source: unknown, path: string): unknown {
 
 type JsonMap = Record<string, unknown>;
 
-function isMap(value: unknown): value is JsonMap {
+export function isMap(value: unknown): value is JsonMap {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -46,7 +48,7 @@ export function withWizardValueAtPath(source: unknown, path: string, value: unkn
 
 /** The text to show for a value. Maps come from a manifest that was edited as YAML. */
 export function toWizardFieldText(value: unknown): string {
-	return isMap(value) ? stringify(value) : String(value ?? '');
+	return isMap(value) ? stringify(value, MANIFEST_YAML_OPTIONS) : String(value ?? '');
 }
 
 /**
@@ -56,14 +58,18 @@ export function toWizardFieldText(value: unknown): string {
 export function toManifestValue(field: TemplateField, value: unknown): unknown {
 	if (field.format && typeof value === 'string') {
 		if (value.trim() === '') return undefined;
-		const map = parse(value, field.format === 'string-map' ? { schema: 'failsafe' } : {});
+		const map = parse(
+			value,
+			field.format === 'string-map' ? { schema: 'failsafe' } : MANIFEST_YAML_OPTIONS
+		);
 		if (!isMap(map)) throw new Error(`${field.label} must be YAML with one "key: value" per line`);
 		return map;
 	}
 	if (field.type === 'array' && Array.isArray(value)) {
 		return value
-			.map((item) =>
-				(field.arrayItemFields ?? []).reduce<unknown>(
+			.map((item) => {
+				if (!isMap(item)) return item;
+				return (field.arrayItemFields ?? []).reduce(
 					(result, itemField) =>
 						withWizardValueAtPath(
 							result,
@@ -71,8 +77,8 @@ export function toManifestValue(field: TemplateField, value: unknown): unknown {
 							toManifestValue(itemField, getWizardValueAtPath(item, itemField.path))
 						),
 					item
-				)
-			)
+				);
+			})
 			.filter((item) => !isEmptyWizardValue(item));
 	}
 	return value;
@@ -94,11 +100,27 @@ function readFieldValue(field: TemplateField, fields: TemplateField[], source: J
 	const prefix = `${field.path}.`;
 	const rest = fields
 		.filter(({ path }) => path.startsWith(prefix))
-		.reduce(
-			(map, { path }) => withWizardValueAtPath(map, path.slice(prefix.length), undefined),
-			value
-		);
+		.map(({ path }) => path.slice(prefix.length))
+		.filter((path) => !isEmptyWizardValue(getWizardValueAtPath(value, path)))
+		.reduce((map, path) => withWizardValueAtPath(map, path, undefined), value);
 	return isEmptyWizardValue(rest) ? undefined : rest;
+}
+
+/** Put the fields inside another field's YAML back into its value, the reverse of reading them. */
+export function withInnerFieldValues(
+	field: TemplateField,
+	fields: TemplateField[],
+	value: unknown,
+	formValues: Record<string, unknown>
+): unknown {
+	const prefix = `${field.path}.`;
+	return fields
+		.filter(({ path }) => path.startsWith(prefix))
+		.reduce((map, inner) => {
+			const innerValue = coerceWizardFieldValue(inner, formValues[inner.name]);
+			if (isEmptyWizardValue(innerValue)) return map;
+			return withWizardValueAtPath(map, inner.path.slice(prefix.length), innerValue);
+		}, value);
 }
 
 function getInitialFieldValue(
@@ -140,11 +162,28 @@ export function buildWizardFormValues(
 	return values;
 }
 
-/** Merge values parsed from edited YAML into the current wizard form state. */
+/** Take the text maps inside list entries from the YAML that keeps every value as it was written. */
+function readTextMaps(field: TemplateField, value: unknown, textSource: JsonMap): unknown {
+	const maps = field.arrayItemFields?.filter(({ format }) => format === 'string-map') ?? [];
+	if (maps.length === 0 || !Array.isArray(value)) return value;
+
+	return value.map((item, index) =>
+		maps.reduce<unknown>((result, { path }) => {
+			const map = getWizardValueAtPath(textSource, `${field.path}.${index}.${path}`);
+			return isMap(map) ? withWizardValueAtPath(result, path, map) : result;
+		}, item)
+	);
+}
+
+/**
+ * Merge values parsed from edited YAML into the current wizard form state. `textSource` is the same
+ * YAML with every value as it was written, for the maps whose values are all text.
+ */
 export function mergeWizardFormValues(
 	template: ResourceTemplate,
 	source: Record<string, unknown>,
-	currentValues: Record<string, unknown>
+	currentValues: Record<string, unknown>,
+	textSource: Record<string, unknown> = source
 ): Record<string, unknown> {
 	const values: Record<string, unknown> = { ...currentValues };
 
@@ -159,7 +198,12 @@ export function mergeWizardFormValues(
 			continue;
 		}
 
-		values[field.name] = readFieldValue(field, template.fields, source);
+		// `labels: ~` has no value. Read as text, it would be the word "~".
+		const isTextMap =
+			field.format === 'string-map' && getWizardValueAtPath(source, field.path) !== null;
+		values[field.name] = isTextMap
+			? readFieldValue(field, template.fields, textSource)
+			: readTextMaps(field, readFieldValue(field, template.fields, source), textSource);
 	}
 
 	return values;

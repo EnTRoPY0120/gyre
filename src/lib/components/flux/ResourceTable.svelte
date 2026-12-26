@@ -13,6 +13,7 @@
 
 	interface Props {
 		resources: FluxResource[];
+		clusterId: string;
 		showNamespace?: boolean;
 		onRowClick?: (resource: FluxResource) => void;
 		getResourceUrl: (resource: FluxResource) => string;
@@ -21,6 +22,7 @@
 
 	let {
 		resources,
+		clusterId,
 		showNamespace = true,
 		onRowClick,
 		getResourceUrl,
@@ -199,6 +201,7 @@
 	{#if selectedResources.length > 0}
 		<BulkActionsToolbar
 			{selectedResources}
+			{clusterId}
 			onClearSelection={clearSelection}
 			onSetSelection={setSelection}
 			{onOperationComplete}

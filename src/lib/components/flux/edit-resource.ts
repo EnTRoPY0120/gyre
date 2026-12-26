@@ -1,5 +1,5 @@
-import * as yaml from 'js-yaml';
 import type { K8sResource } from '#lib/types/kubernetes.js';
+import { loadManifest } from '#lib/utils/manifest-yaml.js';
 
 export interface UpdateResourceOptions {
 	resourceType: string;
@@ -23,7 +23,7 @@ export function validateResourceYaml(
 	namespace: string
 ): string | null {
 	try {
-		const parsed = yaml.load(yamlContent);
+		const parsed = loadManifest(yamlContent);
 		if (!parsed || typeof parsed !== 'object') {
 			return 'Invalid YAML: must be a valid Kubernetes resource object';
 		}

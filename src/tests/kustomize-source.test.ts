@@ -1,4 +1,3 @@
-import * as yaml from 'js-yaml';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +8,7 @@ import {
 	prepareLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
+import { dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
 
 let directory = '';
 
@@ -20,7 +20,7 @@ afterEach(() => rm(directory, { recursive: true, force: true }));
 
 async function generate(spec: Record<string, unknown>) {
 	await writeFluxKustomization(directory, spec);
-	return yaml.load(await readFile(join(directory, 'kustomization.yaml'), 'utf8'));
+	return loadManifest(await readFile(join(directory, 'kustomization.yaml'), 'utf8'));
 }
 
 describe('writeFluxKustomization', () => {
@@ -40,10 +40,11 @@ describe('writeFluxKustomization', () => {
 	test('adds the overrides of the Flux Kustomization to an existing one', async () => {
 		await writeFile(
 			join(directory, 'kustomization.yaml'),
-			yaml.dump({
+			dumpManifest({
 				resources: ['app.yaml'],
 				patches: [{ path: 'own.yaml' }],
-				images: [{ name: 'app', newName: 'registry/app', digest: 'sha256:old' }]
+				images: [{ name: 'app', newName: 'registry/app', digest: 'sha256:old' }],
+				namePrefix: '0X1F'
 			})
 		);
 		expect(
@@ -57,6 +58,7 @@ describe('writeFluxKustomization', () => {
 		).toEqual({
 			resources: ['app.yaml'],
 			namespace: 'apps',
+			namePrefix: '0X1F',
 			patches: [{ path: 'own.yaml' }, { patch: 'from: flux' }],
 			images: [{ name: 'app', newName: 'registry/app', newTag: 'v2' }]
 		});
@@ -75,7 +77,7 @@ describe('prepareLocalBuild', () => {
 
 	test('accepts local files, text with URLs, and remote files that other apps use', async () => {
 		await check({
-			'app/kustomization.yaml': yaml.dump({
+			'app/kustomization.yaml': dumpManifest({
 				resources: ['../base', 'app.yaml'],
 				configMapGenerator: [{ files: ['a=local.txt'], literals: ['url=https://host'] }],
 				commonAnnotations: { docs: 'https://host' },
@@ -91,7 +93,7 @@ describe('prepareLocalBuild', () => {
 
 	test('brings in files from outside the folder, which Flux also loads', async () => {
 		await check({
-			'app/kustomization.yaml': yaml.dump({
+			'app/kustomization.yaml': dumpManifest({
 				resources: ['../common/app.yaml', '../base', 'own.yaml', '../common/a=b.yaml'],
 				configMapGenerator: [{ files: ['../common/app.conf', 'x=../common/app.conf'] }],
 				patches: [{ patch: '../common/app.yaml', options: { note: '../common/app.yaml' } }]
@@ -103,7 +105,10 @@ describe('prepareLocalBuild', () => {
 			'common/app.conf': 'a=b'
 		});
 		const built = await readFile(join(directory, 'app', 'kustomization.yaml'), 'utf8');
-		const { resources, configMapGenerator, patches } = yaml.load(built) as Record<string, never[]>;
+		const { resources, configMapGenerator, patches } = loadManifest(built) as Record<
+			string,
+			never[]
+		>;
 		const [{ files }] = configMapGenerator as Array<{ files: string[] }>;
 		expect(resources).toEqual([
 			expect.stringMatching(/^\.gyre-\w+\/app\.yaml$/),
@@ -138,7 +143,10 @@ describe('prepareLocalBuild', () => {
 			'a generator file',
 			{ 'app/kustomization.yaml': 'generators: [gen.yaml]', 'app/gen.yaml': generator }
 		],
-		['an inline generator', { 'app/kustomization.yaml': yaml.dump({ generators: [generator] }) }],
+		[
+			'an inline generator',
+			{ 'app/kustomization.yaml': dumpManifest({ generators: [generator] }) }
+		],
 		['a folder outside the source', { 'app/kustomization.yaml': 'resources: [../..]' }],
 		['a file outside the source', { 'app/kustomization.yaml': 'resources: [../../a.yaml]' }]
 	])('refuses %s that is not in the source', async (_label, files) => {
@@ -189,6 +197,16 @@ data:
 			uncertain: []
 		});
 		expect(untouched.resource).toMatchObject({ data: { set: '${CLUSTER}' } });
+	});
+
+	test('reads the filled in values as Flux does', async () => {
+		const text = 'kind: Pod\nmode: ${MODE}\npaused: ${PAUSED}\ntext: "0X1F"\n';
+		const [{ resource }] = await build({ substitute: { MODE: '0644', PAUSED: 'yes' } }, text);
+		expect(resource).toMatchObject({ mode: 420, paused: true, text: '0X1F' });
+
+		const address = '0x52908400098527886e0f7030069857d2e4169ee7';
+		const [plain] = await build({}, `kind: Pod\nmode: 0644\naddress: ${address}\n`);
+		expect(plain.resource).toMatchObject({ mode: 420, address });
 	});
 
 	test('takes variables from ConfigMaps, where the last definition wins', async () => {

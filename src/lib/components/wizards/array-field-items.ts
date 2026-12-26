@@ -1,3 +1,5 @@
+import { toComparableJson } from '#lib/utils/exact-integers.js';
+
 export interface ArrayFieldItem {
 	id: string;
 	val: unknown;
@@ -10,7 +12,7 @@ export function synchronizeArrayFieldItems(
 ): ArrayFieldItem[] {
 	return value.map((nextValue, index) => {
 		const existingItem = items[index];
-		if (existingItem && JSON.stringify(existingItem.val) === JSON.stringify(nextValue)) {
+		if (existingItem && toComparableJson(existingItem.val) === toComparableJson(nextValue)) {
 			return existingItem;
 		}
 

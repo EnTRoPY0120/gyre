@@ -28,6 +28,7 @@
 
 	interface Props {
 		data: {
+			clusterId: string;
 			resourceType: string;
 			resourceInfo: {
 				displayName: string;
@@ -65,7 +66,7 @@
 				if (data[key] !== undefined) query.set(key, String(data[key]));
 			}
 			const url = resolve('/api/v1/flux/[resourceType]', { resourceType: data.resourceType });
-			const response = await fetchFresh(`${url}?${query}`);
+			const response = await fetchFresh(`${url}?${query}`, data.clusterId);
 			if (!response.ok) throw new Error(`Failed to reload the list: ${response.status}`);
 			const { items, total } = await response.json();
 			return { resources: items as FluxResource[], total: total as number | null, error: null };
@@ -229,6 +230,7 @@
 	<ResourceStatsCards {stats} />
 	<ResourceListContent
 		resources={filteredResources}
+		clusterId={data.clusterId}
 		{viewMode}
 		{showNamespace}
 		{hasActiveFilters}

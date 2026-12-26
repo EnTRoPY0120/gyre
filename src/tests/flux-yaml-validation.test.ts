@@ -47,7 +47,8 @@ metadata:
 spec:
   interval: invalid
   prune: maybe
-  wait: true
+  suspend: 1234567890123456789
+  wait: yes
   dependsOn:
     - name: app
   timeout: 4m
@@ -57,7 +58,11 @@ spec:
 			'"interval" must be a duration string (e.g., 30s, 5m, 1h30m), got: "invalid"'
 		);
 		expect(result).toContain('"prune" must be a boolean (true or false), got: "maybe"');
+		expect(result).toContain(
+			'"suspend" must be a boolean (true or false), got: 1234567890123456789'
+		);
 		expect(result).toContain('Missing required spec field: "sourceRef"');
+		expect(result.join()).not.toContain('"wait"');
 	});
 
 	test('leaves chart values alone and only warns about unknown types', () => {

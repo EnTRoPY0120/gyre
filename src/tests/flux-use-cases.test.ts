@@ -258,10 +258,17 @@ spec:
 			validateFluxResourceUpdateManifest({
 				name: 'app',
 				namespace: 'flux-system',
-				requestBody: body.yaml,
+				requestBody: `${body.yaml}  suspend: True\n  numbers: [9007199254740991, 1e17, 1.5e300, 15000000000000000000, 0x1e]\n  text: "1234567890123456789"\n`,
 				resourceType: 'Kustomization'
 			})
-		).toMatchObject({ kind: 'Kustomization', metadata: { name: 'app' } });
+		).toMatchObject({
+			metadata: { name: 'app' },
+			spec: {
+				suspend: true,
+				numbers: [9007199254740991, 1e17, 1.5e300, 15000000000000000000, 30],
+				text: '1234567890123456789'
+			}
+		});
 	});
 
 	test('rejects invalid YAML, missing fields, kind/apiVersion/spec/name/namespace mismatch', () => {
@@ -285,11 +292,7 @@ spec:
 				400,
 				'apiVersion mismatch'
 			],
-			[
-				`${validManifest}  healthCheckExprs:\n    - inProgress: "not valid @"\n`,
-				422,
-				'Invalid CEL expression'
-			],
+			[`${validManifest}  healthCheckExprs:\n    - current: ""\n`, 422, 'must not be empty'],
 			[validManifest.replace('name: app', 'name: other'), 400, 'Resource name mismatch'],
 			[
 				validManifest.replace('namespace: flux-system', 'namespace: other'),
@@ -297,6 +300,15 @@ spec:
 				'Namespace mismatch'
 			]
 		];
+
+		const tooLarge = 'is too large a number for Gyre, which shows and saves it rounded';
+		for (const value of ['1234567890123456789', '100000000000000000', '-0x7fffffffffffffff']) {
+			cases.push([
+				`${validManifest}  ids:\n    - id: ${value}\n`,
+				422,
+				`spec.ids.0.id ${tooLarge}`
+			]);
+		}
 
 		for (const [manifest, status, message] of cases) {
 			expect(() =>

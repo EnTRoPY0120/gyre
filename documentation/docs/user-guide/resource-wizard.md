@@ -29,9 +29,12 @@ Form mode provides a structured, validated way to configure your resource:
 
 For power users, Gyre integrates a full **Monaco Editor** (the same editor powering VS Code):
 
-- **Live Sync**: Changes in the form reflect immediately in the YAML, and vice versa.
+- **Live Sync**: Changes in the form reflect immediately in the YAML, and vice versa. If one side has something the other cannot take, such as invalid YAML, Gyre says so and does not switch.
 - **Syntax Highlighting**: Full YAML syntax highlighting and error detection.
-- **Comments Preservation**: Gyre preserves your custom YAML comments when switching between modes.
+- **Same Rules as kubectl**: `yes`, `on`, `y`, `n` and `True` are booleans, also as keys, `0644` is an octal number (420) and an empty value is `null`. Put quotes around text that looks like one of these, such as `"yes"`. In maps of text, such as labels, the form keeps these values as you typed them.
+- **Not Supported**: Merge keys (`<<`) stay ordinary keys. Integers from 2^53 (about 9 × 10^15) to 2^63 are refused, because Gyre would round them. Put them in quotes if the field takes text, or use kubectl.
+- **Existing Resources**: The editor for them follows the same YAML rules.
+- **Comments Preservation**: Gyre preserves your custom YAML comments when switching between modes. Comments in a part that you change in the form can be lost, and aliases (`*name`) are replaced by their values.
 - **Copy Manifest**: Easily copy the generated YAML to your clipboard for use elsewhere.
 
 ## Advanced Features

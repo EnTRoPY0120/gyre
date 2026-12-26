@@ -474,6 +474,56 @@ describe('request pipeline', () => {
 		}
 	});
 
+	test.each([
+		['cluster-a', undefined, 200],
+		['cluster-a', 'cluster-a', 200],
+		['cluster-a', 'cluster-b', 409],
+		['in-cluster', 'in-cluster', 200],
+		// The browser calls a kubeconfig context with this name `in-cluster`, as both are the same.
+		['default', 'in-cluster', 200],
+		['in-cluster', '%', 409],
+		['arn:aws:eks:eu-west-1:1:cluster/ü 100%', undefined, 200],
+		[
+			'arn:aws:eks:eu-west-1:1:cluster/ü 100%',
+			encodeURIComponent('arn:aws:eks:eu-west-1:1:cluster/ü 100%'),
+			200
+		]
+	])('with %s selected, requests that name cluster %s get %i', async (selected, named, status) => {
+		sessionData = { session: { id: 'session-1' }, user: createUser() };
+		vi.doMock('#lib/server/clusters/local-kubeconfig.js', () => ({
+			getDefaultLocalKubeconfigContext: () => selected
+		}));
+		const { handle } = await importHooks();
+
+		for (const [method, path] of [
+			['POST', '/api/v1/flux/batch/delete'],
+			['GET', '/api/v1/flux/gitrepositories'],
+			['GET', '/api/v1/flux/gitrepositories/flux-system/app']
+		]) {
+			const resolve = vi.fn(async () => new Response('ok'));
+			const response = await handle({
+				event: {
+					cookies: createCookies({ gyre_session: 'session-cookie' }),
+					getClientAddress: () => '127.0.0.1',
+					route: { id: null },
+					locals: {} as App.Locals,
+					request: new Request(`http://localhost${path}`, {
+						method,
+						headers: {
+							'x-csrf-token': 'csrf:session-1',
+							...(named && { 'x-gyre-cluster': named })
+						}
+					}),
+					url: new URL(`http://localhost${path}`)
+				},
+				resolve
+			});
+
+			expect(response.status, `${method} ${path}`).toBe(status);
+			expect(resolve).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+		}
+	});
+
 	test('defaults to in-cluster when the cluster cookie is missing', async () => {
 		sessionData = {
 			session: { id: 'session-1' },
