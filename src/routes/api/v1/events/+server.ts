@@ -14,7 +14,7 @@ import {
 	requireAuthenticatedUser,
 	requireClusterWideRead
 } from '#lib/server/http/guards.js';
-import { flushSseEventQueue } from './sse-queue.js';
+import { createSseEventQueue } from './sse-queue.js';
 import { getEventConnectionContext, type EventConnectionContext } from './connection-context.js';
 import { createSseCleanup } from './stream-cleanup.js';
 import { hasEventStreamAccess, watchEventStreamAccess } from './stream-access.js';
@@ -28,7 +28,7 @@ export const _metadata = {
 		responses: {
 			200: {
 				description:
-					'SSE stream (Content-Type: text/event-stream). Emits JSON-encoded SSEEvent objects: { type, clusterId, message, timestamp }.'
+					'SSE stream (Content-Type: text/event-stream). Emits JSON-encoded SSEEvent objects: { type, clusterId, resourceType, resource, message, timestamp }.'
 			},
 			401: { description: 'Authentication required' },
 			403: { description: 'Permission denied' },
@@ -79,7 +79,7 @@ export const GET: RequestHandler = async ({ request, locals, getClientAddress })
 	// start() is called synchronously during ReadableStream construction, so
 	// cleanupRef is always populated before cancel() can fire.
 	let cleanupRef: (() => void) | null = null;
-	let attemptFlushRef: (() => void) | null = null;
+	let flushRef: (() => void) | null = null;
 
 	// Create a ReadableStream for SSE
 	const stream = new ReadableStream({
@@ -95,23 +95,20 @@ export const GET: RequestHandler = async ({ request, locals, getClientAddress })
 			const { cleanup } = cleanupController;
 			cleanupRef = cleanup;
 
-			const EVENT_BUFFER_LIMIT = 100;
-			const eventQueue: Uint8Array[] = [];
-
-			const attemptFlush = () => flushSseEventQueue(eventQueue, controller, cleanup);
-			attemptFlushRef = attemptFlush;
+			const eventQueue = createSseEventQueue(controller, cleanup);
+			flushRef = eventQueue.flush;
+			// A client that stopped reading can keep its socket, and with it this closure, for long.
+			cleanupController.addDisposer(eventQueue.clear);
 
 			try {
 				// Subscribe to the centralized event bus
 				unsubscribe = subscribe((event: SSEEvent) => {
 					const encoded = encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
-					if (eventQueue.length >= EVENT_BUFFER_LIMIT) {
-						logger.warn({ clusterId }, '[SSE] Event buffer full, closing connection');
+					if (!eventQueue.push(encoded)) {
+						logger.warn({ clusterId }, '[SSE] Client is too slow, closing connection');
 						cleanup();
 						return;
 					}
-					eventQueue.push(encoded);
-					attemptFlush();
 					// Only check for SHUTDOWN if enqueue succeeded (controller is still open)
 					// Note: unsubscribe() calls ctx.subscribers.delete(subscriber) while broadcast() iterates the Set.
 					// This is safe in JS (current element deletion during for...of is safe).
@@ -188,7 +185,7 @@ export const GET: RequestHandler = async ({ request, locals, getClientAddress })
 		},
 		pull() {
 			// Consumer wants more data — drain buffered events respecting desiredSize
-			attemptFlushRef?.();
+			flushRef?.();
 		},
 		cancel() {
 			// Called when the consumer cancels the stream (e.g. response.body.cancel()).

@@ -88,7 +88,8 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 
 - Live resource status updates
 - Event streaming
-- Automatic reconnection
+- Automatic reconnection, also after a long interruption such as an upgrade
+- Notifications for what changes while a browser is connected. Changes during an interruption are shown afterwards, but not notified
 - Efficient state synchronization
 
 ### Benefits

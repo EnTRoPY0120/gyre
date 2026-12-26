@@ -187,6 +187,14 @@ events.onmessage = (event) => {
 };
 ```
 
+Each event has a `type`: `CONNECTED`, `SYNCED`, `ADDED`, `MODIFIED`, `DELETED`, `HEARTBEAT` or `SHUTDOWN`.
+Resources that already exist are not sent. Load them from the API after the `SYNCED` event of their
+`resourceType`; changes are reported from then on. In a browser, use `fetch(url, { cache: 'no-store' })`,
+because these answers may be cached for a few seconds.
+
+A new resource is reported once it has existed for `GYRE_SETTLING_PERIOD_MS` (30 seconds by default).
+Changes to it before that, or its removal, are not reported.
+
 ## Admin Endpoints
 
 These routes require an authenticated admin user:

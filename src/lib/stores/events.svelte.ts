@@ -10,9 +10,9 @@ import { preferences } from './preferences.svelte';
 import { clusterStore } from './cluster.svelte';
 import { logger } from '#lib/utils/logger.js';
 import {
-	MAX_RECONNECT_ATTEMPTS,
 	RECONNECT_DELAY_MS,
 	MAX_RECONNECT_DELAY_MS,
+	RECONNECT_DELAY_SPREAD,
 	MAX_NOTIFICATIONS,
 	MESSAGE_PREVIEW_LENGTH
 } from '#lib/config/constants.js';
@@ -48,8 +48,8 @@ class RealtimeStore {
 	private eventSource: EventSource | null = null;
 	private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
 	private reconnectAttempts = 0;
-	private maxReconnectAttempts = MAX_RECONNECT_ATTEMPTS;
-	private reconnectDelay = RECONNECT_DELAY_MS;
+	// True from the moment the stream is lost until it opens again or disconnect() is called
+	private isReconnecting = false;
 	private eventCallbacks: Set<EventCallback> = new Set();
 	private statusCallbacks: Set<StatusCallback> = new Set();
 	private isServerShutdown = false;
@@ -180,9 +180,13 @@ class RealtimeStore {
 
 	connect() {
 		if (!this.canStartConnection()) return;
+		this.closeStream();
 
-		this.status = 'connecting';
-		this.notifyStatusChange('connecting');
+		// A retry is no news: keep showing that live updates are down until the stream opens.
+		if (!this.isReconnecting) {
+			this.status = 'connecting';
+			this.notifyStatusChange('connecting');
+		}
 
 		try {
 			this.eventSource = this.createEventStream();
@@ -193,8 +197,8 @@ class RealtimeStore {
 
 	private handleSseOpen(source: EventSource) {
 		if (this.eventSource !== source) return;
+		this.stopReconnecting();
 		this.status = 'connected';
-		this.reconnectAttempts = 0;
 		this.notifyStatusChange('connected');
 		logger.info('[SSE] Connected to event stream');
 	}
@@ -211,21 +215,14 @@ class RealtimeStore {
 
 	private handleSseError(source: EventSource) {
 		if (this.eventSource !== source) return;
-		if (source.readyState === EventSource.CLOSED) {
-			logger.info('[SSE] Connection closed');
-			this.status = 'disconnected';
-			this.notifyStatusChange('disconnected');
-		} else {
-			logger.warn('[SSE] Connection error');
-			this.status = 'error';
-			this.notifyStatusChange('error');
-		}
-		source.close();
-		this.eventSource = null;
+		logger.warn('[SSE] Connection error');
+		this.status = 'error';
+		this.notifyStatusChange('error');
 		this.scheduleReconnect();
 	}
 
-	disconnect() {
+	/** Close the stream, or the attempt to open one, and cancel a planned attempt. */
+	private closeStream() {
 		if (this.reconnectTimeout) {
 			clearTimeout(this.reconnectTimeout);
 			this.reconnectTimeout = null;
@@ -235,6 +232,11 @@ class RealtimeStore {
 			this.eventSource.close();
 			this.eventSource = null;
 		}
+	}
+
+	disconnect() {
+		this.closeStream();
+		this.stopReconnecting();
 
 		this.status = 'disconnected';
 		this.notifyStatusChange('disconnected');
@@ -248,27 +250,46 @@ class RealtimeStore {
 	}
 
 	private scheduleReconnect() {
+		this.closeStream();
 		if (!this.canReconnectAfterServerShutdown()) return;
 
-		if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-			logger.warn('[SSE] Max reconnect attempts reached, giving up');
-			this.status = 'error';
-			this.notifyStatusChange('error');
-			return;
-		}
+		this.isReconnecting = true;
+		window.addEventListener('online', this.retryNow);
+		window.addEventListener('focus', this.retryWhenActive);
+		document.addEventListener('visibilitychange', this.retryWhenActive);
 
-		const delay = Math.min(
-			this.reconnectDelay * Math.pow(2, this.reconnectAttempts),
+		const backoff = Math.min(
+			RECONNECT_DELAY_MS * Math.pow(2, this.reconnectAttempts++),
 			MAX_RECONNECT_DELAY_MS
 		);
-		this.reconnectAttempts++;
-
-		logger.debug(`[SSE] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts})`);
+		const delay = Math.round(backoff * (1 - Math.random() * RECONNECT_DELAY_SPREAD));
+		logger.debug(`[SSE] Reconnecting in ${delay}ms`);
 
 		this.reconnectTimeout = setTimeout(() => {
 			this.connect();
 		}, delay);
 	}
+
+	private stopReconnecting() {
+		this.reconnectAttempts = 0;
+		// Also keeps disconnect() safe during server rendering, where there is no window.
+		if (!this.isReconnecting) return;
+
+		this.isReconnecting = false;
+		window.removeEventListener('online', this.retryNow);
+		window.removeEventListener('focus', this.retryWhenActive);
+		document.removeEventListener('visibilitychange', this.retryWhenActive);
+	}
+
+	private retryNow = () => {
+		this.reconnectAttempts = 0;
+		this.connect();
+	};
+
+	private retryWhenActive = () => {
+		// Switching to a tab causes both events, so leave an attempt that is under way alone.
+		if (document.visibilityState === 'visible' && !this.eventSource) this.retryNow();
+	};
 
 	private handleControlEvent(event: ResourceEvent, controlAction: EventControlAction): boolean {
 		if (!controlAction) return false;
@@ -292,7 +313,12 @@ class RealtimeStore {
 		);
 		this.isServerShutdown = permanent;
 		this.disconnect();
-		if (!permanent) this.scheduleReconnect();
+		if (permanent) return;
+
+		this.scheduleReconnect();
+		// The session ended or lost its permission. Retrying does not change that, so drop the planned
+		// attempt and wait until the user returns to this tab.
+		if (event.reason === 'access_revoked') this.closeStream();
 	}
 
 	private handleConnectedEvent(controlAction: Extract<EventControlAction, { type: 'connected' }>) {

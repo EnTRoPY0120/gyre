@@ -1,7 +1,15 @@
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
 
 export interface ResourceEvent {
-	type: 'ADDED' | 'MODIFIED' | 'DELETED' | 'CONNECTED' | 'HEARTBEAT' | 'ERROR' | 'SHUTDOWN';
+	type:
+		| 'ADDED'
+		| 'MODIFIED'
+		| 'DELETED'
+		| 'CONNECTED'
+		| 'SYNCED'
+		| 'HEARTBEAT'
+		| 'ERROR'
+		| 'SHUTDOWN';
 	clusterId?: string;
 	resourceType?: string;
 	serverSessionId?: string;

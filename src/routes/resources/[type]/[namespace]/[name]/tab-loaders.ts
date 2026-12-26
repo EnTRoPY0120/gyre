@@ -26,6 +26,8 @@ export interface ResourceIdentity {
 }
 
 const ENDPOINTS = {
+	detail: (params: ResourceIdentity) =>
+		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]', params),
 	events: (params: ResourceIdentity) =>
 		resolve('/api/v1/flux/[resourceType]/[namespace]/[name]/events', params),
 	logs: (params: ResourceIdentity) =>

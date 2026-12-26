@@ -79,8 +79,8 @@ export const ADMIN_READINESS_CACHE_TTL_MS = parseEnvInt(
 // ---------------------------------------------------------------------------
 
 /**
- * How long to wait after an ADDED event before emitting notifications (ms).
- * Prevents spam during initial cluster sync. env: GYRE_SETTLING_PERIOD_MS
+ * How long a resource must exist before it is announced as created (ms). Resources that were there
+ * before the first poll are never announced. env: GYRE_SETTLING_PERIOD_MS
  */
 export const SETTLING_PERIOD_MS = parseEnvInt('GYRE_SETTLING_PERIOD_MS', 30_000, { min: 0 });
 

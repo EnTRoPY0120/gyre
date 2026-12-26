@@ -20,6 +20,7 @@ let subscribe: EventsModule['subscribe'];
 let mockCaptureReconciliation: ReturnType<typeof vi.fn>;
 let pollMetricIncrements: Array<{ clusterId: string; resourceType: string; status: string }>;
 let throwOnStatusGaugeSet = false;
+let removeStatusGauge: ReturnType<typeof vi.fn>;
 
 function applyEventMocks(opts: { settlingPeriodMs: number; gaugeThrows?: boolean }) {
 	throwOnStatusGaugeSet = opts.gaugeThrows ?? false;
@@ -44,7 +45,7 @@ function applyEventMocks(opts: { settlingPeriodMs: number; gaugeThrows?: boolean
 					if (throwOnStatusGaugeSet) throw new Error('status gauge unavailable');
 				}
 			}),
-			remove: () => {}
+			remove: (...labels: string[]) => removeStatusGauge(...labels)
 		}
 	}));
 	vi.doMock('../lib/server/kubernetes/flux/reconciliation-tracker.js', () => ({
@@ -69,6 +70,7 @@ beforeEach(async () => {
 		return { items: mockResources };
 	};
 	mockCaptureReconciliation = vi.fn(async () => {});
+	removeStatusGauge = vi.fn();
 	pollMetricIncrements = [];
 	applyEventMocks({ settlingPeriodMs: -1 });
 	const eventsModule = await importFresh<EventsModule>('../lib/server/events.js');
@@ -136,17 +138,42 @@ describe('subscribe()', () => {
 	test('worker starts when first subscriber subscribes (poll runs and delivers events)', async () => {
 		const events: SSEEvent[] = [];
 		const clusterId = uniqueClusterId('worker-start');
-		mockResources = [makeResource('my-app', 'flux-system', 'v1')];
 
 		const unsub = subscribe((e) => events.push(e), clusterId);
 		try {
-			// Wait for at least one poll cycle to run
-			await wait(150);
+			await wait(120);
+			mockResources = [makeResource('my-app', 'flux-system', 'v1')];
+			await wait(120);
 			// CONNECTED is sent synchronously; ADDED comes from the poll worker
 			expect(events.some((e) => e.type === 'CONNECTED')).toBe(true);
 			expect(events.some((e) => e.type === 'ADDED')).toBe(true);
 		} finally {
 			unsub();
+		}
+	});
+
+	test('tells every subscriber once from when on the changes to a type are reported', async () => {
+		const first: SSEEvent[] = [];
+		const later: SSEEvent[] = [];
+		const clusterId = uniqueClusterId('synced');
+		const syncedTypes = (events: SSEEvent[]) =>
+			events.filter((e) => e.type === 'SYNCED').map((e) => e.resourceType);
+
+		const unsubFirst = subscribe((e) => first.push(e), clusterId);
+		expect(syncedTypes(first)).toEqual([]);
+		await wait(120);
+		const unsubLater = subscribe((e) => later.push(e), clusterId);
+		const laterAtOnce = syncedTypes(later);
+		await wait(120);
+
+		try {
+			expect(laterAtOnce).toEqual(getAllResourceTypes());
+			expect(later[0]?.type).toBe('CONNECTED');
+			expect(syncedTypes(later)).toEqual(getAllResourceTypes());
+			expect(syncedTypes(first)).toEqual(getAllResourceTypes());
+		} finally {
+			unsubFirst();
+			unsubLater();
 		}
 	});
 
@@ -198,6 +225,7 @@ describe('subscribe()', () => {
 
 		const unsub1 = subscribe((e) => events1.push(e), clusterId);
 		const unsub2 = subscribe((e) => events2.push(e), clusterId);
+		await wait(120);
 
 		// Set resources and wait for poll
 		mockResources = [makeResource('my-app', 'flux-system', 'v1')];
@@ -495,8 +523,10 @@ describe('Poll change detection', () => {
 
 		const events: SSEEvent[] = [];
 		const clusterId = uniqueClusterId('removed-before-settle');
-		mockResources = [makeResource('new-app', 'flux-system', 'v1')];
 		const unsub = subscribeWithSettling((e) => events.push(e), clusterId);
+		await wait(120);
+
+		mockResources = [makeResource('new-app', 'flux-system', 'v1')];
 		await wait(150);
 
 		mockResources = [];
@@ -510,6 +540,22 @@ describe('Poll change detection', () => {
 		}
 	});
 
+	test('stopping the worker removes the status metric of a resource that is still settling', async () => {
+		vi.resetModules();
+		applyEventMocks({ settlingPeriodMs: 60_000 });
+		const eventsModule = await importFresh<EventsModule>('../lib/server/events.js');
+		const clusterId = uniqueClusterId('stopped-before-settle');
+		const unsub = eventsModule.subscribe(() => {}, clusterId);
+		await wait(120);
+		mockResources = [makeResource('new-app', 'flux-system', 'v1')];
+		await wait(120);
+
+		unsub();
+
+		const labels = [clusterId, 'GitRepository', 'flux-system', 'new-app', 'Ready'];
+		expect(removeStatusGauge).toHaveBeenCalledWith(...labels);
+	});
+
 	test('resource seen during settling is announced exactly once after the period elapses (GH #411)', async () => {
 		vi.resetModules();
 		applyEventMocks({ settlingPeriodMs: 300 });
@@ -519,10 +565,12 @@ describe('Poll change detection', () => {
 		const events: SSEEvent[] = [];
 		const clusterId = uniqueClusterId('settling-boundary');
 		const isGitRepo = (e: SSEEvent) => e.resourceType === 'GitRepository';
-		mockResources = [makeResource('settling-app', 'flux-system', 'v1', 'True', 'rev-1')];
 		const unsub = subscribeWithSettling((e) => events.push(e), clusterId);
 
 		try {
+			await wait(120);
+			mockResources = [makeResource('settling-app', 'flux-system', 'v1', 'True', 'rev-1')];
+
 			// Inside the settling window: nothing is announced, even when the resource changes.
 			await wait(120);
 			mockResources = [makeResource('settling-app', 'flux-system', 'v2', 'True', 'rev-2')];
@@ -553,10 +601,10 @@ describe('Poll change detection', () => {
 		const clusterId = uniqueClusterId('reconciliation-failure');
 		mockCaptureReconciliation.mockRejectedValueOnce(new Error('history unavailable'));
 
-		mockResources = [makeResource('new-app', 'flux-system', 'v1')];
 		const unsub = subscribe((e) => events.push(e), clusterId);
-
-		await wait(150);
+		await wait(120);
+		mockResources = [makeResource('new-app', 'flux-system', 'v1')];
+		await wait(120);
 
 		try {
 			expect(mockCaptureReconciliation).toHaveBeenCalled();
@@ -703,4 +751,120 @@ describe('Poll change detection', () => {
 			unsub();
 		}
 	});
+});
+
+// ---------------------------------------------------------------------------
+// Resources that exist before the worker starts
+// ---------------------------------------------------------------------------
+
+describe('Baseline of the first poll', () => {
+	const resourceEvents = (events: SSEEvent[]) =>
+		events.filter((e) => e.resourceType === 'GitRepository' && e.resource);
+	const capturedRevisions = () =>
+		mockCaptureReconciliation.mock.calls
+			.map(([options]) => options)
+			.filter((options) => options.resourceType === 'GitRepository')
+			.map((options) => options.resource.status.lastAppliedRevision);
+
+	test('existing resources go to the history without an event, also after a restart', async () => {
+		const events: SSEEvent[] = [];
+		const clusterId = uniqueClusterId('baseline');
+		mockResources = [makeResource('my-app', 'flux-system', 'v1', 'True', 'rev-1')];
+		const unsubFirst = subscribe((e) => events.push(e), clusterId);
+		await wait(120);
+		unsubFirst();
+
+		// Changed while nobody watched
+		mockResources = [makeResource('my-app', 'flux-system', 'v2', 'True', 'rev-2')];
+		const unsub = subscribe((e) => events.push(e), clusterId);
+		await wait(120);
+
+		try {
+			expect(resourceEvents(events)).toEqual([]);
+			expect(capturedRevisions()).toEqual(['rev-1', 'rev-2']);
+		} finally {
+			unsub();
+		}
+	});
+
+	test.each(['the list request', 'processing the list'])(
+		'a type gets its baseline later when %s fails at first',
+		async (failure) => {
+			const events: SSEEvent[] = [];
+			let failing = true;
+			throwOnStatusGaugeSet = failure === 'processing the list';
+			mockResources = [makeResource('old-app', 'flux-system', 'v1')];
+			mockListFluxResources = async () => {
+				if (failing && failure === 'the list request') throw new Error('timeout');
+				return { items: mockResources };
+			};
+			const unsub = subscribe((e) => events.push(e), uniqueClusterId('late-baseline'));
+
+			try {
+				await wait(120);
+				expect(events.some((e) => e.type === 'SYNCED')).toBe(false);
+
+				failing = false;
+				throwOnStatusGaugeSet = false;
+				await wait(120);
+				expect(resourceEvents(events)).toEqual([]);
+				expect(capturedRevisions()).toHaveLength(1);
+
+				mockResources = [...mockResources, makeResource('new-app', 'flux-system', 'v1')];
+				await wait(120);
+				expect(resourceEvents(events)).toMatchObject([
+					{ type: 'ADDED', resource: { metadata: { name: 'new-app' } } }
+				]);
+			} finally {
+				unsub();
+			}
+		}
+	);
+
+	test('a resource that is reconciling goes to the history once its outcome is known', async () => {
+		const events: SSEEvent[] = [];
+		mockResources = [makeResource('my-app', 'flux-system', 'v1', 'Unknown', 'rev-1')];
+		const unsub = subscribe((e) => events.push(e), uniqueClusterId('baseline-reconciling'));
+
+		try {
+			await wait(120);
+			expect(capturedRevisions()).toEqual([]);
+
+			mockResources = [makeResource('my-app', 'flux-system', 'v2', 'True', 'rev-1')];
+			await wait(120);
+			expect(capturedRevisions()).toEqual(['rev-1']);
+			expect(resourceEvents(events)).toMatchObject([{ type: 'MODIFIED', notify: false }]);
+		} finally {
+			unsub();
+		}
+	});
+});
+
+test('a poll with many changes lets the server send them in between', async () => {
+	const names = Array.from({ length: 50 }, (_, i) => `app-${i}`);
+	const makeAll = (version: string) =>
+		names.map((name) => makeResource(name, 'flux-system', version, 'True', version));
+	let eventsInARow = 0;
+	let longestRow = 0;
+	let received = 0;
+	mockResources = makeAll('v1');
+	const unsub = subscribe((e) => {
+		if (e.resourceType !== 'GitRepository' || !e.resource) return;
+		received++;
+		longestRow = Math.max(longestRow, ++eventsInARow);
+		// Sockets are written to in the same phase as other I/O, not between two microtasks.
+		setImmediate(() => (eventsInARow = 0));
+	}, uniqueClusterId('burst'));
+
+	try {
+		await wait(150);
+		mockResources = makeAll('v2');
+		await wait(150);
+		mockResources = [];
+		await wait(150);
+		expect(received).toBe(100);
+		expect(longestRow).toBeLessThan(5);
+	} finally {
+		unsub();
+	}
 });
