@@ -8,15 +8,15 @@
 
 	let {
 		entry,
-		index,
-		total,
+		isCurrent,
+		isLast,
 		expanded = false,
 		onToggle,
 		onRollback
 	}: {
 		entry: ReconciliationEntry;
-		index: number;
-		total: number;
+		isCurrent: boolean;
+		isLast: boolean;
 		expanded?: boolean;
 		onToggle: () => void;
 		onRollback?: (historyId: string, revision: string | null) => void;
@@ -33,7 +33,7 @@
 			)}
 			aria-hidden="true"
 		></div>
-		{#if index < total - 1}
+		{#if !isLast}
 			<div class="h-full w-0.5 flex-1 bg-gray-200 dark:bg-zinc-800" aria-hidden="true"></div>
 		{/if}
 	</div>
@@ -50,11 +50,11 @@
 	>
 		<div class="flex items-start justify-between gap-4">
 			<div class="flex-1">
-				<VersionHistoryEntryHeader {entry} isCurrent={index === 0} />
+				<VersionHistoryEntryHeader {entry} {isCurrent} />
 				<VersionHistoryEntryMessage {entry} {expanded} {onToggle} />
 			</div>
 
-			<VersionHistoryEntryActions {entry} {index} {onRollback} />
+			<VersionHistoryEntryActions {entry} {isCurrent} {onRollback} />
 		</div>
 	</div>
 </div>

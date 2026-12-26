@@ -108,18 +108,31 @@ describe('captureReconciliation', () => {
 		});
 	});
 
-	test('skips a recorded outcome only while the spec is still the latest one', async () => {
+	test('skips a recorded outcome only while it is still the latest one', async () => {
 		const specSnapshot = JSON.stringify({ interval: '5m' });
-		findFirst.mockResolvedValue({ id: 'existing', specSnapshot });
+		findFirst.mockResolvedValue({ id: 'existing', specSnapshot, status: 'success' });
 		await captureReconciliation(captureOptions(makeResource()));
 		expect(insertValues).not.toHaveBeenCalled();
 
 		// The same outcome again, but another spec was in place in between.
 		findFirst
-			.mockResolvedValueOnce({ id: 'existing', specSnapshot })
-			.mockResolvedValueOnce({ id: 'latest', specSnapshot: JSON.stringify({ interval: '1m' }) });
+			.mockResolvedValueOnce({ id: 'existing', specSnapshot, status: 'success' })
+			.mockResolvedValueOnce({
+				id: 'latest',
+				specSnapshot: JSON.stringify({ interval: '1m' }),
+				status: 'success'
+			});
 		await captureReconciliation(captureOptions(makeResource()));
 		expect(insertValues).toHaveBeenCalledOnce();
+
+		// The same spec, but it was recorded before it had an outcome, or it failed in between.
+		for (const status of ['unknown', 'failure']) {
+			findFirst
+				.mockResolvedValueOnce({ id: 'existing', specSnapshot, status: 'success' })
+				.mockResolvedValueOnce({ id: 'latest', specSnapshot, status });
+			await captureReconciliation(captureOptions(makeResource()));
+		}
+		expect(insertValues).toHaveBeenCalledTimes(3);
 	});
 
 	test('records a resource without a revision again only when its outcome is new', async () => {
@@ -144,10 +157,11 @@ describe('captureReconciliation', () => {
 		await capture({ lastTransitionTime: '2026-01-02T00:00:00Z' });
 		expect(insertValues).toHaveBeenCalledTimes(3);
 
-		// An Alert has no status at all.
+		// Without a status, as with an Alert or a resource that was just created again, only a new spec counts.
 		await captureReconciliation(captureOptions(makeResource({ status: undefined })));
-		findFirst.mockResolvedValue(insertValues.mock.calls[3][0]);
-		await captureReconciliation(captureOptions(makeResource({ status: undefined })));
+		expect(insertValues).toHaveBeenCalledTimes(3);
+		const edited = makeResource({ status: undefined, spec: { interval: '1m' } });
+		await captureReconciliation(captureOptions(edited));
 		expect(insertValues).toHaveBeenCalledTimes(4);
 	});
 

@@ -195,7 +195,8 @@ export async function requestResourceRollback(
 	const response = await fetcher(url, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-		body: JSON.stringify(request)
+		// The API refuses null, and Alerts, Providers and others have no revision.
+		body: JSON.stringify({ ...request, revision: request.revision ?? undefined })
 	});
 
 	if (!response.ok) {

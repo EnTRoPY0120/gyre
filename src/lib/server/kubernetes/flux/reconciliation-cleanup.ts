@@ -1,5 +1,5 @@
 import { logger } from '../../logger.js';
-import { sql, and, eq, lt } from 'drizzle-orm';
+import { sql, and, eq, isNotNull, lt, type SQL } from 'drizzle-orm';
 import { getDbSync } from '../../db/index.js';
 import { reconciliationHistory } from '../../db/schema.js';
 import { MS_PER_MINUTE, getCutoffDate, getRandomJitterMs } from '../../utils/time.js';
@@ -15,13 +15,48 @@ interface CleanupStats {
  * Cleanup policies:
  * - Delete successful entries older than 90 days
  * - Delete failed entries older than 365 days
- * - Keep last 100 entries per resource (regardless of age)
+ * - Of what is left, delete all but the newest 100 entries of each resource
+ * - Never delete the current version and the last 10 that did not fail, see keptVersions()
  */
 const CLEANUP_POLICIES = {
 	successRetentionDays: 90,
 	failureRetentionDays: 365,
-	maxEntriesPerResource: 100
+	maxEntriesPerResource: 100,
+	keptVersionsPerResource: 10
 };
+
+/**
+ * Selects the IDs of the entries that always stay, per resource and cluster: the current version, which
+ * is the newest entry with a snapshot, and the last versions that did not fail. Entries with the same
+ * spec are one version, and the newest of them stays.
+ *
+ * Nobody tells us that a resource is gone, so these entries stay after it is deleted.
+ */
+export function keptVersions(resource?: SQL): SQL {
+	return sql`
+		SELECT id FROM (
+			SELECT id, position, failed,
+				ROW_NUMBER() OVER (
+					PARTITION BY resource_type, namespace, name, cluster_id, failed
+					ORDER BY position
+				) as version
+			FROM (
+				SELECT id, resource_type, namespace, name, cluster_id, status = 'failure' as failed,
+					ROW_NUMBER() OVER (
+						PARTITION BY resource_type, namespace, name, cluster_id
+						ORDER BY reconcile_completed_at DESC, created_at DESC
+					) as position,
+					ROW_NUMBER() OVER (
+						PARTITION BY resource_type, namespace, name, cluster_id, spec_snapshot, status = 'failure'
+						ORDER BY reconcile_completed_at DESC, created_at DESC
+					) as position_in_version
+				FROM ${reconciliationHistory}
+				WHERE ${and(isNotNull(reconciliationHistory.specSnapshot), resource)}
+			) entries
+			WHERE position_in_version = 1
+		) versions
+		WHERE position = 1 OR (NOT failed AND version <= ${CLEANUP_POLICIES.keptVersionsPerResource})`;
+}
 
 /**
  * Clean up old reconciliation history entries
@@ -41,58 +76,37 @@ async function cleanupReconciliationHistory(): Promise<CleanupStats> {
 		const successCutoff = getCutoffDate(CLEANUP_POLICIES.successRetentionDays);
 		const failureCutoff = getCutoffDate(CLEANUP_POLICIES.failureRetentionDays);
 
+		// Selected once, because it reads every snapshot.
+		const kept = db.all<{ id: string }>(keptVersions()).map(({ id }) => id);
+		const isNotKept = sql`${reconciliationHistory.id} NOT IN (SELECT value FROM json_each(${JSON.stringify(kept)}))`;
+
 		// 1. Delete old successful entries
-		// Count first to avoid loading all IDs into memory via .returning()
-		const successCountResult = await db
-			.select({ count: sql<number>`count(*)` })
-			.from(reconciliationHistory)
+		stats.deletedSuccess = db
+			.delete(reconciliationHistory)
 			.where(
 				and(
 					eq(reconciliationHistory.status, 'success'),
-					lt(reconciliationHistory.reconcileCompletedAt, successCutoff)
+					lt(reconciliationHistory.createdAt, successCutoff),
+					isNotKept
 				)
-			);
-
-		const toDeleteSuccess = successCountResult[0]?.count || 0;
-		if (toDeleteSuccess > 0) {
-			await db
-				.delete(reconciliationHistory)
-				.where(
-					and(
-						eq(reconciliationHistory.status, 'success'),
-						lt(reconciliationHistory.reconcileCompletedAt, successCutoff)
-					)
-				);
-			stats.deletedSuccess = toDeleteSuccess;
-		}
+			)
+			.run().changes;
 
 		// 2. Delete old failed entries
-		const failureCountResult = await db
-			.select({ count: sql<number>`count(*)` })
-			.from(reconciliationHistory)
+		stats.deletedFailure = db
+			.delete(reconciliationHistory)
 			.where(
 				and(
 					eq(reconciliationHistory.status, 'failure'),
-					lt(reconciliationHistory.reconcileCompletedAt, failureCutoff)
+					lt(reconciliationHistory.createdAt, failureCutoff),
+					isNotKept
 				)
-			);
-
-		const toDeleteFailure = failureCountResult[0]?.count || 0;
-		if (toDeleteFailure > 0) {
-			await db
-				.delete(reconciliationHistory)
-				.where(
-					and(
-						eq(reconciliationHistory.status, 'failure'),
-						lt(reconciliationHistory.reconcileCompletedAt, failureCutoff)
-					)
-				);
-			stats.deletedFailure = toDeleteFailure;
-		}
+			)
+			.run().changes;
 
 		// 3. Keep only the last N entries per resource using a window function.
 		// ROW_NUMBER() OVER (PARTITION BY resource_type, namespace, name, cluster_id
-		// ORDER BY reconcile_completed_at DESC) assigns rank 1 to the newest entry.
+		// ORDER BY reconcile_completed_at DESC, created_at DESC) assigns rank 1 to the newest entry.
 		// RETURNING id lets us derive the count without a separate count query.
 		const trimmed = await db
 			.delete(reconciliationHistory)
@@ -102,12 +116,12 @@ async function cleanupReconciliationHistory(): Promise<CleanupStats> {
 						SELECT id,
 							ROW_NUMBER() OVER (
 								PARTITION BY resource_type, namespace, name, cluster_id
-								ORDER BY reconcile_completed_at DESC
+								ORDER BY reconcile_completed_at DESC, created_at DESC
 							) as rn
 						FROM ${reconciliationHistory}
 					) ranked
 					WHERE rn > ${CLEANUP_POLICIES.maxEntriesPerResource}
-				)`
+				) AND ${isNotKept}`
 			)
 			.returning({ id: reconciliationHistory.id });
 		stats.perResourceTrimmed = trimmed.length;

@@ -1,7 +1,7 @@
 export type ReconciliationStatusFilter = 'success' | 'failure' | 'unknown';
 
 export interface HistoryQueryOptions {
-	limit: number;
+	limit?: number;
 	since?: Date;
 	status?: ReconciliationStatusFilter;
 }
@@ -10,8 +10,8 @@ const allowedStatuses = ['success', 'failure', 'unknown'];
 
 export function parseHistoryQuery(searchParams: URLSearchParams): HistoryQueryOptions {
 	const limitParam = searchParams.get('limit');
-	const parsedLimit = limitParam ? parseInt(limitParam, 10) : 100;
-	const limit = Number.isNaN(parsedLimit) ? 100 : Math.min(Math.max(parsedLimit, 1), 1000);
+	const parsedLimit = limitParam ? parseInt(limitParam, 10) : NaN;
+	const limit = Number.isNaN(parsedLimit) ? undefined : Math.min(Math.max(parsedLimit, 1), 1000);
 
 	const statusParam = searchParams.get('status');
 	const status =

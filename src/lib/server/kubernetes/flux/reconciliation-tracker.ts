@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, isNotNull, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { logger } from '../../logger.js';
 import { getDbSync, type NewReconciliationHistory } from '../../db/index.js';
 import { reconciliationHistory } from '../../db/schema.js';
+import { keptVersions } from './reconciliation-cleanup.js';
 import { buildOutcomeEntry, buildTriggerEntry } from './reconciliation-entry.js';
 import type { CaptureReconciliationOptions } from './reconciliation-entry.js';
 import type { FluxResourceType } from './resources.js';
@@ -10,7 +11,10 @@ export type { CaptureReconciliationOptions } from './reconciliation-entry.js';
 
 type ReconciliationDb = ReturnType<typeof getDbSync>;
 
-/** An outcome is recorded once, but again when the spec has changed since the last one. */
+/**
+ * An outcome is recorded once, and again when the latest entry has another spec or status, for example
+ * after a rollback or a recovery. Without an outcome, only a new spec is recorded.
+ */
 async function isDuplicateOutcome(
 	db: ReconciliationDb,
 	options: CaptureReconciliationOptions,
@@ -33,7 +37,11 @@ async function isDuplicateOutcome(
 			]
 		});
 
-	// Alerts, Providers and others have no revision, so only a repeat of the last outcome is known.
+	if (entry.status === 'unknown') {
+		return (await findLatest())?.specSnapshot === entry.specSnapshot;
+	}
+
+	// Receivers, image policies and others have no revision, so only a repeat of the last outcome is known.
 	if (!entry.revision) {
 		const latest = await findLatest();
 		return (
@@ -62,9 +70,8 @@ async function isDuplicateOutcome(
 	});
 	if (!existing) return false;
 
-	// Going back to an earlier spec, for example with a rollback, is a new version too.
 	const latest = await findLatest();
-	return !latest || latest.specSnapshot === entry.specSnapshot;
+	return !latest || (latest.specSnapshot === entry.specSnapshot && latest.status === entry.status);
 }
 
 /**
@@ -88,10 +95,15 @@ export async function captureReconciliation(options: CaptureReconciliationOption
 	}
 }
 
+const DEFAULT_HISTORY_LIMIT = 100;
+
 export interface GetReconciliationHistoryOptions {
+	/** Default: the newest 100, and after them the versions that a rollback may need. */
 	limit?: number;
 	status?: 'success' | 'failure' | 'unknown';
 	since?: Date;
+	/** Only the entry with this ID, or the entries with this revision. */
+	idOrRevision?: string;
 }
 
 /**
@@ -112,12 +124,13 @@ export async function getReconciliationHistory(
 ): Promise<(typeof reconciliationHistory.$inferSelect)[]> {
 	const db = getDbSync();
 
-	const conditions = [
+	const sameResource = and(
 		eq(reconciliationHistory.resourceType, resourceType),
 		eq(reconciliationHistory.namespace, namespace),
 		eq(reconciliationHistory.name, name),
 		eq(reconciliationHistory.clusterId, clusterId)
-	];
+	);
+	const conditions = [sameResource];
 
 	if (options.status) {
 		conditions.push(eq(reconciliationHistory.status, options.status));
@@ -127,15 +140,36 @@ export async function getReconciliationHistory(
 		conditions.push(gte(reconciliationHistory.reconcileCompletedAt, options.since));
 	}
 
+	if (options.idOrRevision) {
+		conditions.push(
+			or(
+				eq(reconciliationHistory.id, options.idOrRevision),
+				eq(reconciliationHistory.revision, options.idOrRevision)
+			)
+		);
+	}
+
+	// Editing a source keeps its artifact, and with it the completion time.
+	const orderBy = [
+		desc(reconciliationHistory.reconcileCompletedAt),
+		desc(reconciliationHistory.createdAt)
+	];
 	const history = await db.query.reconciliationHistory.findMany({
 		where: and(...conditions),
-		// Editing a source keeps its artifact, and with it the completion time.
-		orderBy: [
-			desc(reconciliationHistory.reconcileCompletedAt),
-			desc(reconciliationHistory.createdAt)
-		],
-		limit: options.limit || 100
+		orderBy,
+		limit: options.limit || DEFAULT_HISTORY_LIMIT
 	});
 
-	return history;
+	const isFiltered = conditions.length > 1;
+	if (options.limit || isFiltered || history.length < DEFAULT_HISTORY_LIMIT) return history;
+
+	// Not with db.query: it renames the table, also inside the subquery.
+	const kept = db
+		.select()
+		.from(reconciliationHistory)
+		.where(sql`${reconciliationHistory.id} IN (${keptVersions(sameResource)})`)
+		.orderBy(...orderBy)
+		.all();
+	const shown = new Set(history.map(({ id }) => id));
+	return [...history, ...kept.filter(({ id }) => !shown.has(id))];
 }

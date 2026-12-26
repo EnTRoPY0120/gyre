@@ -211,23 +211,18 @@ describe('rollback request parsing', () => {
 
 describe('history query parsing', () => {
 	test('applies defaults, clamping, accepted status values, and invalid since handling', () => {
-		expect(parseHistoryQuery(new URLSearchParams())).toEqual({ limit: 100 });
+		expect(parseHistoryQuery(new URLSearchParams())).toEqual({});
 		expect(parseHistoryQuery(new URLSearchParams({ limit: '0' }))).toEqual({ limit: 1 });
 		expect(parseHistoryQuery(new URLSearchParams({ limit: '5000' }))).toEqual({ limit: 1000 });
-		expect(parseHistoryQuery(new URLSearchParams({ limit: 'abc' }))).toEqual({ limit: 100 });
+		expect(parseHistoryQuery(new URLSearchParams({ limit: 'abc' }))).toEqual({});
 		expect(parseHistoryQuery(new URLSearchParams({ status: 'success' }))).toEqual({
-			limit: 100,
 			status: 'success'
 		});
-		expect(parseHistoryQuery(new URLSearchParams({ status: 'pending' }))).toEqual({
-			limit: 100
-		});
-		expect(parseHistoryQuery(new URLSearchParams({ since: 'not-a-date' }))).toEqual({
-			limit: 100
-		});
+		expect(parseHistoryQuery(new URLSearchParams({ status: 'pending' }))).toEqual({});
+		expect(parseHistoryQuery(new URLSearchParams({ since: 'not-a-date' }))).toEqual({});
 
 		const parsed = parseHistoryQuery(new URLSearchParams({ since: '2024-01-01T00:00:00Z' }));
-		expect(parsed.limit).toBe(100);
+		expect(parsed.limit).toBeUndefined();
 		expect(parsed.since?.toISOString()).toBe('2024-01-01T00:00:00.000Z');
 	});
 });
