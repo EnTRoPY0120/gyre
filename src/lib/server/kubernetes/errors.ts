@@ -78,6 +78,8 @@ export class ConfigurationError extends Error {
 export function sanitizeK8sErrorMessage(message: string): string {
 	if (!message) return 'An unknown error occurred';
 
+	// The lookbehinds let a match start only where a run of characters starts. Without them,
+	// the time grows with the square of the message length.
 	return (
 		message
 			// Redact full URLs (scheme://host[:port]/path?query#fragment)
@@ -88,28 +90,44 @@ export function sanitizeK8sErrorMessage(message: string): string {
 				'[REDACTED IP]'
 			)
 			// Redact IPv6 addresses (simplified pattern)
-			.replace(/\[?[0-9a-fA-F:]+:[0-9a-fA-F:]+\]?/g, '[REDACTED IP]')
+			.replace(/\[?(?<![0-9a-fA-F:])[0-9a-fA-F:]+:[0-9a-fA-F:]+\]?/g, '[REDACTED IP]')
 			// Redact possible sensitive tokens in messages
 			.replace(/token=[a-zA-Z0-9._-]+/gi, 'token=[REDACTED]')
 			.replace(/password=[a-zA-Z0-9._-]+/gi, 'password=[REDACTED]')
 			.replace(/bearer\s+[a-zA-Z0-9._\-+/=]+/gi, 'Bearer [REDACTED]')
 			.replace(/(api[_-]?key|secret|credential)[=:]\s*[a-zA-Z0-9._\-+/=]+/gi, '$1=[REDACTED]')
 			// Redact JWT tokens (three base64url segments separated by dots)
-			.replace(/[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}/g, '[REDACTED JWT]')
-			// Redact PEM-encoded private key material
 			.replace(
-				/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-				'[REDACTED KEY]'
+				/(?<![a-zA-Z0-9_-])[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}\.[a-zA-Z0-9_-]{20,}/g,
+				'[REDACTED JWT]'
+			)
+			// Redact PEM-encoded private key material: a complete key, or everything after the start
+			// marker ($1) if there is no end marker
+			.replace(
+				/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|(-----BEGIN [A-Z ]*PRIVATE KEY-----)[\s\S]+/g,
+				'$1[REDACTED KEY]'
 			)
 			// Redact database/connection string credentials (user[:pass]@host)
 			.replace(
-				/[a-zA-Z0-9._-]+(?::[^:@\s]*)?@[a-zA-Z0-9._-]+/g,
+				/(?<![a-zA-Z0-9._-])[a-zA-Z0-9._-]+(?::[^:@\s]*)?@[a-zA-Z0-9._-]+/g,
 				'[REDACTED]:[REDACTED]@[REDACTED HOST]'
 			)
 			// Redact kubeconfig user tokens or certificate data (long base64 strings after known keys)
 			.replace(
 				/(token|certificate-authority-data|client-certificate-data|client-key-data):\s*[a-zA-Z0-9+/=]{20,}/gi,
 				'$1: [REDACTED]'
+			)
+			// The last two steps redact what is left when a step above replaced only a part of it. They
+			// come last because, further up, they could keep the other steps from matching.
+			// Credentials whose host was replaced, for example an IP address
+			.replace(
+				/(?<![a-zA-Z0-9._-])[a-zA-Z0-9._-]+(?::[^:@\s]*)?@(?=\[REDACTED [A-Z]+\])/g,
+				'[REDACTED]:[REDACTED]@'
+			)
+			// A private key whose "-----BEGIN" was replaced, for example after "secret: "
+			.replace(
+				/\[REDACTED(?: [A-Z]+)?\] [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+				'[REDACTED KEY]'
 			)
 	);
 }

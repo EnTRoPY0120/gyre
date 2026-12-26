@@ -50,10 +50,10 @@ function sanitizeUsername(username: string): string {
 		.toLowerCase()
 		.replace(/[^a-z0-9_.-]/g, '_')
 		.replace(/_{2,}/g, '_')
-		.replace(/^[_.-]+|[_.-]+$/g, '')
+		.replace(/^[_.-]+|(?<![_.-])[_.-]+$/g, '')
 		.substring(0, 50);
 }
 
 function isValidEmail(email: string): boolean {
-	return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+	return /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(email);
 }

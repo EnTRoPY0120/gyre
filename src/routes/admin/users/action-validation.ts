@@ -1,6 +1,6 @@
 import { passwordSchema } from '#lib/utils/validation.js';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/;
 
 export type UserRole = 'admin' | 'editor' | 'viewer';
 

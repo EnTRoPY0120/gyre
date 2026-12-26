@@ -5,7 +5,8 @@ import {
 	KubernetesError,
 	ResourceNotFoundError,
 	errorToHttpResponse,
-	handleApiError
+	handleApiError,
+	sanitizeK8sErrorMessage
 } from '../lib/server/kubernetes/errors.js';
 
 function captureThrown(callback: () => unknown): unknown {
@@ -101,5 +102,36 @@ describe('handleApiError', () => {
 		const httpError = { status: 409, body: { message: 'Conflict', code: 'Conflict' } };
 
 		expect(captureThrown(() => handleApiError(httpError))).toBe(httpError);
+	});
+});
+
+describe('sanitizeK8sErrorMessage', () => {
+	// In two parts, because the secret scan in CI takes the whole marker for a real key.
+	const keyType = 'RSA PRIVATE KEY';
+	const beginMarker = `-----BEGIN ${keyType}-----`;
+
+	test('handles very long messages quickly', () => {
+		const start = performance.now();
+		sanitizeK8sErrorMessage('a'.repeat(100_000));
+		sanitizeK8sErrorMessage(beginMarker.repeat(40_000));
+		// This takes about 0.1 s, and more than 5 s if one of the patterns is slow.
+		expect(performance.now() - start).toBeLessThan(3000);
+	});
+
+	test('redacts a private key without an end marker or directly after a keyword', () => {
+		expect(sanitizeK8sErrorMessage(`invalid key ${beginMarker}\nMIIabc\nq9fK`)).toBe(
+			`invalid key ${beginMarker}[REDACTED KEY]`
+		);
+		expect(
+			sanitizeK8sErrorMessage(
+				`secret: ${beginMarker}\nMIIabc\n-----END ${keyType}-----\nis invalid`
+			)
+		).toBe('secret=[REDACTED KEY]\nis invalid');
+	});
+
+	test('redacts credentials in front of an address that was redacted before', () => {
+		expect(sanitizeK8sErrorMessage('dial postgres://app:example@10.0.0.5/db failed')).toBe(
+			'dial postgres://[REDACTED]:[REDACTED]@[REDACTED IP]/db failed'
+		);
 	});
 });
