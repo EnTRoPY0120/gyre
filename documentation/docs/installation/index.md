@@ -8,6 +8,8 @@ Production deployments run in-cluster. The Helm chart creates and retains encryp
 
 The example pins a chart version for reproducible installs. Check the [latest release](https://github.com/entropy0120/gyre/releases/latest) and update the version as needed.
 
+Gyre needs Flux 2.7 or newer. Older versions serve some kinds only in an older API version, and Gyre then shows none of them: `OCIRepository` before Flux 2.6, and `ImageRepository`, `ImagePolicy` and `ImageUpdateAutomation` before Flux 2.7.
+
 ## Helm
 
 ```sh

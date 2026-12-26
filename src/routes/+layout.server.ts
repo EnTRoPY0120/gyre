@@ -6,7 +6,7 @@ import { getSelectableClusters } from '#lib/server/clusters.js';
 import {
 	DEFAULT_FLUX_VERSION,
 	getFluxHealthSummary,
-	getFluxInstalledVersion
+	getFluxVersionForPage
 } from '#lib/server/flux/services.js';
 import { requireClusterWideRead } from '#lib/server/http/guards.js';
 
@@ -83,7 +83,8 @@ async function loadClusterHealth(
 	try {
 		const healthData = await getFluxHealthSummary({
 			locals,
-			includeDetails: true
+			includeDetails: true,
+			quick: true
 		});
 		currentContext = healthData.kubernetes?.currentContext ?? null;
 		const connected = healthData.kubernetes?.connected ?? healthData.status === 'healthy';
@@ -103,7 +104,7 @@ async function loadFluxVersion(locals: App.Locals): Promise<string> {
 	if (locals.user) {
 		try {
 			await requireClusterWideRead(locals);
-			return (await getFluxInstalledVersion({ locals })).version;
+			return await getFluxVersionForPage(locals);
 		} catch {
 			return DEFAULT_FLUX_VERSION;
 		}
@@ -120,7 +121,7 @@ export const load: LayoutServerLoad = async ({ locals, depends }) => {
 	const health = locals.user
 		? await loadClusterHealth(locals, selectedClusterId)
 		: createHealth(IN_CLUSTER_ID, [], false);
-	const fluxVersion = await loadFluxVersion(locals);
+	const fluxVersion = health.connected ? await loadFluxVersion(locals) : DEFAULT_FLUX_VERSION;
 
 	return {
 		health,

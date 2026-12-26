@@ -220,7 +220,7 @@ rbac:
         verbs: ['get', 'patch']
 ```
 
-Gyre never compares Secrets. A resource that is in Git but not in the cluster shows as new. For remote clusters, the kubeconfig needs the same permissions.
+Gyre never compares Secrets. A resource that is in Git but not in the cluster shows as new.
 
 What a user sees also depends on their Gyre policies:
 
@@ -230,6 +230,29 @@ What a user sees also depends on their Gyre policies:
 Gyre cannot preview a Kustomization that loads remote files, such as `https://` entries in `resources`, deploys to another cluster with `spec.kubeConfig`, or has links in its source. The tab says which of these applies.
 
 Variables from ConfigMaps in `substituteFrom` are filled in when the user may read ConfigMaps in the Kustomization's namespace. Secrets are never read: a resource that uses a variable which a Secret can define is listed, but not compared. In Flux, a later entry of `substituteFrom` replaces an earlier one. The variables of a ConfigMap are therefore only certain when it comes after the Secrets, so that order lets Gyre compare more resources.
+
+#### Diff preview of remote clusters
+
+The kubeconfig of a remote cluster needs the permissions above, and one more. Gyre cannot reach the source-controller of another cluster directly, so it downloads the source through that cluster's Kubernetes API server:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gyre-source-download
+  namespace: flux-system
+rules:
+  - apiGroups: ['']
+    resources: ['services/proxy']
+    resourceNames: ['source-controller:80']
+    verbs: ['get']
+```
+
+Create it in the remote cluster with a RoleBinding to the user or ServiceAccount of the kubeconfig. It gives access to every source that Flux has downloaded there. `FLUX_NAMESPACE` and `FLUX_SOURCE_CONTROLLER_SERVICE` apply to all clusters: if you changed them, use your values in `namespace` and `resourceNames`.
+
+The API server of the remote cluster must also be able to reach the source-controller on port 9090. Flux's default NetworkPolicy `allow-egress` only admits pods from Flux's own namespace, and some network plugins apply it to the API server too. The Diff tab then fails with a timeout, and the remote cluster needs a NetworkPolicy that allows this port.
+
+In its own cluster, Gyre downloads directly from the source-controller and does not need this Role. If that download fails, check that network policies allow it. The chart's own policy does, unless you turned off `networkPolicy.egress.fluxSourceController.enabled`.
 
 ## Admin Configuration
 

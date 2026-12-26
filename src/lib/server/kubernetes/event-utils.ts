@@ -10,8 +10,9 @@ const FLUX_COMPONENTS = [
 	'notification-controller'
 ];
 
-function toIsoTimestamp(value: Date | null | undefined): string | null {
-	return value?.toISOString() || null;
+/** The Kubernetes client leaves `eventTime` a string, whatever its type says. */
+function toIsoTimestamp(value: Date | string | null | undefined): string | null {
+	return value ? new Date(value).toISOString() : null;
 }
 
 export function mapKubernetesEvent(

@@ -10,7 +10,7 @@ let healthResult: unknown = {
 	}
 };
 let healthShouldThrow = false;
-let versionResult = { version: 'v2.3.0' };
+const getFluxVersionForPage = vi.fn<(locals: App.Locals) => Promise<string>>();
 let overviewResult = {
 	partialFailure: true,
 	results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }],
@@ -106,7 +106,7 @@ beforeEach(() => {
 		}
 	};
 	healthShouldThrow = false;
-	versionResult = { version: 'v2.3.0' };
+	getFluxVersionForPage.mockReset().mockResolvedValue('v2.3.0');
 	overviewResult = {
 		partialFailure: true,
 		results: [{ type: 'GitRepository', total: 3, healthy: 2, failed: 1, suspended: 0, unknown: 0 }],
@@ -170,7 +170,7 @@ beforeEach(() => {
 			}
 			return healthResult;
 		},
-		getFluxInstalledVersion: async () => versionResult,
+		getFluxVersionForPage,
 		getFluxOverviewSummary: async ({ locals }: { locals: App.Locals }) => {
 			overviewCalls.push({
 				clusterId: locals.cluster ?? IN_CLUSTER_ID,
@@ -320,8 +320,9 @@ describe('migrated server loads', () => {
 			fluxVersion: 'v2.3.0'
 		});
 
+		expect(getFluxVersionForPage).toHaveBeenCalledOnce();
+
 		healthShouldThrow = true;
-		clusterReadShouldThrow = true;
 
 		const fallback = await load({
 			depends: () => {},
@@ -352,6 +353,17 @@ describe('migrated server loads', () => {
 			},
 			fluxVersion: 'v2.x.x'
 		});
+		// Asking an unreachable cluster for its version would only hold up the page.
+		expect(getFluxVersionForPage).toHaveBeenCalledOnce();
+
+		healthShouldThrow = false;
+		clusterReadShouldThrow = true;
+		const forbidden = await load({
+			depends: () => {},
+			locals: { cluster: 'cluster-a', requestId: 'req-1', session: null, user: createUser() }
+		} as Parameters<typeof load>[0]);
+		expect(forbidden).toMatchObject({ health: { connected: true }, fluxVersion: 'v2.x.x' });
+		expect(getFluxVersionForPage).toHaveBeenCalledOnce();
 	});
 
 	test('dashboard load uses overview service and preserves grouped counts plus cache writes', async () => {

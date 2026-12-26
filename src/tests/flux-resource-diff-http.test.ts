@@ -46,7 +46,13 @@ let previousPath = '';
 let previousFluxSourceControllerService: string | undefined;
 let previousAgent: http.Agent;
 let artifact = Buffer.alloc(0);
+let artifactPath: string;
+let artifactUrl: string;
 let requests: CapturedRequest[] = [];
+/** Requests for the artifact: directly to the source-controller, or through the API server. */
+let downloads: { via: 'direct' | 'api'; authorization?: string }[] = [];
+let directStatus = 200;
+let proxyStatus = 200;
 let patchStatus = 200;
 let patchMessage: string;
 let spec: object;
@@ -70,9 +76,13 @@ function kubeConfig(url: string): k8s.KubeConfig {
 
 beforeEach(async () => {
 	requests = [];
+	downloads = [];
+	directStatus = 200;
+	proxyStatus = 200;
 	patchStatus = 200;
 	patchMessage = 'server-side apply rejected';
 	spec = {};
+	artifactPath = '/gitrepository/flux-system/source/abc.tar.gz';
 	status = {};
 	liveStatus = 200;
 	selectedContexts = [];
@@ -113,9 +123,13 @@ beforeEach(async () => {
 	});
 	http.globalAgent = localAgent;
 	server = http.createServer((request, response) => {
-		if (request.url === '/artifact.tar.gz') {
-			response.writeHead(200, { 'Content-Type': 'application/gzip' });
-			response.end(artifact);
+		const apiPath = `/api/v1/namespaces/flux-system/services/source-controller:${request.socket.localPort}/proxy`;
+		const via = request.headers.host?.startsWith(serviceHost) ? 'direct' : 'api';
+		if (request.url === (via === 'direct' ? artifactPath : apiPath + artifactPath)) {
+			downloads.push({ via, authorization: request.headers.authorization });
+			const status = via === 'direct' ? directStatus : proxyStatus;
+			response.writeHead(status, { 'Content-Type': 'application/gzip', Location: artifactUrl });
+			response.end(status === 200 ? artifact : 'no artifact');
 			return;
 		}
 		const chunks: Buffer[] = [];
@@ -168,9 +182,9 @@ beforeEach(async () => {
 		k8s.KubernetesObjectApi,
 		OPERATION_TIMEOUTS.list
 	);
-	const artifactUrl = `http://source-controller.flux-system.svc:${address.port}/artifact.tar.gz`;
+	artifactUrl = `http://${serviceHost}:${address.port}${artifactPath}`;
 	vi.doMock('../lib/server/kubernetes/client.js', () => ({
-		getFluxResource: async (type: string) =>
+		getFluxResource: async (type: string, namespace: string) =>
 			type === 'Kustomization'
 				? {
 						apiVersion: 'kustomize.toolkit.fluxcd.io/v1',
@@ -181,8 +195,8 @@ beforeEach(async () => {
 					}
 				: {
 						apiVersion: 'source.toolkit.fluxcd.io/v1',
-						kind: 'GitRepository',
-						metadata: { name: 'source', namespace: 'flux-system' },
+						kind: type,
+						metadata: { name: 'source', namespace },
 						status: {
 							conditions: [{ type: 'Ready', status: 'True' }],
 							artifact: {
@@ -194,7 +208,7 @@ beforeEach(async () => {
 					},
 		getKubeConfig: async (context?: string) => {
 			selectedContexts.push(context ?? '');
-			return { makeApiClient: () => api };
+			return Object.assign(kubeConfig(serverUrl), { makeApiClient: () => api });
 		},
 		getKubernetesObjectApi: async () => objectApi
 	}));
@@ -224,10 +238,10 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 	const canRead = vi.fn<(kind: string, namespace: string | null) => Promise<boolean>>();
 	beforeEach(() => canRead.mockReset().mockResolvedValue(true));
 
-	async function runDiff() {
+	async function runDiff(clusterId = 'cluster-diff') {
 		return resourceDiff.runFluxResourceDiff({
 			canRead,
-			clusterId: 'cluster-diff',
+			clusterId,
 			fluxNamespace: 'flux-system',
 			name: 'app',
 			namespace: 'flux-system',
@@ -235,11 +249,16 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		});
 	}
 
+	function usePath(path: string) {
+		artifactUrl = artifactUrl.replace(artifactPath, path);
+		artifactPath = path;
+	}
+
 	test('previews core and cluster-scoped resources, and only counts Secrets', async () => {
 		const result = await runDiff();
 		const previews = requests.filter(({ method }) => method === 'PATCH');
 
-		expect(selectedContexts).toEqual(['cluster-diff']);
+		expect(new Set(selectedContexts)).toEqual(new Set(['cluster-diff']));
 		expect(result.skippedSecrets).toBe(1);
 		expect(result.diffs.map(({ kind, error }) => [kind, error])).toEqual([
 			['ConfigMap', undefined],
@@ -260,6 +279,53 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		}
 		expect(requests.some(({ url }) => url.includes('secrets'))).toBe(false);
 		expect(result.diffs[0].desired).toContain('live: state');
+	});
+
+	test('downloads the source of another cluster only through its API server', async () => {
+		expect((await runDiff()).diffs).toHaveLength(2);
+		expect(downloads).toEqual([{ via: 'api', authorization: 'Bearer diff-token' }]);
+
+		proxyStatus = 302;
+		await expect(runDiff()).rejects.toThrow('HTTP 302');
+		proxyStatus = 403;
+		await expect(runDiff()).rejects.toMatchObject({
+			status: 403,
+			body: { message: expect.stringContaining('services/proxy') }
+		});
+		expect(downloads.map(({ via }) => via)).toEqual(['api', 'api', 'api']);
+	});
+
+	test.each(['cluster-diff', 'in-cluster'])(
+		'only downloads the artifact of the source itself (%s)',
+		async (clusterId) => {
+			for (const path of [
+				'/gitrepository/flux-system/other/abc.tar.gz',
+				'/gitrepository/team-b/source/abc.tar.gz',
+				'/bucket/flux-system/source/abc.tar.gz',
+				'/gitrepository/flux-system/source/a%2Fabc.tar.gz'
+			]) {
+				usePath(path);
+				await expect(runDiff(clusterId)).rejects.toMatchObject({ status: 400 });
+			}
+			expect(downloads).toEqual([]);
+
+			// Flux names OCI artifacts after their digest, with the algorithm.
+			spec = { sourceRef: { kind: 'OCIRepository', name: 'source' } };
+			usePath('/ocirepository/flux-system/source/sha256:abc.tar.gz');
+			expect((await runDiff(clusterId)).diffs).toHaveLength(2);
+		}
+	);
+
+	test('uses the API server of its own cluster only when the direct download fails', async () => {
+		expect((await runDiff('in-cluster')).diffs).toHaveLength(2);
+		expect(downloads).toEqual([{ via: 'direct', authorization: undefined }]);
+
+		directStatus = 500;
+		expect((await runDiff('in-cluster')).diffs).toHaveLength(2);
+		expect(downloads.map(({ via }) => via)).toEqual(['direct', 'direct', 'api']);
+
+		proxyStatus = 403;
+		await expect(runDiff('in-cluster')).rejects.toThrow(/Direct HTTP: HTTP 500.*services\/proxy/);
 	});
 
 	test('tells a missing resource from one that cannot be read or previewed', async () => {
@@ -340,6 +406,7 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 	test('needs read access to a source in another namespace until Flux applied it', async () => {
 		canRead.mockImplementation(async (_kind, namespace) => namespace !== 'team-b');
 		spec = { sourceRef: { kind: 'GitRepository', name: 'source', namespace: 'team-b' } };
+		usePath('/gitrepository/team-b/source/abc.tar.gz');
 		const ready = { type: 'Ready', status: 'True', observedGeneration: 1 };
 		status = { conditions: [ready] };
 		await expect(runDiff()).rejects.toMatchObject({ status: 403 });

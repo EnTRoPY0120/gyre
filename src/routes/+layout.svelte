@@ -9,6 +9,7 @@
 	import { preferences } from '#lib/stores/preferences.svelte.js';
 	import { hasEventConnectionChanged } from '#lib/stores/layout-sync.js';
 	import { syncLayoutStores } from '#lib/stores/layout-store-sync.js';
+	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Toaster } from 'svelte-sonner';
 	import { onDestroy } from 'svelte';
@@ -86,6 +87,31 @@
 			prevConnected = isConnected;
 			prevClusterId = clusterId;
 		}
+	});
+
+	const disconnectedCluster = $derived(
+		data.user && !isAuthPage && !data.health.connected ? data.health.currentClusterId : null
+	);
+
+	// The page did not wait for a slow cluster, and an unreachable one can come back. Only the layout
+	// loads again: a form on the page keeps what the user typed.
+	$effect(() => {
+		if (!disconnectedCluster) return;
+		let isCurrent = true;
+		let timer: ReturnType<typeof setTimeout>;
+		async function check() {
+			const response = await fetch('/api/v1/flux/health', { cache: 'no-store' }).catch(() => null);
+			if (isCurrent && response?.ok) await invalidate('gyre:layout');
+			if (isCurrent) checkLater();
+		}
+		function checkLater() {
+			timer = setTimeout(() => (document.hidden ? checkLater() : check()), 30_000);
+		}
+		void check();
+		return () => {
+			isCurrent = false;
+			clearTimeout(timer);
+		};
 	});
 
 	onDestroy(() => {

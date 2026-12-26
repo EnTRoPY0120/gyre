@@ -1,7 +1,9 @@
 import { ApiException } from '@kubernetes/client-node';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-vi.mock('#lib/server/logger.js', () => ({ logger: { error: vi.fn() } }));
+const logger = vi.hoisted(() => ({ debug: vi.fn(), error: vi.fn() }));
+vi.mock('#lib/server/logger.js', () => ({ logger }));
+beforeEach(() => vi.clearAllMocks());
 
 import {
 	mapKubernetesStatus,
@@ -123,6 +125,7 @@ describe('handleK8sError with Kubernetes Status bodies', () => {
 		expect(err.message).toBe(
 			'Failed to create Kustomization in apps: this resource type is not installed on the cluster'
 		);
+		expect(logger.error).not.toHaveBeenCalled();
 	});
 
 	test('404 for a missing object uses the API server message', () => {
@@ -136,6 +139,7 @@ describe('handleK8sError with Kubernetes Status bodies', () => {
 		);
 		expect(err).toBeInstanceOf(ResourceNotFoundError);
 		expect(err.message).toBe('gitrepositories.source.toolkit.fluxcd.io "podinfo" not found');
+		expect(logger.error).toHaveBeenCalledOnce();
 	});
 
 	test('other statuses append the API server message', () => {

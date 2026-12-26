@@ -7,11 +7,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as k8s from '@kubernetes/client-node';
 import { afterEach, expect, test, vi } from 'vitest';
+
+const provider = vi.hoisted(() => ({ config: undefined as unknown }));
+vi.mock('../lib/server/kubernetes/kubeconfig-provider.js', () => ({
+	getKubeConfig: async () => provider.config,
+	clearBaseKubeConfig: vi.fn()
+}));
 import {
 	disposeKubernetesClient,
 	destroyHttpAgents,
 	makeApiClientWithTimeout
 } from '../lib/server/kubernetes/client-factory.js';
+import {
+	clearClientPool,
+	getCoreV1Api,
+	gracefulShutdown
+} from '../lib/server/kubernetes/client-pool.js';
 import { runClusterHealthChecks } from '../lib/server/clusters/health-checks.js';
 
 const servers: http.Server[] = [];
@@ -26,6 +37,8 @@ afterEach(async () => {
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	if (certificateDir) rmSync(certificateDir, { recursive: true, force: true });
 	certificateDir = undefined;
+	clearClientPool();
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 
@@ -115,6 +128,34 @@ test.each([false, true])(
 		await expect(api.listNamespace()).rejects.toThrow('disposed');
 	}
 );
+
+test.each([
+	['its cluster is cleared', () => clearClientPool('a')],
+	['Gyre shuts down', gracefulShutdown]
+])('an expired pool client works for its holder until %s', async (_reason, stop) => {
+	provider.config = await serve(true, (_req, res) => respond(res));
+	const held = await getCoreV1Api('a');
+	await held.listNamespace();
+	expect(sockets.size).toBe(1);
+
+	vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 * 60_000 });
+	const replacement = await getCoreV1Api('a');
+	expect(replacement).not.toBe(held);
+	await vi.waitFor(() => expect(sockets.size).toBe(0));
+
+	await expect(held.listNamespace()).resolves.toMatchObject({ items: [] });
+	await vi.waitFor(() => expect(sockets.size).toBe(0));
+
+	await replacement.listNamespace();
+	expect(sockets.size).toBe(1);
+	clearClientPool('b');
+	await expect(held.listNamespace()).resolves.toMatchObject({ items: [] });
+
+	stop();
+	await expect(held.listNamespace()).rejects.toThrow('disposed');
+	await expect(replacement.listNamespace()).rejects.toThrow('disposed');
+	await vi.waitFor(() => expect(sockets.size).toBe(0));
+});
 
 test('retirement closes an active connection when its request times out', async () => {
 	const config = await serve(false, () => {});

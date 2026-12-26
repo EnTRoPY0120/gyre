@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), dispose: vi.fn(), config: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+	create: vi.fn(),
+	dispose: vi.fn(),
+	retire: vi.fn(),
+	config: vi.fn()
+}));
 vi.mock('../lib/server/kubernetes/client-factory.js', () => ({
 	makeApiClientWithTimeout: mocks.create,
 	disposeKubernetesClient: mocks.dispose,
+	retireKubernetesClient: mocks.retire,
 	destroyHttpAgents: vi.fn(),
 	logKubernetesShutdownComplete: vi.fn()
 }));
@@ -73,17 +79,18 @@ test('failed factories release pending entries so the next caller can retry', as
 	expect(mocks.create).toHaveBeenCalledTimes(2);
 });
 
-test('TTL access and capacity pruning dispose expired clients', async () => {
+test('TTL access and capacity pruning retire expired clients without disposing them', async () => {
 	vi.useFakeTimers();
 	const first = await getCoreV1Api('a');
 	await vi.advanceTimersByTimeAsync(5 * 60_000);
 	expect(await getCoreV1Api('a')).not.toBe(first);
-	expect(mocks.dispose).toHaveBeenCalledWith(first);
+	expect(mocks.retire).toHaveBeenCalledWith(first);
 	// Capacity enforcement also prunes expired clients across API pools.
 	const custom = await getCustomObjectsApi('a');
 	await vi.advanceTimersByTimeAsync(5 * 60_000);
 	for (let i = 0; i < 51; i++) await getCoreV1Api(`c${i}`);
-	expect(mocks.dispose).toHaveBeenCalledWith(custom);
+	expect(mocks.retire).toHaveBeenCalledWith(custom);
+	expect(mocks.dispose).not.toHaveBeenCalled();
 });
 
 test('LRU eviction retires the oldest clients and respects recent access', async () => {
@@ -98,7 +105,8 @@ test('LRU eviction retires the oldest clients and respects recent access', async
 	await vi.advanceTimersByTimeAsync(1);
 	await getCoreV1Api('retained');
 	await getCoreV1Api('overflow');
-	expect(mocks.dispose).toHaveBeenCalledWith(oldest);
-	expect(mocks.dispose.mock.calls.some(([client]) => client === retained)).toBe(false);
+	expect(mocks.retire).toHaveBeenCalledWith(oldest);
+	expect(mocks.retire.mock.calls.some(([client]) => client === retained)).toBe(false);
+	expect(mocks.dispose).not.toHaveBeenCalled();
 	expect(getPoolMetrics().poolSizes.coreV1).toBeLessThanOrEqual(50);
 });

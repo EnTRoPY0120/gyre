@@ -21,6 +21,18 @@ export const OPERATION_TIMEOUTS: Record<string, number> = {
 	logs: 60_000
 };
 
+/** Request options with a timeout. It replaces the one of the client, if that has any. */
+export function requestTimeout(timeoutMs: number): k8s.ConfigurationOptions {
+	const middleware: k8s.ObservableMiddleware = {
+		pre: (request) => {
+			request.setSignal(AbortSignal.timeout(timeoutMs));
+			return new k8s.Observable(Promise.resolve(request));
+		},
+		post: (response) => new k8s.Observable(Promise.resolve(response))
+	};
+	return { middleware: [middleware], middlewareMergeStrategy: 'append' };
+}
+
 /** Returns a PromiseMiddleware that aborts requests exceeding `timeoutMs`. Exported for testing. */
 export function _createTimeoutMiddleware(timeoutMs: number): k8s.Middleware {
 	return {

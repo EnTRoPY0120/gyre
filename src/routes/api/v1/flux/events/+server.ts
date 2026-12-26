@@ -8,9 +8,9 @@ import { requireClusterWideRead } from '#lib/server/http/guards.js';
 
 export const _metadata = {
 	GET: {
-		summary: 'List recent cluster events',
+		summary: 'List recent Flux events',
 		description:
-			'Retrieve recent Kubernetes events across all namespaces. Requires explicit cluster-wide read permission. Use the limit parameter to control how many events are returned.',
+			'Retrieve the newest Flux events across all namespaces, newest first. Requires explicit cluster-wide read permission. Use the limit parameter to control how many events are returned. `incomplete` is true when Gyre could not read all events, for example within its limit of 20 seconds: newer events can then be missing.',
 		tags: ['Flux'],
 		request: {
 			query: z.object({
@@ -26,7 +26,10 @@ export const _metadata = {
 				content: {
 					'application/json': {
 						schema: z.object({
-							events: z.array(k8sEventSchema)
+							events: z.array(k8sEventSchema),
+							incomplete: z.boolean().openapi({
+								description: 'True when Gyre could not read all events of the cluster'
+							})
 						})
 					}
 				}
@@ -53,8 +56,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 	const { limit } = queryResult.data;
 
 	try {
-		const events = await getAllRecentEvents(limit, locals.cluster);
-		return json({ events });
+		return json(await getAllRecentEvents(limit, locals.cluster));
 	} catch (err) {
 		handleApiError(err, 'Failed to fetch global events');
 	}

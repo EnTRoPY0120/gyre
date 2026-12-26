@@ -1,6 +1,7 @@
 import { logger } from '../logger.js';
 import * as k8s from '@kubernetes/client-node';
 import { ConfigurationError } from './errors.js';
+import { OPERATION_TIMEOUTS, requestTimeout } from './timeouts.js';
 
 /**
  * @deprecated Compatibility shim only. Gyre does not support transport-layer
@@ -129,7 +130,7 @@ export async function validateKubeConfig(config: k8s.KubeConfig): Promise<boolea
 		const namespace = contextObj?.namespace || 'default';
 
 		// Use namespace-scoped probe to avoid requiring cluster-scoped RBAC
-		await k8sApi.listNamespacedPod({ namespace });
+		await k8sApi.listNamespacedPod({ namespace, limit: 1 }, requestTimeout(OPERATION_TIMEOUTS.get));
 		return true;
 	} catch (error) {
 		logger.error(error, 'Failed to validate kubeconfig');

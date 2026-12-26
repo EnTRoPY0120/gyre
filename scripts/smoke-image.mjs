@@ -336,7 +336,9 @@ async function runtimeAndBrowser(image, platform) {
 	page.on('console', (message) => {
 		if (message.type() !== 'error') return;
 		const text = message.text();
-		if (!isExpectedBrowserConsoleError(text)) browserErrors.push(text);
+		// This container has no cluster, and its pages keep asking whether it is back.
+		const isClusterCheck = message.location().url === `${baseUrl}/api/v1/flux/health`;
+		if (!isClusterCheck && !isExpectedBrowserConsoleError(text)) browserErrors.push(text);
 	});
 	page.on('requestfailed', (request) => {
 		const requestUrl = new URL(request.url());
@@ -801,7 +803,8 @@ async function clusterAndFlux(image, platform) {
 		['-n', 'flux-system', 'rollout', 'status', 'deployment/gyre-smoke-artifact', '--timeout=180s'],
 		{ timeout: 210_000 }
 	);
-	const artifactUrl = 'http://smoke-artifacts.flux-system.svc.cluster.local/fixture.tar.gz';
+	const artifactPath = `gitrepository/${namespace}/smoke-source/fixture.tar.gz`;
+	const artifactUrl = `http://smoke-artifacts.flux-system.svc.cluster.local/${artifactPath}`;
 	const sourceResource = {
 		apiVersion: 'source.toolkit.fluxcd.io/v1',
 		kind: 'GitRepository',
@@ -838,7 +841,7 @@ async function clusterAndFlux(image, platform) {
 	});
 	const artifactStatus = {
 		artifact: {
-			path: 'gyre-smoke/fixture.tar.gz',
+			path: artifactPath,
 			url: artifactUrl,
 			revision: 'main@sha1:smoke0001',
 			digest: `sha256:${'a'.repeat(64)}`,

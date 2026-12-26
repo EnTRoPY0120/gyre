@@ -84,6 +84,12 @@ export function getKubernetesErrorDetails(error: Error): {
 	};
 }
 
+/** The cluster does not know the kind at all, because its CRD is not installed. */
+export function isMissingResourceType(error: Error): boolean {
+	const { status, statusBody } = getKubernetesErrorDetails(error);
+	return status === 404 && statusBody?.message === MISSING_API_RESOURCE_MESSAGE;
+}
+
 export function isConnectionErrorCode(errorCode: string | undefined): boolean {
 	return errorCode !== undefined && CONNECTION_ERROR_CODES.has(errorCode);
 }

@@ -1,3 +1,4 @@
+import { IN_CLUSTER_ID, normalizeClusterId } from '#lib/clusters/identity.js';
 import { logger } from '#lib/server/logger.js';
 import { error } from '@sveltejs/kit';
 import {
@@ -34,7 +35,6 @@ import {
 	type BuildVariables,
 	type BuiltResource
 } from './kustomize-source.js';
-import { getSourceControllerPodName } from './source-controller-pod.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -116,6 +116,9 @@ export function assertKustomizationSourceRef(resource: FluxResource): SourceRef 
 	};
 }
 
+/** Such as `<hash>.tar.gz` or `sha256:<hash>.tar.gz`. Every server on the way reads it the same way. */
+const PLAIN_FILE_NAME = /^\w[\w.:+-]*$/;
+
 export function assertReadySourceArtifact(
 	source: FluxResource,
 	sourceRef: SourceRef,
@@ -149,7 +152,15 @@ export function assertReadySourceArtifact(
 	}
 
 	try {
-		return validateFluxArtifactUrl(artifactUrl, fluxNamespace);
+		const artifact = validateFluxArtifactUrl(artifactUrl, fluxNamespace);
+		// Flux keeps the artifacts of each source in a folder of its own.
+		const { namespace, name } = source.metadata;
+		const folder = `/${sourceRef.kind.toLowerCase()}/${namespace}/${name}/`;
+		const isOwnFile =
+			artifact.pathname.startsWith(folder) &&
+			PLAIN_FILE_NAME.test(artifact.pathname.slice(folder.length));
+		if (!isOwnFile) throw new Error('Artifact URL path is not the one Flux uses for this source');
+		return artifact;
 	} catch (artifactUrlError) {
 		logger.warn(
 			{ error: (artifactUrlError as Error).message, url: artifactUrl },
@@ -216,88 +227,123 @@ export function cleanDiffObject(obj: unknown): unknown {
 	return cleaned;
 }
 
-async function downloadArtifact(url: string, timeoutMs = 15000): Promise<Buffer> {
+const MAX_ARTIFACT_BYTES = 100 * 1024 * 1024;
+const MAX_ERROR_BYTES = 1000;
+const DOWNLOAD_IDLE_TIMEOUT_MS = 15_000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+class DownloadError extends Error {
+	constructor(
+		readonly status: number | undefined,
+		message: string
+	) {
+		super(message);
+	}
+}
+
+/** Redirects are not followed, so only the given host is ever contacted. */
+async function downloadArtifact(
+	url: string,
+	connection: https.RequestOptions = {}
+): Promise<Buffer> {
 	return new Promise((resolve, reject) => {
-		const parsedUrl = new URL(url);
-		const client = parsedUrl.protocol === 'https:' ? https : http;
+		const client = new URL(url).protocol === 'https:' ? https : http;
 		const chunks: Buffer[] = [];
 		let totalBytes = 0;
 
 		const request = client.get(
 			url,
 			{
-				timeout: timeoutMs,
+				...connection,
+				timeout: DOWNLOAD_IDLE_TIMEOUT_MS,
 				headers: {
+					...connection.headers,
 					Accept: 'application/gzip, application/x-gzip, application/x-tar',
 					'User-Agent': 'gyre-drift-detector'
 				}
 			},
 			(response) => {
-				if (response.statusCode !== 200) {
-					let errorBody = '';
-					response.on('data', (chunk) => {
-						errorBody += chunk.toString();
-					});
-					response.on('end', () => {
-						reject(
-							new Error(
-								`HTTP ${response.statusCode}: ${response.statusMessage}. Body: ${errorBody.slice(0, 200)}`
-							)
-						);
-					});
-					return;
-				}
+				const { statusCode, statusMessage } = response;
+				const isArtifact = statusCode === 200;
+				const rejectStatus = () => {
+					const body = Buffer.concat(chunks).toString().slice(0, 200);
+					reject(
+						new DownloadError(statusCode, `HTTP ${statusCode}: ${statusMessage}. Body: ${body}`)
+					);
+				};
 
 				response.on('data', (chunk: Buffer) => {
 					chunks.push(chunk);
 					totalBytes += chunk.length;
-					if (totalBytes > 100 * 1024 * 1024) {
-						request.destroy();
-						reject(new Error('Artifact too large (>100MB)'));
-					}
+					if (totalBytes <= (isArtifact ? MAX_ARTIFACT_BYTES : MAX_ERROR_BYTES)) return;
+					if (isArtifact) reject(new Error('Artifact too large (>100MB)'));
+					else rejectStatus();
+					request.destroy();
 				});
-				response.on('end', () => resolve(Buffer.concat(chunks)));
+				response.on('end', () => (isArtifact ? resolve(Buffer.concat(chunks)) : rejectStatus()));
 				response.on('error', reject);
 			}
 		);
 
+		const stop = (timeoutMs: number) => {
+			const err = new Error(`Request timeout after ${timeoutMs}ms`);
+			// The request itself reports nothing while a proxy has not connected it yet.
+			reject(err);
+			request.destroy(err);
+		};
+		const timer = setTimeout(stop, DOWNLOAD_TIMEOUT_MS, DOWNLOAD_TIMEOUT_MS);
+		request.on('close', () => clearTimeout(timer));
 		request.on('error', reject);
-		request.on('timeout', () => {
-			request.destroy();
-			reject(new Error(`Request timeout after ${timeoutMs}ms`));
-		});
+		request.on('timeout', () => stop(DOWNLOAD_IDLE_TIMEOUT_MS));
 	});
 }
 
-function normalizeProxyResponse(response: Buffer | string): Buffer {
-	return Buffer.isBuffer(response) ? response : Buffer.from(response, 'binary');
-}
-
-async function fetchArtifactViaKubernetes(params: {
+/**
+ * Download through the Kubernetes API server, which passes the request on to the Service of the
+ * source-controller. The generated client cannot do this: it reads every answer as text.
+ */
+async function downloadArtifactViaApiServer(params: {
+	artifactUrl: string;
 	clusterId: string | undefined;
 	fluxNamespace: string;
 	reqCache: ReqCache;
-	trustedPathname: string;
 }): Promise<Buffer> {
+	const { hostname, pathname, port, protocol } = new URL(params.artifactUrl);
 	const config = await getKubeConfig(params.clusterId, params.reqCache);
-	const coreApi = config.makeApiClient(k8s.CoreV1Api);
-	const pods = await coreApi.listNamespacedPod({
-		namespace: params.fluxNamespace,
-		labelSelector: 'app=source-controller'
-	});
-	const podName = getSourceControllerPodName(pods, params.fluxNamespace);
+	const cluster = config.getCurrentCluster();
+	if (!cluster) throw new Error('No active cluster!');
+	const connection: https.RequestOptions = {};
+	await config.applyToHTTPSOptions(connection);
 
-	logger.info({ podName }, 'Using source-controller pod');
-	const proxyResponse = await coreApi.connectGetNamespacedPodProxy({
-		name: `${podName}:9090`,
-		namespace: params.fluxNamespace,
-		path: params.trustedPathname
-	});
-
-	const buffer = normalizeProxyResponse(proxyResponse);
-
-	logger.info({ bytes: buffer.length }, 'K8s pod proxy fetch successful');
+	const [service] = hostname.split('.');
+	const target =
+		protocol === 'https:' ? `https:${service}:${port || 443}` : `${service}:${port || 80}`;
+	const server = cluster.server.replace(/\/+$/, '');
+	const buffer = await downloadArtifact(
+		`${server}/api/v1/namespaces/${params.fluxNamespace}/services/${target}/proxy${pathname}`,
+		connection
+	);
+	logger.info({ bytes: buffer.length }, 'Artifact download through the API server successful');
 	return buffer;
+}
+
+async function fetchRemoteArtifact(params: {
+	artifactUrl: string;
+	clusterId: string | undefined;
+	fluxNamespace: string;
+	reqCache: ReqCache;
+}): Promise<Buffer> {
+	try {
+		return await downloadArtifactViaApiServer(params);
+	} catch (err) {
+		if (!(err instanceof DownloadError) || err.status !== 403) throw err;
+		logger.warn({ error: err.message }, 'Not allowed to download the source artifact');
+		throw error(403, {
+			message:
+				'The kubeconfig of this cluster may not download the source from the source-controller. It needs the "get" permission for "services/proxy": see "Diff preview" in the Helm chart reference.',
+			code: 'Forbidden'
+		});
+	}
 }
 
 async function fetchArtifactWithFallback(params: {
@@ -307,7 +353,6 @@ async function fetchArtifactWithFallback(params: {
 	reqCache: ReqCache;
 	sourceNamespace: string;
 	sourceRef: SourceRef;
-	trustedPathname: string;
 }): Promise<Buffer> {
 	try {
 		const buffer = await downloadArtifact(params.artifactUrl);
@@ -317,16 +362,20 @@ async function fetchArtifactWithFallback(params: {
 		logger.info({ error: (downloadErr as Error).message }, 'HTTP download failed, trying fallback');
 
 		try {
-			return await fetchArtifactViaKubernetes(params);
-		} catch (execErr) {
+			return await downloadArtifactViaApiServer(params);
+		} catch (proxyErr) {
+			const { hostname, pathname } = new URL(params.artifactUrl);
+			const service = `svc/${hostname.split('.')[0]}`;
 			throw new Error(
 				`All fetch methods failed. ` +
 					`Direct HTTP: ${(downloadErr as Error).message}. ` +
-					`K8s proxy: ${(execErr as Error).message}. ` +
+					`Kubernetes API server: ${(proxyErr as Error).message}. ` +
+					`The second way needs a permission for services/proxy that the Helm chart does not grant, so look at the first error.` +
 					`\n\nTroubleshooting:\n` +
 					`1. Check source-controller is running: kubectl get pod -n ${params.fluxNamespace} -l app=source-controller\n` +
-					`2. Verify artifact exists: kubectl get gitrepo -n ${params.sourceNamespace} ${params.sourceRef.name} -o jsonpath='{.status.artifact.url}'\n` +
-					`3. Test artifact URL manually: kubectl port-forward -n ${params.fluxNamespace} svc/source-controller 9090:80 && curl http://localhost:9090${params.trustedPathname}`
+					`2. Check that network policies let Gyre reach ${service} in ${params.fluxNamespace}\n` +
+					`3. Verify artifact exists: kubectl get gitrepo -n ${params.sourceNamespace} ${params.sourceRef.name} -o jsonpath='{.status.artifact.url}'\n` +
+					`4. Test artifact URL manually: kubectl port-forward -n ${params.fluxNamespace} ${service} 9090:80 && curl http://localhost:9090${pathname}`
 			);
 		}
 	}
@@ -775,14 +824,16 @@ export async function runFluxResourceDiff({
 
 	try {
 		logger.info({ url: trustedArtifactUrl.url }, 'Fetching artifact');
-		const buffer = await fetchArtifactWithFallback({
+		// For another cluster, the host name in the URL would lead to Gyre's own source-controller.
+		const isOwnCluster = normalizeClusterId(clusterId) === IN_CLUSTER_ID;
+		const fetchArtifact = isOwnCluster ? fetchArtifactWithFallback : fetchRemoteArtifact;
+		const buffer = await fetchArtifact({
 			artifactUrl: trustedArtifactUrl.url,
 			clusterId,
 			fluxNamespace,
 			reqCache,
 			sourceNamespace,
-			sourceRef,
-			trustedPathname: trustedArtifactUrl.pathname
+			sourceRef
 		});
 		await extractArtifact(tempDir, buffer);
 		const built = await buildKustomization(tempDir, spec, variables);
