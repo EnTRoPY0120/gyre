@@ -21,6 +21,9 @@
 		filterStatus === 'all' ? timeline : timeline.filter((e) => e.status === filterStatus)
 	);
 
+	// Not affected by the filter. An entry without a snapshot, such as a manual reconcile, is no version.
+	const currentId = $derived(timeline.find((e) => e.specSnapshot)?.id);
+
 	const successCount = $derived(timeline.filter((e) => e.status === 'success').length);
 	const failureCount = $derived(timeline.filter((e) => e.status === 'failure').length);
 
@@ -106,8 +109,8 @@
 			{#each filteredTimeline as entry, i (entry.id)}
 				<VersionHistoryEntry
 					{entry}
-					index={i}
-					total={filteredTimeline.length}
+					isCurrent={entry.id === currentId}
+					isLast={i === filteredTimeline.length - 1}
 					expanded={expandedEntries.has(entry.id)}
 					onToggle={() => toggleExpand(entry.id)}
 					{onRollback}

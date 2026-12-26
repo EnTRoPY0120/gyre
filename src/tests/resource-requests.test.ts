@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
+import { validateRollbackRequestBody } from '../lib/server/flux/use-cases/rollback-validation.js';
 import {
 	loadManagedObjects,
 	loadResourceEvents,
@@ -110,6 +111,19 @@ describe('requestResourceRollback', () => {
 			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-token' },
 			body: JSON.stringify(request)
 		});
+	});
+
+	test('the API accepts the rollback of an entry without a revision', async () => {
+		const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+
+		await requestResourceRollback(
+			'/rollback',
+			{ historyId: 'history-1', revision: null },
+			'csrf-token',
+			fetcher
+		);
+		const { body } = fetcher.mock.calls[0][1];
+		expect(validateRollbackRequestBody(JSON.parse(body)).target).toBe('history-1');
 	});
 
 	test('surfaces rollback API errors', async () => {

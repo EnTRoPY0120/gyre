@@ -78,7 +78,10 @@ function loader<T, E>(initial: () => T, fetch: TabFetcher<T, E>, slot: TabReques
 }
 
 function createLoaders(
-	overrides: { events?: TabFetcher<{ events: K8sEvent[] }, RequestError> } = {}
+	overrides: {
+		events?: TabFetcher<{ events: K8sEvent[] }, RequestError>;
+		history?: TabFetcher<{ timeline: ReconciliationEntry[] }, RequestError>;
+	} = {}
 ) {
 	const slot = new TabRequestSlot();
 	return {
@@ -98,7 +101,7 @@ function createLoaders(
 		),
 		history: loader<{ timeline: ReconciliationEntry[] }, RequestError>(
 			() => ({ timeline: [] }),
-			async () => ({ response: { timeline: [historyEntry] } }),
+			overrides.history ?? (async () => ({ response: { timeline: [historyEntry] } })),
 			slot
 		),
 		diff: loader<DiffResponse, DiffError>(
@@ -177,6 +180,46 @@ describe('resource detail tab panel', () => {
 
 		expect(target.querySelector(`#${tab}-panel`)).not.toBeNull();
 		expect(target.textContent).toContain(expected);
+	});
+
+	test('the filter of the history does not change which version is current', async () => {
+		const entry = (id: string, overrides: Partial<ReconciliationEntry>): ReconciliationEntry => ({
+			...historyEntry,
+			id,
+			readyMessage: id,
+			specSnapshot: '{}',
+			...overrides
+		});
+		const loaders = createLoaders({
+			history: async () => ({
+				response: {
+					timeline: [
+						entry('manual', { status: 'unknown', triggerType: 'manual', specSnapshot: null }),
+						entry('broken', { status: 'failure' }),
+						entry('good', {}),
+						entry('older', {})
+					]
+				}
+			})
+		});
+		await loaders.history.load();
+		const target = await renderTab('history', loaders);
+		const shown = () =>
+			[...target.querySelectorAll('.border.p-4')].map((card) => {
+				const id = card.textContent?.match(/Succeeded: (\w+)/)?.[1];
+				if (card.textContent?.includes('CURRENT')) return `${id} (current)`;
+				return card.querySelector('button') ? `${id} (rollback)` : id;
+			});
+		const filter = (label: string) => {
+			target.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)?.click();
+			flushSync();
+		};
+
+		expect(shown()).toEqual(['manual', 'broken (current)', 'good (rollback)', 'older (rollback)']);
+		filter('Show successful reconciliations');
+		expect(shown()).toEqual(['good (rollback)', 'older (rollback)']);
+		filter('Show failed reconciliations');
+		expect(shown()).toEqual(['broken (current)']);
 	});
 
 	test('shows a load error and reloads with force when refreshed', async () => {

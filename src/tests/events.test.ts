@@ -330,6 +330,79 @@ describe('Poll change detection', () => {
 		}
 	});
 
+	test('an edit of a resource without a Ready condition goes to the history without a notification', async () => {
+		const events: SSEEvent[] = [];
+		const makeAlert = (resourceVersion: string, generation: number, eventSeverity: string) => ({
+			metadata: { name: 'alert', namespace: 'flux-system', resourceVersion, generation },
+			spec: { eventSeverity }
+		});
+		const captured = () =>
+			mockCaptureReconciliation.mock.calls
+				.map(([options]) => options)
+				.filter((options) => options.resourceType === 'Alert')
+				.map((options) => options.resource.spec.eventSeverity);
+
+		mockResources = [makeAlert('v1', 1, 'info')];
+		const unsub = subscribe((event) => events.push(event), uniqueClusterId('no-ready-edit'));
+		await wait(120);
+		mockResources = [makeAlert('v2', 2, 'error')];
+		await wait(120);
+
+		try {
+			expect(captured()).toEqual(['info', 'error']);
+			expect(
+				events
+					.filter((event) => event.type === 'MODIFIED' && event.resourceType === 'Alert')
+					.map((event) => event.notify)
+			).toEqual([false]);
+		} finally {
+			unsub();
+		}
+	});
+
+	test('an edit that was seen before the Ready condition disappeared goes to the history', async () => {
+		const repository = makeResource('charts', 'flux-system', 'v1');
+		const oci = { type: 'oci' };
+		mockResources = [{ ...repository, spec: { type: 'default' } }];
+		const unsub = subscribe(() => {}, uniqueClusterId('ready-gone'));
+		await wait(120);
+		const metadata = { ...repository.metadata, generation: 2 };
+		mockResources = [{ ...repository, metadata, spec: oci }];
+		await wait(120);
+		mockCaptureReconciliation.mockClear();
+		mockResources = [{ metadata: { ...metadata, resourceVersion: 'v3' }, spec: oci, status: {} }];
+		await wait(120);
+
+		try {
+			const types = mockCaptureReconciliation.mock.calls.map(([options]) => options.resourceType);
+			expect(types).toEqual(getAllResourceTypes());
+		} finally {
+			unsub();
+		}
+	});
+
+	test('a resource that was created again between two polls goes to the history', async () => {
+		const events: SSEEvent[] = [];
+		const repository = makeResource('my-app', 'flux-system', 'v1');
+		mockResources = [{ ...repository, spec: { interval: '1m' } }];
+		const unsub = subscribe((event) => events.push(event), uniqueClusterId('created-again'));
+		await wait(120);
+		mockCaptureReconciliation.mockClear();
+		const metadata = { ...repository.metadata, resourceVersion: 'v2', uid: 'new-uid' };
+		mockResources = [{ ...repository, metadata, spec: { interval: '5m' } }];
+		await wait(120);
+
+		try {
+			const types = mockCaptureReconciliation.mock.calls.map(([options]) => options.resourceType);
+			expect(types).toEqual(getAllResourceTypes());
+			expect(
+				events.filter((event) => event.type === 'MODIFIED').every((event) => event.notify === false)
+			).toBe(true);
+		} finally {
+			unsub();
+		}
+	});
+
 	test('unchanged resources emit no MODIFIED event or reconciliation history', async () => {
 		const events: SSEEvent[] = [];
 		const clusterId = uniqueClusterId('unchanged');

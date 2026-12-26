@@ -151,6 +151,10 @@ GET /api/v1/flux/{resourceType}/{namespace}/{name}/managed
 GET /api/v1/flux/{resourceType}/{namespace}/{name}/used-by
 ```
 
+`history` returns the newest 100 entries, and after them the older versions that a rollback may
+need. With `limit`, `status` or `since` it returns only the newest entries that match: at most 100,
+or as many as `limit` says (up to 1000).
+
 `managed` is for `kustomizations` and `helmreleases`. It lists the objects in the resource's
 `status.inventory` (at most 500) with their live health, and expands Deployments, StatefulSets,
 DaemonSets and Jobs down to their Pods. Secrets are listed by name only and never read, and so are

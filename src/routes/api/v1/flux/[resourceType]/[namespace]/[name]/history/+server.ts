@@ -20,7 +20,8 @@ export const _metadata = {
 			}),
 			query: z.object({
 				limit: z.string().optional().openapi({
-					description: 'Max entries to return (default: 100, clamped to 1–1000)',
+					description:
+						'Max entries to return (default: 100, clamped to 1–1000). Without limit, status and since, the older versions that a rollback may need follow after the newest 100.',
 					example: '50'
 				}),
 				status: z

@@ -69,6 +69,7 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 - Live status and conditions
 - Related resources
 - Event history
+- Version history with rollback, see [Version History](#version-history)
 - Managed objects (Kustomizations and HelmReleases): every object in the inventory with its live health, Deployments down to their ReplicaSets and Pods, refreshed every 15 seconds while the tab is open. Kinds outside Gyre's ClusterRole show as "No access"; see [Managed objects](./installation/helm-reference.md#managed-objects) to grant read access. Secrets are listed by name and never read.
 - Action buttons (suspend, resume, reconcile)
 
@@ -81,6 +82,15 @@ Gyre manages these 13 supported GitOps Toolkit resources:
 - **Suspend** - Pause automated reconciliation
 - **Resume** - Resume automated reconciliation
 - **Delete** - Remove resource (with confirmation)
+
+### Version History
+
+The **History** tab lists the versions of a resource that Gyre has seen, and rolls back to one of them. A rollback restores the whole `spec`.
+
+- Gyre records a version when its outcome is known, and again when it fails or recovers later. Alerts, Providers and OCI HelmRepositories have no status, so for these it records an edit as soon as it sees it, with the status "Unknown".
+- Gyre looks for changes while it is open in a browser. Of the changes made in between, it records only the last one.
+- Every night Gyre deletes successful entries that it recorded more than 90 days ago, failed entries that it recorded more than 365 days ago, and all but the newest 100 entries of each resource.
+- This cleanup never deletes the current version and the last 10 versions that did not fail, however old they are, also when the resource itself is deleted. Several entries with the same `spec` count as one version, and only the newest of them is safe from the cleanup. Failed versions do not count towards the 10.
 
 ## Real-time Updates
 

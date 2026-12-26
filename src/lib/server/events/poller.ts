@@ -223,6 +223,14 @@ async function handleModifiedResource(
 		}
 	}
 
+	// Alerts, Providers and OCI HelmRepositories have no outcome to wait for. The tracker records them
+	// only when the spec is new.
+	if (!getReadyCondition(resource)) {
+		await captureReconciliationSafely(context, resourceType, resource);
+
+		if (!context.isActive) return false;
+	}
+
 	if (!shouldNotify) {
 		resourceUpdatesTotal.labels(context.clusterId, resourceType, 'modified').inc();
 	}
@@ -341,6 +349,8 @@ function buildNotificationState(resource: FluxResource): string {
 	const readyCondition = getReadyCondition(resource);
 
 	return JSON.stringify({
+		// A resource that was deleted and created again can look the same in everything below.
+		uid: resource.metadata?.uid,
 		revision: getResourceRevision(resource),
 		readyStatus: readyCondition?.status,
 		readyReason: readyCondition?.reason,
@@ -391,7 +401,9 @@ function shouldNotifyModified(
 
 	return {
 		shouldNotify: revisionChanged || becameFailed || becameHealthy,
-		specChanged: prevState.observedGeneration !== currState.observedGeneration,
+		specChanged:
+			prevState.observedGeneration !== currState.observedGeneration ||
+			prevState.uid !== currState.uid,
 		wasReconciling: prevState.readyStatus === 'Unknown',
 		isTransientState
 	};

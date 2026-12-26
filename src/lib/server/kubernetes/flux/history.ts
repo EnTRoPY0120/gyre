@@ -34,7 +34,9 @@ export async function rollbackResource(
 	const clusterId = normalizeClusterId(context);
 
 	// 1. Fetch history entry to get spec snapshot
-	const history = await getReconciliationHistory(type, namespace, name, clusterId);
+	const history = await getReconciliationHistory(type, namespace, name, clusterId, {
+		idOrRevision: revisionOrHistoryId
+	});
 
 	const historyEntry = findRollbackHistoryEntry(history, revisionOrHistoryId);
 	const spec = parseRollbackSnapshot(historyEntry, revisionOrHistoryId);

@@ -3,16 +3,18 @@
 
 	let {
 		entry,
-		index,
+		isCurrent,
 		onRollback
 	}: {
 		entry: ReconciliationEntry;
-		index: number;
+		isCurrent: boolean;
 		onRollback?: (historyId: string, revision: string | null) => void;
 	} = $props();
 </script>
 
-{#if index > 0 && onRollback && entry.specSnapshot}
+{#if isCurrent}
+	<span class="text-xs text-gray-400 dark:text-zinc-500">Current</span>
+{:else if onRollback && entry.specSnapshot}
 	<button
 		onclick={() => onRollback(entry.id, entry.revision)}
 		class="text-sm font-medium text-primary transition-colors hover:text-primary/70"
@@ -20,6 +22,4 @@
 	>
 		Rollback
 	</button>
-{:else if index === 0}
-	<span class="text-xs text-gray-400 dark:text-zinc-500">Current</span>
 {/if}
