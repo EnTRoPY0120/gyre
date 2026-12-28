@@ -99,7 +99,7 @@ src/lib/server/
 4. Later changes trigger SSE events
 5. Client receives updates and refreshes UI. It also refreshes after a `SYNCED` event, to pick up changes from before that. If a refresh fails, the page keeps what it shows and tries again later
 
-The server closes the stream of a client that reads nothing for 30 seconds while events wait, or that has more than 8 MiB of events waiting. The client then reconnects.
+The server closes the stream of a client that reads nothing for 30 seconds while events wait, or that has more than 8 MiB of events waiting. It also closes all streams when it is asked to stop. The client then reconnects.
 
 A client that loses the stream keeps trying to reconnect, at most 30 seconds apart, and at once when the browser is online again or the user returns to the tab. When the server ends the stream because the session has ended or lost its permission, the client waits until the user returns to the tab.
 
