@@ -6,6 +6,7 @@
 
 	let {
 		resource,
+		clusterId,
 		resourceType,
 		namespace,
 		name,
@@ -13,6 +14,7 @@
 		onViewInKubectl
 	}: {
 		resource: FluxResource;
+		clusterId: string;
 		resourceType: string;
 		namespace: string;
 		name: string;
@@ -72,7 +74,7 @@
 				</svg>
 				Kubectl
 			</button>
-			<ActionButtons {resource} type={resourceType} {namespace} {name} />
+			<ActionButtons {resource} {clusterId} type={resourceType} {namespace} {name} />
 		</div>
 	</div>
 </div>

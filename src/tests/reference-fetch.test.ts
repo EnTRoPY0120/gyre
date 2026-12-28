@@ -9,14 +9,8 @@ import {
 const mocks = vi.hoisted(() => ({ fetchWithRetry: vi.fn() }));
 vi.mock('#lib/utils/fetch.js', () => mocks);
 
-function response(items: unknown[], ok = true) {
-	return {
-		ok,
-		status: ok ? 200 : 500,
-		statusText: ok ? 'OK' : 'Internal Server Error',
-		json: async () => ({ items }),
-		text: async () => 'request failed'
-	};
+function response(items: unknown[]) {
+	return Response.json({ items });
 }
 
 function option(kind: string, name: string, namespace = 'default'): ReferenceOption {
@@ -43,6 +37,7 @@ describe('reference resource fetching', () => {
 			);
 
 		const result = await fetchReferenceResources(
+			'in-cluster',
 			['Kustomization', 'HelmRelease'],
 			[],
 			new AbortController().signal
@@ -62,6 +57,7 @@ describe('reference resource fetching', () => {
 		const existing = [option('HelmRelease', 'cached')];
 
 		const result = await fetchReferenceResources(
+			'in-cluster',
 			['Kustomization', 'HelmRelease'],
 			existing,
 			new AbortController().signal

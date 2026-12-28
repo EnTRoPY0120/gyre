@@ -7,8 +7,11 @@ import {
 	type ResourceActionFeedback
 } from './action-feedback';
 import type { FluxResource } from '#lib/types/flux.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 
 export interface ResourceActionRequest {
+	/** The cluster that the resource was loaded from. */
+	clusterId: string;
 	type: string;
 	namespace: string;
 	name: string;
@@ -29,6 +32,8 @@ export interface OptimisticResourceActionOptions {
 	invalidateResource: (key: string) => Promise<unknown>;
 	scheduleRetry: (retry: () => Promise<void>) => void;
 	setResource: (resource: FluxResource) => void;
+	/** Takes back setResource(): the page shows the last answer from the cluster again. */
+	dropResource: () => void;
 	fetcher?: typeof fetch;
 }
 
@@ -39,9 +44,10 @@ export interface OptimisticResourceActionResult extends ResourceActionExecution 
 /** Execute a Flux resource action and normalize the endpoint's error contract. */
 export async function postResourceAction(
 	request: ResourceActionRequest,
-	fetcher: typeof fetch = fetch
+	fetcher?: typeof fetch
 ): Promise<void> {
-	const response = await fetcher(
+	const response = await fetchFromCluster(
+		request.clusterId,
 		`/api/v1/flux/${encodeURIComponent(request.type)}/${encodeURIComponent(request.namespace)}/${encodeURIComponent(request.name)}/${encodeURIComponent(request.action)}`,
 		{
 			method: 'POST',
@@ -50,7 +56,8 @@ export async function postResourceAction(
 				...(request.options && { 'Content-Type': 'application/json' })
 			},
 			...(request.options && { body: JSON.stringify(request.options) })
-		}
+		},
+		fetcher
 	);
 
 	if (response.ok) return;
@@ -65,7 +72,7 @@ export async function executeResourceAction(
 	cacheKey: string,
 	invalidateResource: (key: string) => Promise<unknown>,
 	scheduleRetry: (retry: () => Promise<void>) => void,
-	fetcher: typeof fetch = fetch
+	fetcher?: typeof fetch
 ): Promise<ResourceActionExecution> {
 	let mutationError: Error | null = null;
 	let invalidateError: Error | null = null;
@@ -90,7 +97,7 @@ export async function executeResourceAction(
 	return { mutationError, invalidateError };
 }
 
-/** Apply an optimistic suspend/resume update and roll it back when mutation fails. */
+/** Apply an optimistic suspend/resume update and drop it when mutation fails. */
 export async function executeOptimisticResourceAction({
 	request,
 	resource,
@@ -98,9 +105,9 @@ export async function executeOptimisticResourceAction({
 	invalidateResource,
 	scheduleRetry,
 	setResource,
+	dropResource,
 	fetcher
 }: OptimisticResourceActionOptions): Promise<OptimisticResourceActionResult> {
-	const originalResource = JSON.parse(JSON.stringify(resource)) as FluxResource;
 	const optimistic = isOptimisticAction(request.action);
 	if (optimistic) {
 		setResource(buildOptimisticResource(resource, request.action));
@@ -114,9 +121,8 @@ export async function executeOptimisticResourceAction({
 		fetcher
 	);
 	const feedback = resolveResourceActionFeedback({ ...execution, action: request.action });
-	if (feedback.rollbackOptimistic && optimistic) {
-		setResource(originalResource);
-	}
+	// Not the old copy: the resource can have changed while the request ran.
+	if (feedback.rollbackOptimistic) dropResource();
 
 	return { ...execution, feedback };
 }

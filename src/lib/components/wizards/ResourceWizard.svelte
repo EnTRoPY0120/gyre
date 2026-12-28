@@ -32,11 +32,19 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 	let {
 		template,
+		clusterId,
 		defaultNamespace = 'flux-system'
 	}: {
 		template: ResourceTemplate;
+		/** The cluster that the header shows. */
+		clusterId: string;
 		defaultNamespace?: string;
 	} = $props();
+
+	// A form that is filled in stays with its cluster: a new selection only counts after a click, because
+	// the form can refer to resources that the other cluster does not have.
+	let filledInFor = $state<string | null>(null);
+	const formClusterId = $derived(filledInFor ?? clusterId);
 
 	let mode = $state<'wizard' | 'yaml'>('wizard');
 	let isSubmitting = $state(false);
@@ -270,7 +278,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 		const inexactIntegerError = getInexactIntegerError(parsed);
 		if (inexactIntegerError) throw new Error(inexactIntegerError);
 
-		return createResourceFromWizard(template.plural, parsed, getCsrfToken());
+		return createResourceFromWizard(formClusterId, template.plural, parsed, getCsrfToken());
 	}
 
 	function scheduleResourceRedirect(
@@ -306,6 +314,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 
 	// Validate field on change
 	function handleFieldChange(field: (typeof template.fields)[0]) {
+		filledInFor ??= clusterId;
 		const error = validateField(field);
 		if (error) {
 			validationErrors[field.name] = error;
@@ -338,6 +347,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 		// Stay when the other side cannot take over everything. The rest would be lost.
 		if (newMode === 'wizard' && !updateFormFromYaml()) return;
 		if (updateYamlFromForm()) mode = newMode;
+		filledInFor ??= clusterId;
 	}
 
 	function toggleSection(sectionId: string) {
@@ -467,6 +477,12 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 			{success}
 			{isFormValid}
 			error={writeError ?? error}
+			{formClusterId}
+			selectedClusterId={clusterId}
+			onUseSelectedCluster={() => {
+				filledInFor = clusterId;
+				error = null;
+			}}
 			onSubmit={handleSubmit}
 		/>
 	</div>

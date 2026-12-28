@@ -33,13 +33,17 @@ describe('createResourceFromWizard', () => {
 		const manifest = { apiVersion: 'v1', kind: 'Demo' };
 
 		await expect(
-			createResourceFromWizard('demos', manifest, 'csrf-token', fetcher)
+			createResourceFromWizard('in-cluster', 'demos', manifest, 'csrf-token', fetcher)
 		).resolves.toEqual({
 			metadata: { namespace: 'apps', name: 'demo' }
 		});
 		expect(fetcher).toHaveBeenCalledWith('/api/v1/flux/demos', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-token' },
+			headers: {
+				'content-type': 'application/json',
+				'x-csrf-token': 'csrf-token',
+				'X-Gyre-Cluster': 'in-cluster'
+			},
 			body: JSON.stringify(manifest)
 		});
 	});
@@ -47,6 +51,7 @@ describe('createResourceFromWizard', () => {
 	test('uses the API message and a stable fallback for failed responses', async () => {
 		await expect(
 			createResourceFromWizard(
+				'in-cluster',
 				'demos',
 				{},
 				'csrf-token',
@@ -60,6 +65,7 @@ describe('createResourceFromWizard', () => {
 
 		await expect(
 			createResourceFromWizard(
+				'in-cluster',
 				'demos',
 				{},
 				'csrf-token',

@@ -2,6 +2,7 @@
 	import { refreshAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type * as Monaco from 'monaco-editor';
+	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { saveResourceEdit, startEditDraft, syncEditDraft, type EditDraft } from './edit-resource';
 	import EditResourceModalEditor from './EditResourceModalEditor.svelte';
@@ -11,6 +12,8 @@
 
 	interface Props {
 		open: boolean;
+		/** The cluster that `initialYaml` was loaded from. */
+		clusterId: string;
 		resourceType: string;
 		namespace: string;
 		name: string;
@@ -21,6 +24,7 @@
 
 	let {
 		open = $bindable(false),
+		clusterId,
 		resourceType,
 		namespace,
 		name,
@@ -33,6 +37,8 @@
 	// The YAML the editor was started from; refreshes compare against it to tell
 	// whether the user has edited anything.
 	let baseline = '';
+	// Edits are saved to the cluster that the editor was opened for, even if the page changed since.
+	let draftClusterId = '';
 	let sourceChanged = $state(false);
 	let saving = $state(false);
 	let error = $state<string | null>(null);
@@ -49,7 +55,10 @@
 	// Opening and closing only: this must not rerun when initialYaml refreshes.
 	$effect(() => {
 		if (open) {
-			untrack(() => applyDraft(startEditDraft(initialYaml)));
+			untrack(() => {
+				applyDraft(startEditDraft(initialYaml));
+				draftClusterId = clusterId;
+			});
 			error = null;
 			validationErrors = [];
 
@@ -63,11 +72,15 @@
 		}
 	});
 
-	// A background refresh (an event or auto-refresh) brings a new initialYaml while
-	// the editor is open: follow it only if the user hasn't edited anything.
+	$effect(() => {
+		if (open) return clusterStore.hold();
+	});
+
+	// A live update brings a new initialYaml while the editor is open: follow it only if
+	// the user hasn't edited anything.
 	$effect(() => {
 		const nextYaml = initialYaml;
-		if (!open) return;
+		if (!open || clusterId !== draftClusterId) return;
 		untrack(() =>
 			applyDraft(
 				syncEditDraft({ baseline, content: yamlContent, sourceChanged }, nextYaml)
@@ -86,6 +99,7 @@
 		saving = true;
 		try {
 			error = await saveResourceEdit({
+				clusterId: draftClusterId,
 				resourceType,
 				namespace,
 				name,

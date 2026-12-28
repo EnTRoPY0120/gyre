@@ -1,7 +1,10 @@
 import type { K8sResource } from '#lib/types/kubernetes.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 import { loadManifest } from '#lib/utils/manifest-yaml.js';
 
 export interface UpdateResourceOptions {
+	/** The cluster that the YAML was loaded from. */
+	clusterId: string;
 	resourceType: string;
 	namespace: string;
 	name: string;
@@ -54,7 +57,7 @@ export async function getResourceUpdateError(response: Response): Promise<string
 	try {
 		const data = JSON.parse(body) as { error?: string; message?: string } | null;
 		if (data && typeof data === 'object') {
-			return data.error || data.message || errorMessage;
+			return data.message || data.error || errorMessage;
 		}
 	} catch {
 		// Non-JSON response bodies are valid fallback error messages.
@@ -65,14 +68,16 @@ export async function getResourceUpdateError(response: Response): Promise<string
 
 /** Persist an edited Flux resource through the resource update endpoint. */
 export async function updateResource({
+	clusterId,
 	resourceType,
 	namespace,
 	name,
 	yamlContent,
 	csrfToken,
-	fetcher = fetch
+	fetcher
 }: UpdateResourceOptions): Promise<void> {
-	const response = await fetcher(
+	const response = await fetchFromCluster(
+		clusterId,
 		`/api/v1/flux/${encodeURIComponent(resourceType)}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
 		{
 			method: 'PUT',
@@ -81,7 +86,8 @@ export async function updateResource({
 				'X-CSRF-Token': csrfToken
 			},
 			body: JSON.stringify({ yaml: yamlContent })
-		}
+		},
+		fetcher
 	);
 
 	if (!response.ok) {

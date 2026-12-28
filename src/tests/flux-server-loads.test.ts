@@ -376,6 +376,7 @@ describe('migrated server loads', () => {
 
 		const overview = await result.streamed.overview;
 		const { groupCounts, failures } = overview;
+		expect(result.clusterId).toBe('cluster-a');
 		expect(result.adminReadiness).toEqual(adminReadinessResult);
 		expect(groupCounts.Sources).toEqual({
 			total: 3,

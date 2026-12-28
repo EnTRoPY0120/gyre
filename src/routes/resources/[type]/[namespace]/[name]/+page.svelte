@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { resourceCache } from '#lib/stores/resourceCache.svelte.js';
 	import { createLiveReload, fetchFresh } from '#lib/utils/live-reload.svelte.js';
 	import { createAutoRefresh } from '#lib/utils/polling.svelte.js';
@@ -55,11 +56,13 @@
 	});
 	const latest = $derived(live.latest ?? data.resource);
 	const resource = $derived(
-		resourceCache.getResource(data.resourceType, data.namespace, data.name) || latest
+		resourceCache.getResource(data.resourceType, data.namespace, data.name, data.clusterId) || latest
 	);
 
 	createAutoRefresh({
 		invalidate: async () => {
+			// This load can end in an error page, and the text in an open editor would be gone.
+			if (clusterStore.isHeld) return;
 			// The other tabs have their own refresh button.
 			if (activeTab === 'overview') loaders.usedBy.refresh();
 			await Promise.all([
@@ -70,7 +73,7 @@
 	});
 
 	$effect(() => {
-		resourceCache.setResource(data.resourceType, data.namespace, data.name, latest);
+		resourceCache.setResource(data.resourceType, data.namespace, data.name, latest, data.clusterId);
 	});
 
 	function getAvailableTabIds(resourceType = data.resourceType): TabId[] {
@@ -103,7 +106,8 @@
 	}
 
 	const loaders = createResourceTabLoaders(() => data, {
-		onHistoryError: () => toast.error('Failed to load history')
+		onHistoryError: (error) =>
+			toast.error('Failed to load history', { description: error.message })
 	});
 	let showRawLogs = $state(false);
 	let rollbackConfirmOpen = $state(false);
@@ -146,6 +150,7 @@
 	async function executeRollback(historyId: string, revision: string | null): Promise<void> {
 		const displayRevision = getRollbackDisplayRevision(historyId, revision);
 		await requestResourceRollback(
+			data.clusterId,
 			resourceEndpoint(data, 'rollback'),
 			{ historyId, revision },
 			getCsrfToken()
@@ -206,6 +211,7 @@
 <div class="space-y-6">
 	<ResourceDetailHeader
 		{resource}
+		clusterId={data.clusterId}
 		resourceType={data.resourceType}
 		namespace={data.namespace}
 		name={data.name}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { logger } from '#lib/utils/logger.js';
 	import {
 		fetchReferenceResources,
@@ -203,7 +204,12 @@
 
 		loading = true;
 		try {
-			const result = await fetchReferenceResources(activeReferenceTypes, resources, controller.signal);
+			const result = await fetchReferenceResources(
+				clusterStore.current,
+				activeReferenceTypes,
+				resources,
+				controller.signal
+			);
 			commitFetchResult(currentFetchId, result);
 		} catch (err) {
 			logFetchError(currentFetchId, err);

@@ -1,12 +1,25 @@
-import { flushSync, mount, unmount } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { ResourceEvent } from '../lib/stores/events/types.js';
 
-const { stream } = vi.hoisted(() => ({
-	stream: { status: 'connected', send: (_event: ResourceEvent) => {} }
+const { stream, navigation, appState } = vi.hoisted(() => ({
+	stream: { status: 'connected', send: (_event: ResourceEvent) => {} },
+	navigation: { goto: vi.fn(), invalidate: vi.fn(), invalidateAll: vi.fn(async () => {}) },
+	appState: {
+		navigating: { complete: null },
+		page: {
+			url: new URL('http://gyre.test/'),
+			data: { user: { role: 'admin' } } as Record<string, unknown>
+		}
+	}
 }));
 vi.mock('../lib/stores/events.svelte.js', () => ({
 	eventsStore: {
+		connect: () => {},
+		disconnect: () => {},
+		setStorageScope: () => {},
+		clusterUnreadCounts: {},
+		notifications: [],
 		get status() {
 			return stream.status;
 		},
@@ -19,12 +32,15 @@ vi.mock('../lib/stores/events.svelte.js', () => ({
 
 vi.mock('$app/env', () => ({ browser: false, dev: false }));
 vi.mock('$app/env/public', () => ({ PUBLIC_LOG_LEVEL: undefined }));
-vi.mock('$app/navigation', () => ({ goto: vi.fn(), invalidate: vi.fn(), invalidateAll: vi.fn() }));
+vi.mock('$app/navigation', () => navigation);
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
-vi.mock('$app/state', () => ({ page: { url: new URL('http://gyre.test/'), data: {} } }));
+vi.mock('$app/state', () => appState);
 
+import { clusterStore } from '../lib/stores/cluster.svelte.js';
 import { createLiveReload } from '../lib/utils/live-reload.svelte.js';
+import Layout from '../routes/+layout.svelte';
 import ListPage from '../routes/resources/[type]/+page.svelte';
+import DetailPage from '../routes/resources/[type]/[namespace]/[name]/+page.svelte';
 
 const changed: ResourceEvent = { type: 'MODIFIED', timestamp: '' };
 const synced: ResourceEvent = { type: 'SYNCED', timestamp: '' };
@@ -69,6 +85,7 @@ function openPage() {
 
 beforeEach(() => {
 	vi.useFakeTimers();
+	navigation.invalidateAll.mockClear();
 	stream.status = 'connected';
 });
 
@@ -175,17 +192,18 @@ describe('createLiveReload', () => {
 	});
 });
 
-test('the list reloads from the cluster it was loaded from, or keeps what it shows', async () => {
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		}
-	);
-	const fetch = vi.fn(async (_url: string, _init: RequestInit) =>
-		Response.json({ message: 'Another cluster is selected' }, { status: 409 })
+class TestResizeObserver {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+}
+
+test('the list never mixes in rows of another cluster: it reloads the whole page', async () => {
+	vi.stubGlobal('ResizeObserver', TestResizeObserver);
+	const fetch = vi.fn(async (url: string, _init: RequestInit) =>
+		url === '/api/v1/user/cluster'
+			? Response.json({ currentClusterId: 'other' })
+			: Response.json({}, { status: 409 })
 	);
 	vi.stubGlobal('fetch', fetch);
 	const target = document.createElement('div');
@@ -215,7 +233,100 @@ test('the list reloads from the cluster it was loaded from, or keeps what it sho
 
 	stream.send({ ...changed, resourceType: 'GitRepository' });
 	await vi.advanceTimersByTimeAsync(300);
-	expect(fetch).toHaveBeenCalledTimes(1);
 	expect(new Headers(fetch.mock.calls[0][1].headers).get('X-Gyre-Cluster')).toBe('prod%2F%C3%BC');
 	expect(target.querySelector('tbody')?.textContent).toContain('app');
+	expect(navigation.invalidateAll).toHaveBeenCalledTimes(1);
+});
+
+test('a page from another cluster than the header shows loads both again', () => {
+	vi.stubGlobal('ResizeObserver', TestResizeObserver);
+	vi.stubGlobal('matchMedia', () => new EventTarget());
+	const follow = vi.spyOn(clusterStore, 'follow').mockResolvedValue();
+	destroyPage = () => {
+		appState.page.data = { user: appState.page.data.user };
+		follow.mockRestore();
+	};
+	const show = (headerClusterId: string, pageClusterId: string) => {
+		appState.page.data.clusterId = pageClusterId;
+		const layout = mount(Layout, {
+			target: document.createElement('div'),
+			props: {
+				children: createRawSnippet(() => ({ render: () => '<p></p>' })),
+				data: {
+					health: {
+						connected: true,
+						currentClusterId: headerClusterId,
+						currentClusterName: headerClusterId,
+						availableClusters: []
+					},
+					fluxVersion: '',
+					gyreVersion: '',
+					user: null
+				}
+			}
+		});
+		flushSync();
+		void unmount(layout);
+	};
+
+	show('staging', 'staging');
+	// A kubeconfig context with this name.
+	show('default', 'in-cluster');
+	expect(follow).not.toHaveBeenCalled();
+	show('staging', 'production');
+	expect(follow).toHaveBeenCalledTimes(1);
+});
+
+test('a failed Suspend shows what changed while it ran, not what was there before', async () => {
+	vi.stubGlobal('ResizeObserver', TestResizeObserver);
+	const getResource = (ready: 'True' | 'False') => ({
+		apiVersion: 'source.toolkit.fluxcd.io/v1',
+		kind: 'GitRepository',
+		metadata: { name: 'app', namespace: 'x' },
+		spec: {},
+		status: { conditions: [{ type: 'Ready', status: ready }] }
+	});
+	const suspend = Promise.withResolvers<Response>();
+	vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+		if (init.method === 'POST') return suspend.promise;
+		return Response.json(url.endsWith('/used-by') ? {} : getResource('False'));
+	});
+	clusterStore.setCurrent('staging');
+	const page = mount(DetailPage, {
+		target: document.body,
+		props: {
+			data: {
+				clusterId: 'staging',
+				resourceType: 'gitrepositories',
+				namespace: 'x',
+				name: 'app',
+				resource: getResource('True')
+			}
+		}
+	});
+	destroyPage = () => void unmount(page);
+	flushSync();
+	const getStatus = () => document.querySelector('h1 ~ div')?.textContent?.trim();
+	const press = (selector: string) => {
+		[...document.querySelectorAll<HTMLElement>(selector)]
+			.find((button) => button.textContent?.trim() === 'Suspend')!
+			.click();
+		flushSync();
+	};
+	expect(getStatus()).toBe('Ready');
+
+	press('button');
+	press('[role="alertdialog"] button');
+	expect(getStatus()).toBe('Suspended');
+	stream.send({
+		type: 'MODIFIED',
+		timestamp: '',
+		resourceType: 'GitRepository',
+		resource: getResource('False')
+	} as unknown as ResourceEvent);
+	await vi.advanceTimersByTimeAsync(300);
+	suspend.resolve(Response.json({ message: 'Timeout' }, { status: 504 }));
+	await vi.advanceTimersByTimeAsync(0);
+	flushSync();
+	expect(getStatus()).toBe('Failed');
 });

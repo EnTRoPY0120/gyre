@@ -3,33 +3,40 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { AlertTriangle, Loader2 } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 
 	interface Props {
 		open: boolean;
+		clusterId: string;
 		resourceType: string;
 		namespace: string;
 		name: string;
 		onClose: () => void;
 	}
 
-	let { open = $bindable(false), resourceType, namespace, name, onClose }: Props = $props();
+	let {
+		open = $bindable(false),
+		clusterId,
+		resourceType,
+		namespace,
+		name,
+		onClose
+	}: Props = $props();
 
 	let confirmName = $state('');
 	let isDeleting = $state(false);
-	let error = $state<string | null>(null);
 
 	const canConfirm = $derived(confirmName === name);
 
 	$effect(() => {
-		if (open) {
-			confirmName = '';
-			error = null;
-		}
+		if (open) confirmName = '';
 	});
 
 	async function requestResourceDeletion(): Promise<void> {
-		const response = await fetch(
+		const response = await fetchFromCluster(
+			clusterId,
 			`/api/v1/flux/${encodeURIComponent(resourceType)}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
 			{
 				method: 'DELETE',
@@ -47,14 +54,14 @@
 		if (!canConfirm || isDeleting) return;
 
 		isDeleting = true;
-		error = null;
 
 		try {
 			await requestResourceDeletion();
 			open = false;
 			await goto(`/resources/${encodeURIComponent(resourceType)}`);
 		} catch (err) {
-			error = (err as Error).message;
+			// Not in the dialog: it closes when the page changes to another cluster.
+			toast.error(`Failed to delete ${name}`, { description: (err as Error).message });
 		} finally {
 			isDeleting = false;
 		}
@@ -92,9 +99,6 @@
 				onkeydown={(e) => e.key === 'Enter' && canConfirm && handleDelete()}
 				class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 disabled:cursor-not-allowed disabled:opacity-50"
 			/>
-			{#if error}
-				<p role="alert" class="mt-2 text-sm text-red-600">{error}</p>
-			{/if}
 		</div>
 
 		<AlertDialog.Footer>

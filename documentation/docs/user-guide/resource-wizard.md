@@ -57,7 +57,7 @@ Gyre handles complex Kubernetes structures:
 
 ### Progress Is Not Saved
 
-The wizard does not save drafts. Navigating away or refreshing the page discards the form and YAML; copy the YAML first if you need to keep it.
+The wizard does not save drafts. Navigating away or refreshing the page discards the form and YAML; copy the YAML first if you need to keep it. If you select another cluster after you filled something in, the form stays and asks which of the two it is for.
 
 ## Common Configurations
 

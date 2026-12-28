@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* eslint-disable @typescript-eslint/no-unused-vars */
+	import { toast } from 'svelte-sonner';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { IN_CLUSTER_ID, type ClusterOption } from '#lib/clusters/identity.js';
 	import { clusterStore } from '#lib/stores/cluster.svelte.js';
@@ -31,6 +32,8 @@
 		selectingClusterId = clusterId;
 		try {
 			await clusterStore.setCluster(clusterId);
+		} catch (error) {
+			toast.error((error as Error).message);
 		} finally {
 			selectingClusterId = null;
 		}

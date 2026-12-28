@@ -2,7 +2,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Loader2, Pause, Pencil, Play, RefreshCw, Trash2 } from '@lucide/svelte';
 	import type { ResourceIdentifier } from '#lib/utils/resource-references.js';
-	import type { ActionFeedbackTone, ReconcileOptions, ResourceAction } from './action-feedback';
+	import type { ReconcileOptions, ResourceAction } from './action-feedback';
 	import ReconcileMenu from './ReconcileMenu.svelte';
 	import ResourceActionPermission from './ResourceActionPermission.svelte';
 
@@ -10,7 +10,6 @@
 		canWrite,
 		isLoading,
 		isSuspended,
-		feedback,
 		source,
 		isHelmRelease,
 		onAction,
@@ -22,7 +21,6 @@
 		canWrite: boolean;
 		isLoading: boolean;
 		isSuspended: boolean;
-		feedback: { tone: ActionFeedbackTone; message: string } | null;
 		source?: ResourceIdentifier;
 		isHelmRelease: boolean;
 		onAction: (action: ResourceAction, options?: ReconcileOptions) => void;
@@ -36,18 +34,6 @@
 </script>
 
 <div class="flex items-center gap-2">
-	{#if feedback}
-		<span
-			role="alert"
-			aria-live="assertive"
-			class="animate-in fade-in slide-in-from-right-2 text-sm {feedback.tone === 'warning'
-				? 'text-amber-600'
-				: 'text-red-600'}"
-		>
-			{feedback.message}
-		</span>
-	{/if}
-
 	{#snippet primaryActions()}
 	<ResourceActionPermission {canWrite} action="edit">
 		<Button

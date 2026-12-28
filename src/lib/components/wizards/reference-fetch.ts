@@ -1,4 +1,5 @@
 import { resolveResourceRouteType } from '#lib/config/resources.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 import { fetchWithRetry } from '#lib/utils/fetch.js';
 import { logger } from '#lib/utils/logger.js';
 
@@ -52,6 +53,7 @@ function buildOptionLabel(
 }
 
 async function fetchKindResources(
+	clusterId: string,
 	kind: string,
 	includeKindInLabel: boolean,
 	signal: AbortSignal
@@ -59,7 +61,12 @@ async function fetchKindResources(
 	const routeType = resolveResourceRouteType(kind);
 	if (!routeType) throw new Error(`Unknown reference type: ${kind}`);
 
-	const response = await fetchWithRetry(`/api/v1/flux/${routeType}`, { signal }, { maxRetries: 0 });
+	const response = await fetchFromCluster(
+		clusterId,
+		`/api/v1/flux/${routeType}`,
+		{ signal },
+		(input, init) => fetchWithRetry(input, init, { maxRetries: 0 })
+	);
 	if (!response.ok) {
 		const errorBody = await response.text();
 		throw new Error(
@@ -86,6 +93,7 @@ async function fetchKindResources(
 }
 
 export async function fetchReferenceResources(
+	clusterId: string,
 	referenceTypes: string[],
 	existingResources: ReferenceOption[],
 	signal: AbortSignal
@@ -102,7 +110,7 @@ export async function fetchReferenceResources(
 		.filter((kind) => kind !== '*')
 		.map((kind) => ({
 			kind,
-			promise: fetchKindResources(kind, includeKindInLabel, signal)
+			promise: fetchKindResources(clusterId, kind, includeKindInLabel, signal)
 		}));
 	const results = await Promise.allSettled(fetchTargets.map((target) => target.promise));
 	const freshResourcesByKind = new Map<string, ReferenceOption[]>();

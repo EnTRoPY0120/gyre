@@ -1,3 +1,5 @@
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
+
 export interface CreatedResource {
 	metadata?: { namespace?: string; name?: string };
 }
@@ -16,16 +18,22 @@ export function getWizardResourceRedirect(plural: string, resource: CreatedResou
 
 /** Create a resource from the wizard manifest and normalize API failures. */
 export async function createResourceFromWizard(
+	clusterId: string,
 	plural: string,
 	manifest: Record<string, unknown>,
 	csrfToken: string,
-	fetcher: typeof fetch = fetch
+	fetcher?: typeof fetch
 ): Promise<CreatedResource> {
-	const response = await fetcher(`/api/v1/flux/${plural}`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-		body: JSON.stringify(manifest)
-	});
+	const response = await fetchFromCluster(
+		clusterId,
+		`/api/v1/flux/${plural}`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+			body: JSON.stringify(manifest)
+		},
+		fetcher
+	);
 
 	if (!response.ok) {
 		const data = (await response.json().catch(() => null)) as { message?: unknown } | null;

@@ -1,11 +1,12 @@
 import { flushSync, mount, tick, unmount } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ logError: vi.fn() }));
 
 vi.mock('$app/env', () => ({ browser: false, dev: false }));
 vi.mock('$app/env/public', () => ({ PUBLIC_LOG_LEVEL: undefined }));
-vi.mock('$app/navigation', () => ({ goto: async () => {} }));
+vi.mock('$app/navigation', () => ({ goto: async () => {}, invalidateAll: vi.fn() }));
 vi.mock('../lib/utils/logger.js', () => ({
 	logger: { error: mocks.logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() }
 }));
@@ -13,6 +14,7 @@ vi.mock('../lib/components/editors/YamlEditor.svelte', async () => ({
 	default: (await import('./fixtures/components/EditorStub.svelte')).default
 }));
 import ResourceWizard from '../lib/components/wizards/ResourceWizard.svelte';
+import { clusterStore } from '../lib/stores/cluster.svelte.js';
 import { templates, type ResourceTemplate } from '../lib/templates/index.js';
 import { MANIFEST_YAML_OPTIONS } from '../lib/utils/manifest-yaml.js';
 import { parse } from 'yaml';
@@ -28,17 +30,34 @@ afterEach(() => {
 
 function renderWizard(template: ResourceTemplate, items: unknown[] = []) {
 	const posted: Array<Record<string, unknown>> = [];
+	const clusters: Array<string | null> = [];
+	const selected = new SvelteMap([['id', clusterStore.current]]);
 	vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
 		if (init?.method !== 'POST') return Response.json({ items });
 		posted.push(JSON.parse(String(init.body)));
+		clusters.push(new Headers(init.headers).get('X-Gyre-Cluster'));
 		return Response.json({});
 	});
 	const target = document.createElement('div');
 	document.body.append(target);
 	mounted.push(
-		mount(ResourceWizard, { target, props: { template, defaultNamespace: 'flux-system' } })
+		mount(ResourceWizard, {
+			target,
+			props: {
+				template,
+				get clusterId() {
+					return selected.get('id')!;
+				},
+				defaultNamespace: 'flux-system'
+			}
+		})
 	);
-	return { target, posted };
+	const selectCluster = (id: string) => {
+		clusterStore.setCurrent(id);
+		selected.set('id', id);
+		flushSync();
+	};
+	return { target, posted, clusters, selectCluster };
 }
 
 const editor = '[data-testid="editor"]';
@@ -161,6 +180,30 @@ describe('ResourceWizard', () => {
 			}
 		});
 		expect(emptyPaths(posted[0])).toEqual([]);
+	});
+
+	test('creates in the cluster it was filled in for, or in another one after a click', async () => {
+		const template = templates.find(({ kind }) => kind === 'GitRepository')!;
+		const { target, posted, clusters, selectCluster } = renderWizard(template);
+		await tick();
+		const { press, change } = getControls(target);
+		// Nothing is filled in yet, so this needs no question.
+		selectCluster('staging');
+		expect(target.textContent).not.toContain('You filled in this form');
+		change('#field-name', () => 'my-source');
+
+		selectCluster('production');
+		expect(target.textContent).toContain('You filled in this form for staging');
+		press('Create GitRepository');
+		await tick();
+		expect(posted).toHaveLength(0);
+
+		press('Use production instead');
+		press('Create GitRepository');
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0]).toMatchObject({ metadata: { name: 'my-source' } });
+		expect(clusters).toEqual(['production']);
+		selectCluster('in-cluster');
 	});
 
 	test('keeps what was typed as YAML when the form is used in between', async () => {
