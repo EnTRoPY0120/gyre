@@ -34,7 +34,7 @@
 	{/if}
 
 	<div
-		class="group relative flex-1 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 transition-all focus-within:border-zinc-700"
+		class="group relative flex-1 overflow-hidden rounded-xl border border-border bg-sidebar transition-all focus-within:border-zinc-400 dark:focus-within:border-zinc-700"
 	>
 		<!-- Copy button positioned inside the editor -->
 		{#if onCopy}
@@ -45,10 +45,10 @@
 					variant="secondary"
 					size="sm"
 					onclick={onCopy}
-					class="h-7 gap-1.5 border border-zinc-700 bg-zinc-800/80 px-2.5 text-[11px] font-medium text-zinc-200 backdrop-blur-sm hover:bg-zinc-700 hover:text-white"
+					class="h-7 gap-1.5 border border-border px-2.5 text-[11px] font-medium backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-800/80 dark:text-zinc-200 dark:hover:bg-zinc-700 dark:hover:text-white"
 				>
 					{#if copySuccess}
-						<Check size={12} class="text-green-400" />
+						<Check size={12} class="text-green-600 dark:text-green-400" />
 						<span>Copied</span>
 					{:else}
 						<Copy size={12} />
@@ -75,13 +75,13 @@
 		<div
 			class="animate-in fade-in slide-in-from-top-1 mt-2 flex flex-col gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs duration-200"
 		>
-			<div class="flex items-center gap-2 font-semibold text-red-400">
+			<div class="flex items-center gap-2 font-semibold text-red-700 dark:text-red-400">
 				<div class="flex size-4 items-center justify-center rounded-full bg-red-500/20 text-[10px]">
 					!
 				</div>
 				<span>Syntax Error</span>
 			</div>
-			<pre class="overflow-x-auto font-mono leading-relaxed text-red-300/90">{error.replace(
+			<pre class="overflow-x-auto font-mono leading-relaxed text-red-700 dark:text-red-300/90">{error.replace(
 					'YAML Syntax Error: ',
 					''
 				)}</pre>

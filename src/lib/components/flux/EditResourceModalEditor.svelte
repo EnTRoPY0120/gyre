@@ -14,7 +14,7 @@
 </script>
 
 <div class="flex-1 overflow-hidden p-4 md:p-6">
-	<div class="h-full overflow-hidden rounded-lg border border-zinc-800 bg-zinc-950">
+	<div class="h-full overflow-hidden rounded-lg border border-border bg-sidebar">
 		<MonacoEditor
 			bind:value
 			language="yaml"
