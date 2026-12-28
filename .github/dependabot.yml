@@ -5,27 +5,36 @@
 
 version: 2
 updates:
+  # Also covers /documentation, which is a member of the root pnpm workspace. An entry for
+  # that folder fails or opens pull requests without the lockfile.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
       interval: 'weekly'
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 15
+    ignore:
+      # The app is on TypeScript 6 and the documentation on 7. Dependabot sets both to one
+      # version, and the type check of the app is not set up for 7. Remove this when the
+      # app is on 7 as well.
+      - dependency-name: 'typescript'
     groups:
       vitest:
         patterns:
           - 'vitest'
           - '@vitest/*'
+      # The documentation build fails unless @docusaurus packages have the same version,
+      # and react and react-dom as well.
+      docusaurus:
+        patterns:
+          - '@docusaurus/*'
+      react:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
     labels:
       - 'dependencies'
-
-  - package-ecosystem: 'npm'
-    directory: '/documentation'
-    schedule:
-      interval: 'weekly'
-    open-pull-requests-limit: 5
-    labels:
-      - 'dependencies'
-      - 'documentation'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
