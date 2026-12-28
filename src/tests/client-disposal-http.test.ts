@@ -24,6 +24,7 @@ import {
 	gracefulShutdown
 } from '../lib/server/kubernetes/client-pool.js';
 import { runClusterHealthChecks } from '../lib/server/clusters/health-checks.js';
+import { subscribe } from '../lib/server/events.js';
 
 const servers: http.Server[] = [];
 const clients: object[] = [];
@@ -165,6 +166,14 @@ test('retirement closes an active connection when its request times out', async 
 	await vi.waitFor(() => expect(sockets.size).toBe(1));
 	disposeKubernetesClient(api);
 	await rejected;
+	await vi.waitFor(() => expect(sockets.size).toBe(0));
+});
+
+test('a poll that gets no answer ends when the last subscriber leaves', async () => {
+	provider.config = await serve(false, () => {});
+	const unsubscribe = subscribe(() => {}, 'a');
+	await vi.waitFor(() => expect(sockets.size).toBe(1));
+	unsubscribe();
 	await vi.waitFor(() => expect(sockets.size).toBe(0));
 });
 

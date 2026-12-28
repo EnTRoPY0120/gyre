@@ -3,6 +3,7 @@ import type { FluxResource, FluxResourceList } from './types.js';
 import { getCustomObjectsApi } from '../client-pool.js';
 import type { ReqCache } from '../kubeconfig-provider.js';
 import { handleK8sError } from '../error-handler.js';
+import { OPERATION_TIMEOUTS, requestTimeout } from '../timeouts.js';
 import { paginateResources, shouldUseNativePaging, type ListOptions } from './listing-helpers.js';
 export type { ListOptions } from './listing-helpers.js';
 
@@ -44,12 +45,15 @@ export async function listFluxResources(
 		const nativeLimit = options?.limit;
 		const useNativePaging = shouldUseNativePaging(options);
 
-		const response = await api.listClusterCustomObject({
-			group: resourceDef.group,
-			version: resourceDef.version,
-			plural: resourceDef.plural,
-			...(useNativePaging && nativeLimit !== undefined ? { limit: nativeLimit } : {})
-		});
+		const response = await api.listClusterCustomObject(
+			{
+				group: resourceDef.group,
+				version: resourceDef.version,
+				plural: resourceDef.plural,
+				...(useNativePaging && nativeLimit !== undefined ? { limit: nativeLimit } : {})
+			},
+			...(options?.signal ? [requestTimeout(OPERATION_TIMEOUTS.list, options.signal)] : [])
+		);
 
 		const list = response as unknown as FluxResourceList;
 		const items = list.items ?? [];
@@ -79,6 +83,8 @@ export async function listFluxResources(
 			}
 		};
 	} catch (error) {
+		// The caller ended the request, so there is no error to log.
+		if (options?.signal?.aborted) throw error;
 		throw handleK8sError(error, `list ${resourceType}`);
 	}
 }

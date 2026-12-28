@@ -16,6 +16,7 @@ const UNAVAILABLE_RESOURCE_COOLDOWN_MS = 60_000;
 
 export async function poll(context: ClusterContext) {
 	if (!context.isActive) return;
+	context.stop = new AbortController();
 
 	let resolvePoll: () => void = () => {};
 	const promise = new Promise<void>((resolve) => {
@@ -58,7 +59,9 @@ async function pollResourceType(
 		// Pass clusterId to listFluxResources to get resources from the correct cluster
 		const resourceList = await listFluxResources(
 			resourceType,
-			context.clusterId === IN_CLUSTER_ID ? undefined : context.clusterId
+			context.clusterId === IN_CLUSTER_ID ? undefined : context.clusterId,
+			undefined,
+			{ signal: context.stop.signal }
 		);
 
 		if (!context.isActive) return false;
@@ -76,6 +79,7 @@ async function pollResourceType(
 
 		resourcePollsTotal.labels(context.clusterId, resourceType, 'success').inc();
 	} catch (err) {
+		if (!context.isActive) return false;
 		resourcePollsTotal.labels(context.clusterId, resourceType, 'error').inc();
 		const status = err instanceof Error ? getKubernetesErrorDetails(err).status : undefined;
 		if (context.isActive && (status === 403 || status === 404)) {
