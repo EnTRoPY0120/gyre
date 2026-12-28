@@ -10,53 +10,50 @@ import {
 
 const smokeHarnessUrl = pathToFileURL(join(process.cwd(), 'scripts', 'smoke-image.mjs')).href;
 
+const EVENTS = '/api/v1/events';
+const WORKER = '/_app/immutable/workers/editor.worker-1.js';
+
 test.each([
+	['route data replaced by a newer navigation', '/admin/clusters/__data.json?x=1', {}, true],
 	[
-		'SvelteKit route-data fetch canceled by a newer navigation',
-		'http://127.0.0.1:4317/admin/clusters/__data.json?x-sveltekit-invalidated=1',
-		'fetch',
-		'net::ERR_ABORTED',
-		true
-	],
-	[
-		'API request canceled during navigation',
-		'http://127.0.0.1:4317/api/v1/events',
-		'fetch',
-		'net::ERR_ABORTED',
+		'route data the server refused',
+		'/__data.json',
+		{ error: 'net::ERR_CONNECTION_REFUSED' },
 		false
 	],
-	[
-		'asset request canceled during navigation',
-		'http://127.0.0.1:4317/_app/immutable/entry/start.js',
-		'script',
-		'net::ERR_ABORTED',
-		false
-	],
-	[
-		'SvelteKit route-data fetch refused by the application endpoint',
-		'http://127.0.0.1:4317/admin/clusters/__data.json',
-		'fetch',
-		'net::ERR_CONNECTION_REFUSED',
-		false
-	],
-	[
-		'cross-origin SvelteKit-looking route-data fetch',
-		'https://example.invalid/admin/clusters/__data.json',
-		'fetch',
-		'net::ERR_ABORTED',
-		false
-	]
+	['route data of another origin', 'https://example.invalid/__data.json', {}, false],
+	['API read while the page stays', EVENTS, {}, false],
+	['API read when the page is left', EVENTS, { leaving: true }, true],
+	['event stream when the page is left', EVENTS, { leaving: true, type: 'eventsource' }, true],
+	['event stream while the page stays', EVENTS, { type: 'eventsource' }, false],
+	['API write when the page is left', EVENTS, { leaving: true, method: 'POST' }, false],
+	['API read that failed', EVENTS, { leaving: true, error: 'net::ERR_EMPTY_RESPONSE' }, false],
+	['Monaco worker when the page is left', WORKER, { leaving: true, type: 'script' }, true],
+	['Monaco worker while the page stays', WORKER, { type: 'script' }, false],
+	['app chunk', '/_app/immutable/entry/start.js', { leaving: true, type: 'script' }, false]
 ])(
 	'smoke request failure handling for %s',
-	async (_description, url, resourceType, errorText, expected) => {
-		const { isExpectedSvelteKitDataCancellation } = await import(smokeHarnessUrl);
+	async (
+		_description,
+		url,
+		{
+			leaving = false,
+			type = 'fetch',
+			method = 'GET',
+			error = 'net::ERR_ABORTED'
+		}: { leaving?: boolean; type?: string; method?: string; error?: string },
+		expected
+	) => {
+		const { isExpectedCancellation } = await import(smokeHarnessUrl);
+		const baseUrl = 'http://127.0.0.1:4317';
 		const request = {
-			url: () => url,
-			resourceType: () => resourceType,
-			failure: () => ({ errorText })
+			url: () => new URL(url, baseUrl).href,
+			method: () => method,
+			resourceType: () => type,
+			failure: () => ({ errorText: error })
 		};
 
-		expect(isExpectedSvelteKitDataCancellation(request, 'http://127.0.0.1:4317')).toBe(expected);
+		expect(isExpectedCancellation(request, baseUrl, leaving)).toBe(expected);
 	}
 );
 
