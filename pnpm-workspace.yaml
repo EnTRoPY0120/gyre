@@ -4,7 +4,6 @@ packages:
 injectWorkspacePackages: true
 overrides:
   serialize-javascript: 7.0.5
-  devalue: 5.9.3
   dompurify: 3.5.0
   webpack-dev-server: 5.2.6
   ws: 8.23.0

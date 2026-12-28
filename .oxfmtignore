@@ -20,6 +20,9 @@ node_modules
 # Helm charts (contains Go template syntax that oxfmt can't parse)
 charts/**
 
+# Svelte components (oxfmt formats them since 0.84; not adopted yet)
+*.svelte
+
 # Documentation build
 documentation/build/**
 documentation/.docusaurus/**

@@ -186,25 +186,50 @@ function isExpectedBrowserConsoleError(text) {
 }
 
 /**
- * A newer SvelteKit navigation may supersede an in-flight route-data fetch.
- * Only that exact same-origin request cancellation is expected during smoke navigation.
- * @param {{url: () => string, resourceType: () => string, failure: () => {errorText: string} | null}} request
+ * Cancelled GET requests that are no fault of the application:
+ * - SvelteKit drops a route-data fetch when a newer navigation replaces it.
+ * - Leaving the page drops what it still had open: API reads, the event stream, and the script of
+ *   a Monaco worker that was stopped before it had loaded. Playwright reports these since 1.65.
+ * @param {{url: () => string, method: () => string, resourceType: () => string, failure: () => {errorText: string} | null}} request
  * @param {string} baseUrl
+ * @param {boolean} leavingPage
  * @returns {boolean}
  */
-export function isExpectedSvelteKitDataCancellation(request, baseUrl) {
-	if (request.resourceType() !== 'fetch' || request.failure()?.errorText !== 'net::ERR_ABORTED') {
+export function isExpectedCancellation(request, baseUrl, leavingPage) {
+	if (request.method() !== 'GET' || request.failure()?.errorText !== 'net::ERR_ABORTED') {
 		return false;
 	}
 
 	try {
-		const requestUrl = new URL(request.url());
-		return (
-			requestUrl.origin === new URL(baseUrl).origin && requestUrl.pathname.endsWith('/__data.json')
-		);
+		const { origin, pathname } = new URL(request.url());
+		if (origin !== new URL(baseUrl).origin) return false;
+
+		const type = request.resourceType();
+		if (type === 'fetch' && pathname.endsWith('/__data.json')) return true;
+		if (!leavingPage) return false;
+		if (type === 'script') return pathname.startsWith('/_app/immutable/workers/');
+		return ['fetch', 'eventsource'].includes(type) && pathname.startsWith('/api/');
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * Tells whether another document is replacing the page. Playwright reports the requests that the old
+ * document still had open just before the new one arrives. This ends with `domcontentloaded`, because
+ * history.replaceState() in the old document and child frames cause `framenavigated` as well.
+ * @param {import('playwright').Page} page
+ * @returns {() => boolean}
+ */
+function trackPageExit(page) {
+	let leaving = false;
+	page.on('request', (request) => {
+		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) leaving = true;
+	});
+	page.on('domcontentloaded', () => {
+		leaving = false;
+	});
+	return () => leaving;
 }
 
 async function waitFor(check, message, timeout = timeoutMs) {
@@ -326,6 +351,7 @@ async function runtimeAndBrowser(image, platform) {
 	browser = await chromium.launch({ headless: true });
 	const context = await browser.newContext();
 	const page = await context.newPage();
+	const isLeavingPage = trackPageExit(page);
 	const browserErrors = [];
 	const productionAssetResponses = [];
 	const loginStatuses = [];
@@ -343,7 +369,8 @@ async function runtimeAndBrowser(image, platform) {
 	page.on('requestfailed', (request) => {
 		const requestUrl = new URL(request.url());
 		if (
-			(requestUrl.origin === baseUrl && !isExpectedSvelteKitDataCancellation(request, baseUrl)) ||
+			(requestUrl.origin === baseUrl &&
+				!isExpectedCancellation(request, baseUrl, isLeavingPage())) ||
 			(requestUrl.origin !== baseUrl && requestUrl.pathname.startsWith('/_app/'))
 		) {
 			browserErrors.push(`${request.method()} ${request.url()} failed`);
@@ -994,6 +1021,7 @@ async function clusterAndFlux(image, platform) {
 	browser = await chromium.launch({ headless: true });
 	const context = await browser.newContext();
 	const page = await context.newPage();
+	const isLeavingPage = trackPageExit(page);
 	const browserErrors = [];
 	const pendingBrowserRequests = new Set();
 	let lastBrowserRequestActivityAt = Date.now();
@@ -1048,7 +1076,7 @@ async function clusterAndFlux(image, platform) {
 	page.on('requestfailed', (request) => {
 		if (
 			new URL(request.url()).origin === baseUrl &&
-			!isExpectedSvelteKitDataCancellation(request, baseUrl)
+			!isExpectedCancellation(request, baseUrl, isLeavingPage())
 		)
 			browserErrors.push(
 				`${request.method()} ${redact(request.url())} failed (${request.resourceType()}, ${redact(request.failure()?.errorText ?? 'unknown error')}; page ${redact(page.url())})`
