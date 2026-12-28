@@ -9,7 +9,7 @@ export function getClusterHeader(clusterId: string): Record<string, string> {
 }
 
 export const CLUSTER_CHANGED_MESSAGE =
-	'The selected cluster was changed in the meantime. Reload the page, select the right cluster and try again.';
+	'Refused, because another cluster was selected in the meantime. Select the right one again, here or in another tab, and retry.';
 
 export type ClusterId = string;
 

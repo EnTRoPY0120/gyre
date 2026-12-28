@@ -1,6 +1,6 @@
-import { getClusterHeader } from '#lib/clusters/identity.js';
 import { eventsStore } from '#lib/stores/events.svelte.js';
 import type { ResourceEvent } from '#lib/stores/events/types.js';
+import { fetchFromCluster } from './cluster-fetch.js';
 
 /** One poll can report a change to every resource; one reload covers them all. */
 const GROUP_MS = 300;
@@ -16,14 +16,10 @@ const RETRY_MS = 30_000;
  */
 const PAGE_LOAD_MS = 20_000;
 
-/**
- * Ask Gyre itself, not the browser's cache, and do not wait forever. `clusterId` is the cluster that
- * the page was loaded from: another tab can have selected another one since.
- */
+/** Ask Gyre itself, not the browser's cache, and do not wait forever. */
 export function fetchFresh(url: string, clusterId: string): Promise<Response> {
-	return fetch(url, {
+	return fetchFromCluster(clusterId, url, {
 		cache: 'no-store',
-		headers: getClusterHeader(clusterId),
 		signal: AbortSignal.timeout(30_000)
 	});
 }

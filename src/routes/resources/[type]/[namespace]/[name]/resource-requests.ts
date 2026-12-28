@@ -1,6 +1,7 @@
 import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 import type { UsedByResponse } from '#lib/utils/resource-references.js';
 import type { K8sEvent, ReconciliationEntry } from '#lib/types/resource.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 
 export interface ResourceEventsResponse {
 	events: K8sEvent[];
@@ -35,7 +36,7 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
 		if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string') {
 			return body.message;
 		}
-	} else {
+	} else if (contentType.includes('text/plain')) {
 		const body = await response.text().catch(() => '');
 		if (body) return body;
 	}
@@ -56,7 +57,8 @@ export async function loadResourceEvents(
 	try {
 		const response = await fetcher(url, { signal });
 		if (!response.ok) {
-			return { error: { message: `Failed to fetch events: ${response.statusText}` } };
+			const fallback = `Failed to fetch events: ${response.statusText}`;
+			return { error: { message: await readErrorMessage(response, fallback) } };
 		}
 
 		const body = (await response.json()) as { events?: K8sEvent[] };
@@ -100,7 +102,8 @@ export async function loadResourceHistory(
 	try {
 		const response = await fetcher(url, { signal });
 		if (!response.ok) {
-			return { error: { message: `Failed to fetch history: ${response.statusText}` } };
+			const fallback = `Failed to fetch history: ${response.statusText}`;
+			return { error: { message: await readErrorMessage(response, fallback) } };
 		}
 
 		const body = (await response.json()) as { timeline?: ReconciliationEntry[] };
@@ -187,17 +190,23 @@ export async function loadUsedBy(
 
 /** Start a rollback and normalize endpoint failures for the resource detail page. */
 export async function requestResourceRollback(
+	clusterId: string,
 	url: string,
 	request: ResourceRollbackRequest,
 	csrfToken: string,
-	fetcher: typeof fetch = fetch
+	fetcher?: typeof fetch
 ): Promise<void> {
-	const response = await fetcher(url, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-		// The API refuses null, and Alerts, Providers and others have no revision.
-		body: JSON.stringify({ ...request, revision: request.revision ?? undefined })
-	});
+	const response = await fetchFromCluster(
+		clusterId,
+		url,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+			// The API refuses null, and Alerts, Providers and others have no revision.
+			body: JSON.stringify({ ...request, revision: request.revision ?? undefined })
+		},
+		fetcher
+	);
 
 	if (!response.ok) {
 		throw new Error(await readErrorMessage(response, 'Rollback failed'));

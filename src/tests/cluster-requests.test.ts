@@ -16,7 +16,8 @@ describe('requestClusterSwitch', () => {
 		expect(fetcher).toHaveBeenCalledWith('/api/v1/user/cluster', {
 			method: 'PUT',
 			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-token' },
-			body: JSON.stringify({ clusterId: 'cluster-a' })
+			body: JSON.stringify({ clusterId: 'cluster-a' }),
+			signal: expect.any(AbortSignal)
 		});
 	});
 

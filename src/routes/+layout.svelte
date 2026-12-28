@@ -1,6 +1,6 @@
 <script lang="ts">
 	import './layout.css';
-	import { IN_CLUSTER_ID, type ClusterOption } from '#lib/clusters/identity.js';
+	import { IN_CLUSTER_ID, normalizeClusterId, type ClusterOption } from '#lib/clusters/identity.js';
 	import AppSidebar from '#lib/components/layout/AppSidebar.svelte';
 	import AppHeader from '#lib/components/layout/AppHeader.svelte';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
@@ -12,7 +12,7 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Toaster } from 'svelte-sonner';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 
 	interface Props {
 		children: import('svelte').Snippet;
@@ -71,6 +71,14 @@
 				preferences.setNotifications(notificationPreferences),
 			setStorageScope: (scope) => eventsStore.setStorageScope(scope)
 		});
+	});
+
+	// After another tab selected a cluster, the next page comes from that one, but this layout does not.
+	$effect(() => {
+		const pageClusterId = page.data.clusterId;
+		if (pageClusterId && pageClusterId !== normalizeClusterId(data.health.currentClusterId)) {
+			untrack(() => void clusterStore.follow());
+		}
 	});
 
 	// Connect to SSE on authenticated app pages when the cluster is connected

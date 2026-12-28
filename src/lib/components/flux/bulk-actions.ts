@@ -1,6 +1,6 @@
-import { getClusterHeader } from '#lib/clusters/identity.js';
 import { MAX_BATCH_SIZE } from '#lib/config/limits.js';
 import type { FluxResource } from '#lib/types/flux.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 import { logger } from '#lib/utils/logger.js';
 
 export type BatchAction = 'suspend' | 'resume' | 'reconcile' | 'delete';
@@ -58,17 +58,18 @@ export interface BatchRunOptions {
 async function sendBatchRequest(
 	action: BatchAction,
 	resources: BatchResourceItem[],
-	{ clusterId, csrfToken, fetcher = fetch }: BatchRunOptions
+	{ clusterId, csrfToken, fetcher }: BatchRunOptions
 ): Promise<BatchOperationResult[]> {
-	const response = await fetcher(`/api/v1/flux/batch/${action}`, {
-		method: 'POST',
-		headers: {
-			'Content-Type': 'application/json',
-			'X-CSRF-Token': csrfToken,
-			...getClusterHeader(clusterId)
+	const response = await fetchFromCluster(
+		clusterId,
+		`/api/v1/flux/batch/${action}`,
+		{
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+			body: JSON.stringify({ resources })
 		},
-		body: JSON.stringify({ resources })
-	});
+		fetcher
+	);
 
 	const body = (await response.json().catch(() => null)) as {
 		message?: unknown;

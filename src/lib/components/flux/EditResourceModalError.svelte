@@ -10,7 +10,7 @@
 	>
 		<div class="flex items-center gap-2 font-semibold text-red-400">
 			<AlertTriangle size={14} />
-			<span>Validation Error</span>
+			<span>Not saved</span>
 		</div>
 		<pre class="overflow-x-auto font-mono leading-relaxed whitespace-pre-wrap text-red-300/90">{error}</pre>
 	</div>

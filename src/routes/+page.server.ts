@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { IN_CLUSTER_ID } from '#lib/clusters/identity.js';
+import { IN_CLUSTER_ID, normalizeClusterId } from '#lib/clusters/identity.js';
 import { resourceGroups } from '#lib/config/resources.js';
 import { getAdminReadinessSummary } from '#lib/server/admin-readiness.js';
 import { DASHBOARD_CACHE_TTL_MS } from '#lib/server/config/constants.js';
@@ -147,6 +147,7 @@ export const load: PageServerLoad = async ({ locals, parent, setHeaders }) => {
 	}
 
 	return {
+		clusterId: normalizeClusterId(requestedCluster),
 		health: parentData.health,
 		adminReadiness,
 		streamed: {

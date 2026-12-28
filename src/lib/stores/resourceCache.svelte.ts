@@ -74,8 +74,13 @@ class ResourceCacheStore {
 			: `${clusterId}:${normalizedType}`;
 	}
 
-	private getCachedResourceEntry(type: string, namespace: string, name: string) {
-		return this.resourceCache[this.getResourceKey(type, namespace, name)] ?? null;
+	private getCachedResourceEntry(
+		type: string,
+		namespace: string,
+		name: string,
+		clusterId?: string
+	) {
+		return this.resourceCache[this.getResourceKey(type, namespace, name, clusterId)] ?? null;
 	}
 
 	private getCachedListEntry(type: string, namespace?: string) {
@@ -103,8 +108,13 @@ class ResourceCacheStore {
 		}
 	}
 
-	getResource(type: string, namespace: string, name: string): FluxResource | null {
-		const entry = this.getCachedResourceEntry(type, namespace, name);
+	getResource(
+		type: string,
+		namespace: string,
+		name: string,
+		clusterId?: string
+	): FluxResource | null {
+		const entry = this.getCachedResourceEntry(type, namespace, name, clusterId);
 
 		if (entry && Date.now() - entry.timestamp < this.ttl) {
 			return entry.data;
@@ -113,9 +123,15 @@ class ResourceCacheStore {
 		return null;
 	}
 
-	setResource(type: string, namespace: string, name: string, resource: FluxResource) {
+	setResource(
+		type: string,
+		namespace: string,
+		name: string,
+		resource: FluxResource,
+		clusterId?: string
+	) {
 		untrack(() => {
-			const key = this.getResourceKey(type, namespace, name);
+			const key = this.getResourceKey(type, namespace, name, clusterId);
 			const now = Date.now();
 			this.resourceCache[key] = { data: resource, timestamp: now, lastAccess: now };
 

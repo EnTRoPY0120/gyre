@@ -8,6 +8,7 @@ import type {
 vi.mock('$app/env', () => ({ dev: false }));
 vi.mock('$app/env/public', () => ({ PUBLIC_LOG_LEVEL: undefined }));
 
+const { clusterStore } = await import('../lib/stores/cluster.svelte.js');
 const { buildRetryPayload, partitionBatchOperationResult, runBatchOperation } =
 	await import('../lib/components/flux/bulk-actions.js');
 
@@ -192,6 +193,7 @@ test('runs a large selection in parts and keeps a refused part for a retry', asy
 		});
 	});
 
+	clusterStore.setCurrent('prod/ü');
 	const onProgress = vi.fn();
 	const response = await runBatchOperation('suspend', selection, {
 		clusterId: 'prod/ü',

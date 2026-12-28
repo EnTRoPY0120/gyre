@@ -1,15 +1,13 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
+	import { toast } from 'svelte-sonner';
 	import ConfirmDialog from '#lib/components/flux/ConfirmDialog.svelte';
 	import EditResourceModal from '#lib/components/flux/EditResourceModal.svelte';
 	import DeleteResourceModal from '#lib/components/flux/DeleteResourceModal.svelte';
-	import {
-		type ActionFeedbackTone,
-		type ReconcileOptions,
-		type ResourceAction
-	} from './action-feedback';
+	import type { ReconcileOptions, ResourceAction } from './action-feedback';
 	import type { FluxResource } from '#lib/types/flux.js';
+	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { resourceCache } from '#lib/stores/resourceCache.svelte.js';
 	import { sanitizeResource } from '#lib/utils/kubernetes.js';
 	import { getSourceReference } from '#lib/utils/resource-references.js';
@@ -21,19 +19,20 @@
 
 	let {
 		resource,
+		clusterId,
 		type,
 		namespace,
 		name
 	}: {
 		resource: FluxResource;
+		/** The cluster that the resource was loaded from. */
+		clusterId: string;
 		type: string;
 		namespace: string;
 		name: string;
 	} = $props();
 
 	let isLoading = $state(false);
-	let feedback = $state<{ tone: ActionFeedbackTone; message: string } | null>(null);
-	let feedbackTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
 	let retryTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
 	let showSuspendDialog = $state(false);
 	let showForceDialog = $state(false);
@@ -55,12 +54,20 @@
 	const isSuspended = $derived(resource.spec?.suspend === true);
 	const source = $derived(getSourceReference(resource));
 
+	// The property notifies at every load of the page, this only when the cluster is another one.
+	const shownClusterId = $derived(clusterId);
+
+	// What was opened for one cluster must not act on the resource with this name in another. The
+	// editor is not here: it remembers its cluster, so that its text can stay.
+	$effect(() => {
+		void shownClusterId;
+		showSuspendDialog = false;
+		showForceDialog = false;
+		showDeleteModal = false;
+	});
+
 	$effect(() => {
 		return () => {
-			if (feedbackTimeout) {
-				clearTimeout(feedbackTimeout);
-				feedbackTimeout = null;
-			}
 			if (retryTimeout) {
 				clearTimeout(retryTimeout);
 				retryTimeout = null;
@@ -68,30 +75,13 @@
 		};
 	});
 
-	function showTimedFeedback(tone: ActionFeedbackTone, message: string) {
-		const nextFeedback = { tone, message };
-		feedback = nextFeedback;
-
-		if (feedbackTimeout) {
-			clearTimeout(feedbackTimeout);
-		}
-
-		feedbackTimeout = setTimeout(() => {
-			if (feedback === nextFeedback) {
-				feedback = null;
-			}
-			feedbackTimeout = null;
-		}, 5000);
-	}
-
 	async function handleAction(action: ResourceAction, options?: ReconcileOptions) {
 		if (!canWrite) return;
 
 		isLoading = true;
-		feedback = null;
 
 		const { feedback: actionFeedback } = await executeOptimisticResourceAction({
-			request: { type, namespace, name, action, csrfToken: getCsrfToken(), options },
+			request: { clusterId, type, namespace, name, action, csrfToken: getCsrfToken(), options },
 			resource,
 			cacheKey: `flux:resource:${type}:${namespace}:${name}`,
 			invalidateResource: (key) => invalidate(key),
@@ -103,14 +93,30 @@
 					});
 				}, 1500);
 			},
-			setResource: (nextResource) => resourceCache.setResource(type, namespace, name, nextResource)
+			setResource: (nextResource) =>
+				resourceCache.setResource(type, namespace, name, nextResource, clusterId),
+			dropResource: () => resourceCache.invalidateResource(type, namespace, name, clusterId)
 		});
 
 		if (actionFeedback.tone && actionFeedback.message) {
-			showTimedFeedback(actionFeedback.tone, actionFeedback.message);
+			toast[actionFeedback.tone](actionFeedback.message);
 		}
 
 		isLoading = false;
+	}
+
+	function openEditor() {
+		// The button behind the editor still takes keys.
+		if (showEditModal) return;
+
+		if (clusterStore.isSwitching) {
+			toast.info('Still loading the selected cluster. Try again in a moment.');
+		} else if (clusterId === clusterStore.current) {
+			showEditModal = true;
+		} else {
+			// The last check got no answer. Only a new one can make the page and the header agree.
+			void clusterStore.follow();
+		}
 	}
 </script>
 
@@ -118,12 +124,11 @@
 	{canWrite}
 	{isLoading}
 	{isSuspended}
-	{feedback}
 	{source}
 	isHelmRelease={resource.kind === 'HelmRelease'}
 	onAction={handleAction}
 	onForce={() => (showForceDialog = true)}
-	onEdit={() => (showEditModal = true)}
+	onEdit={openEditor}
 	onSuspend={() => (showSuspendDialog = true)}
 	onDelete={() => (showDeleteModal = true)}
 />
@@ -147,6 +152,7 @@
 
 <EditResourceModal
 	bind:open={showEditModal}
+	{clusterId}
 	resourceType={type}
 	{namespace}
 	{name}
@@ -157,6 +163,7 @@
 
 <DeleteResourceModal
 	bind:open={showDeleteModal}
+	{clusterId}
 	resourceType={type}
 	{namespace}
 	{name}

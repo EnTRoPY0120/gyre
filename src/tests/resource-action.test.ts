@@ -6,6 +6,7 @@ import {
 } from '../lib/components/flux/resource-action.js';
 
 const request = {
+	clusterId: 'in-cluster',
 	type: 'GitRepository',
 	namespace: 'flux system',
 	name: 'source/app',
@@ -27,7 +28,10 @@ describe('postResourceAction', () => {
 		await expect(postResourceAction(request, fetcher)).resolves.toBeUndefined();
 		expect(fetcher).toHaveBeenCalledWith(
 			'/api/v1/flux/GitRepository/flux%20system/source%2Fapp/reconcile',
-			{ method: 'POST', headers: { 'X-CSRF-Token': 'csrf-token' } }
+			{
+				method: 'POST',
+				headers: { 'x-csrf-token': 'csrf-token', 'X-Gyre-Cluster': 'in-cluster' }
+			}
 		);
 	});
 
@@ -92,8 +96,9 @@ describe('postResourceAction', () => {
 });
 
 describe('executeOptimisticResourceAction', () => {
-	test('applies and rolls back an optimistic suspend when mutation fails', async () => {
+	test('drops an optimistic suspend when mutation fails, and does not put the old copy back', async () => {
 		const setResource = vi.fn();
+		const dropResource = vi.fn();
 		const fetcher = vi
 			.fn()
 			.mockResolvedValue(
@@ -107,15 +112,15 @@ describe('executeOptimisticResourceAction', () => {
 			invalidateResource: vi.fn(),
 			scheduleRetry: vi.fn(),
 			setResource,
+			dropResource,
 			fetcher
 		});
 
 		expect(result.feedback).toMatchObject({ rollbackOptimistic: true, tone: 'error' });
-		expect(setResource).toHaveBeenNthCalledWith(
-			1,
-			expect.objectContaining({ spec: { suspend: true } })
-		);
-		expect(setResource).toHaveBeenNthCalledWith(2, resource);
+		expect(setResource.mock.calls).toEqual([
+			[expect.objectContaining({ spec: { suspend: true } })]
+		]);
+		expect(dropResource).toHaveBeenCalledOnce();
 	});
 
 	test('does not apply an optimistic update for reconcile', async () => {
@@ -130,6 +135,7 @@ describe('executeOptimisticResourceAction', () => {
 			invalidateResource,
 			scheduleRetry: vi.fn(),
 			setResource,
+			dropResource: vi.fn(),
 			fetcher
 		});
 

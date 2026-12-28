@@ -1,9 +1,7 @@
 <script lang="ts">
 	import type { FluxResource } from '#lib/types/flux.js';
 	import { toast } from 'svelte-sonner';
-	import { CLUSTER_CHANGED_MESSAGE } from '#lib/clusters/identity.js';
 	import { MAX_BATCH_SIZE } from '#lib/config/limits.js';
-	import { clusterStore } from '#lib/stores/cluster.svelte.js';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import BulkActionsDeleteDialog from './BulkActionsDeleteDialog.svelte';
 	import BulkActionsProcessingOverlay from './BulkActionsProcessingOverlay.svelte';
@@ -113,12 +111,6 @@
 		resourcesToOperateOn: FluxResource[] = selectedResources
 	) {
 		if (resourcesToOperateOn.length === 0) return;
-
-		// The rows can come from another cluster than the header shows, for example right after a switch.
-		if (clusterId !== clusterStore.current) {
-			toast.error(`Failed to ${action} resources`, { description: CLUSTER_CHANGED_MESSAGE });
-			return;
-		}
 
 		isProcessing = true;
 		currentOperation = action;

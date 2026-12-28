@@ -71,6 +71,7 @@ describe('updateResource', () => {
 		const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
 
 		await updateResource({
+			clusterId: 'in-cluster',
 			resourceType: 'git repositories',
 			namespace: 'flux system',
 			name: 'source/app',
@@ -84,8 +85,9 @@ describe('updateResource', () => {
 			expect.objectContaining({
 				method: 'PUT',
 				headers: {
-					'Content-Type': 'application/json',
-					'X-CSRF-Token': 'csrf-token'
+					'content-type': 'application/json',
+					'x-csrf-token': 'csrf-token',
+					'X-Gyre-Cluster': 'in-cluster'
 				},
 				body: JSON.stringify({ yaml: validYaml })
 			})
@@ -102,6 +104,7 @@ describe('updateResource', () => {
 
 		await expect(
 			updateResource({
+				clusterId: 'in-cluster',
 				resourceType: 'gitrepositories',
 				namespace: 'flux-system',
 				name: 'source',
@@ -119,6 +122,7 @@ describe('saveResourceEdit', () => {
 
 		await expect(
 			saveResourceEdit({
+				clusterId: 'in-cluster',
 				resourceType: 'gitrepositories',
 				namespace: 'flux-system',
 				name: 'source',
@@ -137,6 +141,7 @@ describe('saveResourceEdit', () => {
 
 		await expect(
 			saveResourceEdit({
+				clusterId: 'in-cluster',
 				resourceType: 'gitrepositories',
 				namespace: 'flux-system',
 				name: 'source',
@@ -156,6 +161,7 @@ describe('saveResourceEdit', () => {
 
 		await expect(
 			saveResourceEdit({
+				clusterId: 'in-cluster',
 				resourceType: 'gitrepositories',
 				namespace: 'flux-system',
 				name: 'source',
@@ -167,6 +173,7 @@ describe('saveResourceEdit', () => {
 			})
 		).resolves.toBeNull();
 		expect(updater).toHaveBeenCalledWith({
+			clusterId: 'in-cluster',
 			resourceType: 'gitrepositories',
 			namespace: 'flux-system',
 			name: 'source',

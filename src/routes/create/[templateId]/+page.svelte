@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { normalizeClusterId } from '#lib/clusters/identity.js';
 	import { templates } from '#lib/templates/index.js';
 	import ResourceWizard from '#lib/components/wizards/ResourceWizard.svelte';
 	import { ChevronLeft } from '@lucide/svelte';
@@ -51,5 +52,9 @@ data:
 	<hr class="border-border/50" />
 
 	<!-- Wizard -->
-	<ResourceWizard template={activeTemplate} defaultNamespace="flux-system" />
+	<ResourceWizard
+		template={activeTemplate}
+		clusterId={normalizeClusterId(page.data.health.currentClusterId)}
+		defaultNamespace="flux-system"
+	/>
 </div>

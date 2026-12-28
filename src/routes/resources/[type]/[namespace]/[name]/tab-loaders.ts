@@ -4,6 +4,7 @@ import type { TabId } from '#lib/config/tabs.js';
 import type { ManagedObjectsResponse } from '#lib/types/managed-objects.js';
 import type { UsedByResponse } from '#lib/utils/resource-references.js';
 import type { DiffResponse } from '#lib/types/resource.js';
+import { fetchFromCluster } from '#lib/utils/cluster-fetch.js';
 import { loadResourceDiff, type ResourceDiffError } from './diff-request';
 import {
 	emptyManagedObjects,
@@ -67,25 +68,29 @@ export interface ResourceTabLoaders {
 
 /** Lazy loaders for the data-backed tabs. They share one request slot, so switching tabs cancels. */
 export function createResourceTabLoaders(
-	getResource: () => ResourceIdentity,
+	getResource: () => ResourceIdentity & { clusterId: string },
 	options: { onHistoryError?: (error: ResourceRequestError) => void } = {}
 ): ResourceTabLoaders {
 	const slot = new TabRequestSlot();
+	const fetcher: typeof fetch = (input, init) =>
+		fetchFromCluster(getResource().clusterId, input, init);
 
 	const events = new TabLoader<ResourceEventsResponse, ResourceRequestError>({
 		slot,
 		initial: () => ({ events: [] }),
-		fetch: (signal) => loadResourceEvents(resourceEndpoint(getResource(), 'events'), signal)
+		fetch: (signal) =>
+			loadResourceEvents(resourceEndpoint(getResource(), 'events'), signal, fetcher)
 	});
 	const logs = new TabLoader<ResourceLogsResponse, ResourceRequestError>({
 		slot,
 		initial: () => ({ logs: '' }),
-		fetch: (signal) => loadResourceLogs(resourceEndpoint(getResource(), 'logs'), signal)
+		fetch: (signal) => loadResourceLogs(resourceEndpoint(getResource(), 'logs'), signal, fetcher)
 	});
 	const history = new TabLoader<ResourceHistoryResponse, ResourceRequestError>({
 		slot,
 		initial: () => ({ timeline: [] }),
-		fetch: (signal) => loadResourceHistory(resourceEndpoint(getResource(), 'history'), signal),
+		fetch: (signal) =>
+			loadResourceHistory(resourceEndpoint(getResource(), 'history'), signal, fetcher),
 		onError: options.onHistoryError
 	});
 	const diff = new TabLoader<DiffResponse, ResourceDiffError>({
@@ -95,20 +100,22 @@ export function createResourceTabLoaders(
 			loadResourceDiff(
 				new URL(resourceEndpoint(getResource(), 'diff'), window.location.origin).toString(),
 				force,
-				signal
+				signal,
+				fetcher
 			)
 	});
 
 	const managed = new TabLoader<ManagedObjectsResponse, ResourceRequestError>({
 		slot,
 		initial: emptyManagedObjects,
-		fetch: (signal) => loadManagedObjects(resourceEndpoint(getResource(), 'managed'), signal)
+		fetch: (signal) =>
+			loadManagedObjects(resourceEndpoint(getResource(), 'managed'), signal, fetcher)
 	});
 
 	const usedBy = new TabLoader<UsedByResponse, ResourceRequestError>({
 		slot,
 		initial: emptyUsedBy,
-		fetch: (signal) => loadUsedBy(resourceEndpoint(getResource(), 'usedBy'), signal)
+		fetch: (signal) => loadUsedBy(resourceEndpoint(getResource(), 'usedBy'), signal, fetcher)
 	});
 
 	const byTab: Partial<Record<TabId, { load(): Promise<void> }>> = {

@@ -29,7 +29,13 @@ describe('resource detail loaders', () => {
 	test('normalizes event and history failures', async () => {
 		const fetcher = vi
 			.fn()
-			.mockResolvedValueOnce(new Response('', { status: 503, statusText: 'Unavailable' }))
+			.mockResolvedValueOnce(
+				new Response('<html>Error page of a proxy</html>', {
+					status: 503,
+					statusText: 'Unavailable',
+					headers: { 'content-type': 'text/html' }
+				})
+			)
 			.mockRejectedValueOnce(new Error('Network unavailable'));
 
 		await expect(
@@ -104,11 +110,15 @@ describe('requestResourceRollback', () => {
 		const request = { historyId: 'history-1', revision: 'main@sha1:abc' };
 
 		await expect(
-			requestResourceRollback('/rollback', request, 'csrf-token', fetcher)
+			requestResourceRollback('in-cluster', '/rollback', request, 'csrf-token', fetcher)
 		).resolves.toBeUndefined();
 		expect(fetcher).toHaveBeenCalledWith('/rollback', {
 			method: 'POST',
-			headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': 'csrf-token' },
+			headers: {
+				'content-type': 'application/json',
+				'x-csrf-token': 'csrf-token',
+				'X-Gyre-Cluster': 'in-cluster'
+			},
 			body: JSON.stringify(request)
 		});
 	});
@@ -117,6 +127,7 @@ describe('requestResourceRollback', () => {
 		const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
 
 		await requestResourceRollback(
+			'in-cluster',
 			'/rollback',
 			{ historyId: 'history-1', revision: null },
 			'csrf-token',
@@ -136,6 +147,7 @@ describe('requestResourceRollback', () => {
 
 		await expect(
 			requestResourceRollback(
+				'in-cluster',
 				'/rollback',
 				{ historyId: 'history-1', revision: null },
 				'csrf-token',
