@@ -1,6 +1,6 @@
 import { parse, stringify } from 'yaml';
 import type { ResourceTemplate, TemplateField } from '#lib/templates/index.js';
-import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
+import { MANIFEST_YAML_OPTIONS, TEXT_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 
 export function coerceWizardFieldValue(field: TemplateField, value: unknown): unknown {
 	if (field.type !== 'number') return value;
@@ -60,7 +60,7 @@ export function toManifestValue(field: TemplateField, value: unknown): unknown {
 		if (value.trim() === '') return undefined;
 		const map = parse(
 			value,
-			field.format === 'string-map' ? { schema: 'failsafe' } : MANIFEST_YAML_OPTIONS
+			field.format === 'string-map' ? TEXT_YAML_OPTIONS : MANIFEST_YAML_OPTIONS
 		);
 		if (!isMap(map)) throw new Error(`${field.label} must be YAML with one "key: value" per line`);
 		return map;

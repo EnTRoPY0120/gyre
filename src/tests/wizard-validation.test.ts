@@ -68,7 +68,7 @@ describe('wizard field validation', () => {
 		expect(
 			validateHelmReleaseResourceValues(template, {
 				resourceRequestsCpu: '100m',
-				values: 'resources:\n  limits:\n    cpu: 1'
+				values: '<<:\n  resources:\n    limits:\n      cpu: 1'
 			})
 		).toContain('Remove resources');
 		expect(validateHelmReleaseResourceValues(template, { resourceRequestsCpu: '100m' })).toBeNull();

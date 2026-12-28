@@ -7,7 +7,7 @@
 	import type { ResourceTemplate, TemplateField } from '#lib/templates/index.js';
 	import { logger } from '#lib/utils/logger.js';
 	import { getInexactIntegerError, toComparableJson } from '#lib/utils/exact-integers.js';
-	import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
+	import { MANIFEST_YAML_OPTIONS, TEXT_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 	import { parse, parseDocument } from 'yaml';
 	import { getCsrfToken } from '#lib/utils/csrf.js';
 	import { validateWizardField } from './field-validation';
@@ -195,7 +195,7 @@ import { getReferenceNamespaceUpdate } from './reference-namespace';
 			// A map of text, such as labels, keeps values like `yes` and `0644` as they were typed.
 			// All keys are text here, so keys such as 1 and "1" are the same.
 			const textSource = parse(currentYaml, {
-				schema: 'failsafe',
+				...TEXT_YAML_OPTIONS,
 				uniqueKeys: false
 			}) as Record<string, unknown>;
 			formValues = mergeWizardFormValues(template, parsed, formValues, textSource);

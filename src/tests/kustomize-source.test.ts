@@ -63,6 +63,23 @@ describe('writeFluxKustomization', () => {
 			images: [{ name: 'app', newName: 'registry/app', newTag: 'v2' }]
 		});
 	});
+
+	test('reads merge keys as Kustomize does', async () => {
+		await writeFile(
+			join(directory, 'kustomization.yaml'),
+			`configMapGenerator:
+  - &app { name: app, literals: [a=1] }
+  - <<: *app
+    name: worker
+`
+		);
+		expect(await generate({})).toEqual({
+			configMapGenerator: [
+				{ name: 'app', literals: ['a=1'] },
+				{ name: 'worker', literals: ['a=1'] }
+			]
+		});
+	});
 });
 
 describe('prepareLocalBuild', () => {

@@ -1,6 +1,7 @@
 import { parse } from 'yaml';
 import type { ResourceTemplate } from '#lib/templates/index.js';
 import { logger } from '#lib/utils/logger.js';
+import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 
 /** Reject conflicting structured resource fields and HelmRelease values.resources. */
 export function validateHelmReleaseResourceValues(
@@ -23,7 +24,7 @@ export function validateHelmReleaseResourceValues(
 	try {
 		const parsedValues =
 			typeof values === 'string'
-				? (parse(values) as Record<string, unknown> | null)
+				? (parse(values, MANIFEST_YAML_OPTIONS) as Record<string, unknown> | null)
 				: (values as Record<string, unknown>);
 		if (
 			parsedValues &&

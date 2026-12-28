@@ -330,6 +330,84 @@ spec:
 		expect(target.textContent).toContain('The form could not be written as YAML: Values must be');
 	});
 
+	test('changes values that come from merge keys only where they are used', async () => {
+		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
+		const { target, posted } = renderWizard(template);
+		await tick();
+		const { press, change } = getControls(target);
+		change('#field-name', () => 'my-release');
+		press('Edit as YAML');
+		change(editor, (yaml) =>
+			yaml.replace(
+				'  interval: 5m\n',
+				`  interval: 5m
+  upgrade: &action
+    force: false
+    cleanupOnFail: true
+    timeout: 3m
+  rollback:
+    timeout: 1m
+
+    # As for upgrades
+    <<: *action
+    force: true # own
+  commonMetadata:
+    annotations: &text
+      team: web
+      tier: api
+    labels:
+      <<: *text
+      app: shop
+  values:
+    small: &small
+      limits: { cpu: 100m, memory: 64Mi }
+    resources:
+      limits: { memory: 1Gi, cpu: 1 }
+      <<: *small
+`
+			)
+		);
+		const text = target.querySelector<HTMLTextAreaElement>(editor)!.value;
+
+		press('Form');
+		const value = (selector: string) => target.querySelector<HTMLInputElement>(selector)!.value;
+		expect(value('#field-commonMetadataLabels')).toBe('team: web\ntier: api\napp: shop\n');
+		expect(value('#field-resourceLimitsCpu')).toBe('100m');
+		press('Edit as YAML');
+		expect(target.querySelector<HTMLTextAreaElement>(editor)!.value).toBe(text);
+
+		press('Form');
+		target.querySelector<HTMLElement>('#field-rollbackCleanupOnFail')!.click();
+		change('#field-commonMetadataLabels', (labels) => labels.replace('tier: api\n', ''));
+		change('#field-resourceLimitsCpu', () => '200m');
+		change('#field-resourceLimitsMemory', () => '');
+		press('Edit as YAML');
+		const yaml = target.querySelector<HTMLTextAreaElement>(editor)!.value;
+		expect(yaml).toContain(`  rollback:
+    timeout: 3m
+    force: true # own
+
+    # As for upgrades
+    cleanupOnFail: false
+`);
+
+		press('Create HelmRelease');
+		await vi.waitFor(() => expect(posted).toHaveLength(1));
+		expect(posted[0]).toEqual(parse(yaml, MANIFEST_YAML_OPTIONS));
+		expect(posted[0].spec).toMatchObject({
+			upgrade: { cleanupOnFail: true, timeout: '3m' },
+			commonMetadata: {
+				annotations: { team: 'web', tier: 'api' },
+				labels: { team: 'web', app: 'shop' }
+			},
+			values: {
+				small: { limits: { cpu: '100m', memory: '64Mi' } },
+				resources: { limits: { cpu: '200m' } }
+			}
+		});
+		expect(yaml).not.toContain('<<');
+	});
+
 	test('creates structured values from the form', async () => {
 		const template = templates.find(({ kind }) => kind === 'HelmRelease')!;
 		const { target, posted } = renderWizard(template);

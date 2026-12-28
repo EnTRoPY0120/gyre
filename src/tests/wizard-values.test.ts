@@ -12,7 +12,7 @@ import {
 } from '../lib/components/wizards/wizard-yaml.js';
 import { templates } from '../lib/templates/index.js';
 import type { ResourceTemplate, TemplateField } from '../lib/templates/types.js';
-import { MANIFEST_YAML_OPTIONS } from '../lib/utils/manifest-yaml.js';
+import { MANIFEST_YAML_OPTIONS, TEXT_YAML_OPTIONS } from '../lib/utils/manifest-yaml.js';
 import { parse, parseDocument } from 'yaml';
 
 const fields: TemplateField[] = [
@@ -170,10 +170,9 @@ describe('structured fields', () => {
 			replicas: 3,
 			image: { tag: 'v1' }
 		});
-		expect(toManifestValue({ ...values, format: 'string-map' }, 'on: true\nv: 1.10')).toEqual({
-			on: 'true',
-			v: '1.10'
-		});
+		expect(toManifestValue({ ...values, format: 'string-map' }, 'on: true\n<<: {v: 1.10}')).toEqual(
+			{ on: 'true', v: '1.10' }
+		);
 		expect(toManifestValue(values, ' ')).toBeUndefined();
 		expect(() => toManifestValue(values, 'just text')).toThrow('must be YAML');
 	});
@@ -206,13 +205,13 @@ describe('structured fields', () => {
 			.find(({ kind }) => kind === 'Kustomization')!
 			.fields.find(({ name }) => name === 'patches')!;
 		const yaml =
-			'spec: {patches: [{patch: "a: 1", target: {name: 0644, kind: yes}}, {patch: "b: 1"}]}';
+			'spec: {patches: [{patch: "a: 1", target: {<<: {name: 0644}, kind: yes}}, {patch: "b: 1"}]}';
 		expect(
 			mergeWizardFormValues(
 				{ ...template, fields: [patches] },
 				parse(yaml, MANIFEST_YAML_OPTIONS),
 				{},
-				parse(yaml, { schema: 'failsafe' })
+				parse(yaml, TEXT_YAML_OPTIONS)
 			)
 		).toEqual({
 			patches: [{ patch: 'a: 1', target: { name: '0644', kind: 'yes' } }, { patch: 'b: 1' }]
