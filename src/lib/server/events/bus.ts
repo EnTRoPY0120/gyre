@@ -27,6 +27,7 @@ export function subscribe(subscriber: Subscriber, clusterId: string = IN_CLUSTER
 			clusterId: canonicalClusterId,
 			subscribers: new Set(),
 			isActive: false,
+			stop: new AbortController(),
 			pollTimeout: null,
 			heartbeatInterval: null,
 			inflightPollPromise: null,
@@ -105,6 +106,7 @@ function startWorker(context: ClusterContext) {
 function stopWorker(context: ClusterContext, reason: string = 'no active subscribers') {
 	if (!context.isActive) return;
 	context.isActive = false;
+	context.stop.abort();
 	activeWorkersGauge.set(Array.from(activeWorkers.values()).filter((w) => w.isActive).length);
 	if (context.pollTimeout) {
 		clearTimeout(context.pollTimeout);

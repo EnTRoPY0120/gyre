@@ -1,5 +1,7 @@
 import { logger, withRequestContext } from '#lib/server/logger.js';
-import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { dev } from '$app/env';
+import { watchStopSignals } from '#lib/server/lifecycle/shutdown.js';
 import {
 	enforceAdminRouteGate,
 	enforceAuthenticationGate,
@@ -22,6 +24,11 @@ import { hydrateSessionLocals } from '#lib/server/request/session.js';
 
 const readinessRoutes = new Set(['/api/ready', '/api/v1/ready']);
 const initializationBypassRoutes = new Set(['/api/health', '/api/v1/health', ...readinessRoutes]);
+
+export const init: ServerInit = () => {
+	// `vite dev` runs this again after every change, and closes open responses by itself.
+	if (!dev) watchStopSignals();
+};
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const context = assignRequestContext(event);

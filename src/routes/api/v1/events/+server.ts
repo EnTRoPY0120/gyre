@@ -1,6 +1,7 @@
 import type { RequestHandler } from '@sveltejs/kit';
 import { error } from '@sveltejs/kit';
 import { subscribe, type SSEEvent } from '#lib/server/events.js';
+import { onServerStop } from '#lib/server/lifecycle/shutdown.js';
 import { logger } from '#lib/server/logger.js';
 import { sseConnectionsRejectedTotal } from '#lib/server/metrics.js';
 import {
@@ -171,6 +172,24 @@ export const GET: RequestHandler = async ({ request, locals, getClientAddress })
 						},
 						onError: (err) =>
 							logger.warn({ err, clusterId }, '[SSE] Could not re-check event stream access')
+					})
+				);
+
+				cleanupController.addDisposer(
+					onServerStop(() => {
+						const stoppingEvent: SSEEvent = {
+							type: 'SHUTDOWN',
+							clusterId,
+							message: 'Server is stopping – please reconnect',
+							timestamp: new Date().toISOString(),
+							reason: 'server_stopping'
+						};
+						try {
+							controller.enqueue(encoder.encode(`data: ${JSON.stringify(stoppingEvent)}\n\n`));
+						} catch {
+							// ignore – cleanup will close the controller
+						}
+						cleanup();
 					})
 				);
 

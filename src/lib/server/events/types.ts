@@ -32,6 +32,11 @@ export interface ClusterContext {
 	clusterId: string;
 	subscribers: Set<Subscriber>;
 	isActive: boolean;
+	/**
+	 * Ends the running poll when the worker stops, so that a request without an answer does not go
+	 * on. Each poll gets a new one, because older Node versions keep a record of every request in it.
+	 */
+	stop: AbortController;
 	pollTimeout: NodeJS.Timeout | null;
 	heartbeatInterval: NodeJS.Timeout | null;
 	inflightPollPromise: Promise<void> | null;

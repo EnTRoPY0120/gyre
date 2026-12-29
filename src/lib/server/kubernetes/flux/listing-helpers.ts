@@ -6,6 +6,7 @@ export interface ListOptions {
 	offset?: number;
 	sortBy?: 'name' | 'age' | 'status';
 	sortOrder?: 'asc' | 'desc';
+	signal?: AbortSignal;
 }
 
 const STATUS_ORDER: Record<string, number> = {
