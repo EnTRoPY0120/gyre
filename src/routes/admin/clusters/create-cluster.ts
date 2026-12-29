@@ -30,7 +30,7 @@ export async function createClusterAndLog(
 			contextCount: cluster.contextCount
 		});
 
-		return { success: true, cluster };
+		return { success: true };
 	} catch (error) {
 		logger.error(error, 'Error creating cluster:');
 		if (error instanceof Error && error.message.includes('UNIQUE constraint failed')) {

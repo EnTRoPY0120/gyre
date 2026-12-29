@@ -18,7 +18,7 @@ describe('create cluster action', () => {
 
 		await expect(
 			createClusterAndLog(actor, input, { createCluster, logClusterChange })
-		).resolves.toEqual({ success: true, cluster: createdCluster });
+		).resolves.toEqual({ success: true });
 		expect(createCluster).toHaveBeenCalledWith({
 			name: 'production',
 			description: 'Production cluster',
