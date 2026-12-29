@@ -188,13 +188,22 @@ configMapGenerator:
 		await expect(check(files)).rejects.toMatchObject({ status: 400 });
 	});
 
-	test('refuses a resource file with too many aliases', async () => {
+	test('refuses files that need too much memory', async () => {
 		const aliases = `a: &a [${'1, '.repeat(300)}]\nuse: [${'*a, '.repeat(300)}]`;
 		const files = {
 			'app/kustomization.yaml': 'resources: [app.yaml]',
 			'app/app.yaml': aliases
 		};
 		await expect(check(files)).rejects.toThrow(AliasLimitError);
+
+		files['app/app.yaml'] = 'a,'.repeat(500_000);
+		await expect(check(files)).rejects.toMatchObject({ status: 400 });
+
+		const base = {
+			'app/kustomization.yaml': 'resources: [../base]',
+			'base/kustomization.yml': '#'.repeat(600_000)
+		};
+		await expect(check(base)).rejects.toMatchObject({ status: 400 });
 	});
 });
 
@@ -244,9 +253,10 @@ data:
 	});
 
 	test('reads the filled in values as Flux does', async () => {
-		const text = 'kind: Pod\nmode: ${MODE}\npaused: ${PAUSED}\ntext: "0X1F"\n';
+		const open = '${'.repeat(200_000);
+		const text = `kind: Pod\nmode: \${MODE}\npaused: \${PAUSED}\ntext: "0X1F"\nopen: ${open}\n`;
 		const [{ resource }] = await build({ substitute: { MODE: '0644', PAUSED: 'yes' } }, text);
-		expect(resource).toMatchObject({ mode: 420, paused: true, text: '0X1F' });
+		expect(resource).toMatchObject({ mode: 420, paused: true, text: '0X1F', open });
 
 		const address = '0x52908400098527886e0f7030069857d2e4169ee7';
 		const [plain] = await build({}, `kind: Pod\nmode: 0644\naddress: ${address}\n`);
@@ -283,5 +293,8 @@ data:
 	test('refuses what it cannot reproduce instead of showing false drift', async () => {
 		await expect(build({ substitute: { A: 'b' } }, 'data:\n  x: ${A^^}')).rejects.toBeDefined();
 		await expect(build({ substituteFrom: from('broken') })).rejects.toMatchObject({ status: 400 });
+		const text = 'data:\n  x: ${A}\n---\n'.repeat(2);
+		const substitute = { A: 'b'.repeat(600_000) };
+		await expect(build({ substitute }, text)).rejects.toMatchObject({ status: 400 });
 	});
 });

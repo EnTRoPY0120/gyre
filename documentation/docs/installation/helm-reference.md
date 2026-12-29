@@ -229,6 +229,8 @@ What a user sees also depends on their Gyre policies:
 
 Gyre cannot preview a Kustomization that loads remote files, such as `https://` entries in `resources`, deploys to another cluster with `spec.kubeConfig`, or has links in its source. The tab says which of these applies.
 
+Gyre builds one preview at a time. A build can use up to 384 MiB of memory and 30 seconds; the tab shows an error when it needs more.
+
 Variables from ConfigMaps in `substituteFrom` are filled in when the user may read ConfigMaps in the Kustomization's namespace. Secrets are never read: a resource that uses a variable which a Secret can define is listed, but not compared. In Flux, a later entry of `substituteFrom` replaces an earlier one. The variables of a ConfigMap are therefore only certain when it comes after the Secrets, so that order lets Gyre compare more resources.
 
 #### Diff preview of remote clusters
