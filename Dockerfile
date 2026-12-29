@@ -2,17 +2,19 @@
 # =============================================================================
 # Stage 0: Build Kustomize from source to ensure latest Go stdlib (fixes CVEs)
 # =============================================================================
+# main.go is the official command without web access.
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS kustomize-builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG KUSTOMIZE_VERSION=v5.8.1
-RUN mkdir -p /out /tmp/kustomize && \
+COPY docker/kustomize/main.go /tmp/kustomize/
+RUN mkdir -p /out && \
   cd /tmp/kustomize && \
   go mod init kustomize-builder && \
   go get sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION} && \
   go mod edit -require=golang.org/x/text@v0.41.0 && \
   CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-  go build -mod=mod -o /out/kustomize sigs.k8s.io/kustomize/kustomize/v5
+  go build -mod=mod -o /out/kustomize .
 
 # =============================================================================
 # Stage 1: Builder - Build the SvelteKit application

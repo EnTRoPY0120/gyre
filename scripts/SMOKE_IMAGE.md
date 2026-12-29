@@ -2,7 +2,7 @@
 
 `pnpm smoke:image --image <local-image> --platform linux/amd64|linux/arm64` validates an already-built Docker image. It does not build, tag, or publish the image. The local image architecture must match `--platform`.
 
-The command checks the production container health endpoint, UID 1001, Node architecture, real native SQLite reads and writes, and the application database's read-only integrity result. Chromium then signs in, changes the initial admin password, confirms the old password fails and the new password works in a fresh session, saves audit retention as 91 days, reloads it, and checks production JavaScript and CSS responses, MIME types, page errors, and same-origin failed requests.
+The command checks the production container health endpoint, UID 1001, Node architecture, real native SQLite reads and writes, that Kustomize refuses remote files, and the application database's read-only integrity result. Chromium then signs in, changes the initial admin password, confirms the old password fails and the new password works in a fresh session, saves audit retention as 91 days, reloads it, and checks production JavaScript and CSS responses, MIME types, page errors, and same-origin failed requests.
 
 It next creates a uniquely named disposable Kind cluster, installs the Flux CRDs, and runs the same image inside the cluster. Chromium edits a custom manifest in Monaco and checks that the change persists across YAML/form mode switches. Controlled source artifacts and Kubernetes status updates exercise Flux actions, SSE-backed public history, rollback previews, server-side apply previews, schema errors, RBAC denial, and browser rendering/export of preview failures. Preview assertions check that the live spec and resourceVersion remain unchanged.
 
