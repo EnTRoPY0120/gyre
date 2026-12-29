@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { AliasLimitError } from '../lib/utils/manifest-yaml.js';
 import {
 	authorizeDiffRoute,
 	handleDiffRouteError,
@@ -76,6 +77,13 @@ describe('authorizeDiffRoute', () => {
 });
 
 describe('handleDiffRouteError', () => {
+	test('says that a source has too many aliases', () => {
+		expect(captureThrown(() => handleDiffRouteError(new AliasLimitError()))).toMatchObject({
+			status: 400,
+			body: { code: 'BadRequest', message: expect.stringContaining('Aliases (*name)') }
+		});
+	});
+
 	test('maps timeout failures to a gateway timeout', () => {
 		expect(captureThrown(() => handleDiffRouteError(new Error('request timeout')))).toMatchObject({
 			status: 504,

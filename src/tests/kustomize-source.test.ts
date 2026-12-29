@@ -8,7 +8,7 @@ import {
 	prepareLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
-import { dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
+import { AliasLimitError, dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
 
 let directory = '';
 
@@ -143,6 +143,24 @@ describe('prepareLocalBuild', () => {
 		expect(await readFile(join(directory, 'app', resources[0]), 'utf8')).toBe('kind: ConfigMap');
 	});
 
+	test('brings a file in once for all aliases, and leaves content alone', async () => {
+		await check({
+			'app/kustomization.yaml': `
+configMapGenerator:
+  - { name: a, files: &files [../common/app.conf] }
+  - { name: b, files: *files }
+  - { name: c, literals: *files }`,
+			'common/app.conf': 'a=b'
+		});
+		const built = await readFile(join(directory, 'app', 'kustomization.yaml'), 'utf8');
+		expect(built.match(/\S+\.conf/g)).toEqual([
+			expect.stringMatching(/^\.gyre-\w+\/app\.conf$/),
+			'../common/app.conf'
+		]);
+		const { configMapGenerator } = loadManifest(built) as Record<string, Array<{ files: unknown }>>;
+		expect(configMapGenerator[1].files).toEqual(configMapGenerator[0].files);
+	});
+
 	test.each<[string, Record<string, string>]>([
 		['a resource', { 'app/kustomization.yaml': 'resources: [HTTPS://host/a.yaml]' }],
 		[
@@ -168,6 +186,15 @@ describe('prepareLocalBuild', () => {
 		['a file outside the source', { 'app/kustomization.yaml': 'resources: [../../a.yaml]' }]
 	])('refuses %s that is not in the source', async (_label, files) => {
 		await expect(check(files)).rejects.toMatchObject({ status: 400 });
+	});
+
+	test('refuses a resource file with too many aliases', async () => {
+		const aliases = `a: &a [${'1, '.repeat(300)}]\nuse: [${'*a, '.repeat(300)}]`;
+		const files = {
+			'app/kustomization.yaml': 'resources: [app.yaml]',
+			'app/app.yaml': aliases
+		};
+		await expect(check(files)).rejects.toThrow(AliasLimitError);
 	});
 });
 

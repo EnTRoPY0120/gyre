@@ -1,9 +1,17 @@
+import { AliasLimitError } from '#lib/utils/manifest-yaml.js';
+
 export type DiffErrorResponse = { status: number; message: string };
 
 export function classifyDiffError(err: unknown): DiffErrorResponse {
 	const message = err instanceof Error ? err.message : String(err);
 
-	if (message.includes('not in gzip format')) {
+	if (err instanceof AliasLimitError) {
+		return {
+			status: 400,
+			message:
+				'Aliases (*name) in the YAML of the source stand for too many values, so Gyre cannot preview it.'
+		};
+	} else if (message.includes('not in gzip format')) {
 		return {
 			status: 500,
 			message:

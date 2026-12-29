@@ -2,7 +2,13 @@ import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
 import { access, copyFile, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { dumpManifest, loadManifest, loadManifests } from '#lib/utils/manifest-yaml.js';
+import {
+	AliasLimitError,
+	checkAliases,
+	dumpManifest,
+	loadManifest,
+	loadManifests
+} from '#lib/utils/manifest-yaml.js';
 
 type JsonMap = Record<string, unknown>;
 
@@ -127,20 +133,26 @@ const CONTENT_FIELDS = new Set([
 	'sourceValue'
 ]);
 
-function collectStrings(value: unknown): string[] {
+/** Each text once: YAML aliases can repeat the same value many times. */
+function collectStrings(value: unknown, seen = new Set<unknown>()): string[] {
+	if (seen.has(value)) return [];
+	seen.add(value);
 	if (typeof value === 'string') return [value];
-	if (Array.isArray(value)) return value.flatMap(collectStrings);
+	if (Array.isArray(value)) return value.flatMap((child) => collectStrings(child, seen));
 	if (!isMap(value)) return [];
 	return Object.entries(value).flatMap(([key, child]) =>
-		CONTENT_FIELDS.has(key) ? [] : collectStrings(child)
+		CONTENT_FIELDS.has(key) ? [] : collectStrings(child, seen)
 	);
 }
 
 function parseBuiltinConfigs(text: string): unknown[] {
-	if (!BUILTIN_CONFIG.test(text)) return [];
 	try {
+		checkAliases(text);
+		if (!BUILTIN_CONFIG.test(text)) return [];
 		return yaml.loadAll(text).filter((config) => isMap(config) && config.apiVersion === 'builtin');
-	} catch {
+	} catch (err) {
+		// Kustomize would still use the file, so do not skip it.
+		if (err instanceof AliasLimitError) throw err;
 		// Kustomize can only use it as plain content.
 		return [];
 	}
@@ -167,7 +179,15 @@ async function bringFilesIn(
 	const folder = dirname(kustomizationFile);
 	let isRewritten = false;
 
-	async function rewrite(value: unknown): Promise<unknown> {
+	// An alias is the same object as its anchor, and stays that way.
+	const rewritten = new Map<unknown, Promise<unknown>>();
+	function rewrite(value: unknown): Promise<unknown> {
+		const result = rewritten.get(value) ?? rewriteValue(value);
+		rewritten.set(value, result);
+		return result;
+	}
+
+	async function rewriteValue(value: unknown): Promise<unknown> {
 		if (Array.isArray(value)) return Promise.all(value.map(rewrite));
 		if (isMap(value)) {
 			const entries = Object.entries(value).map(async ([key, child]) => [
@@ -192,8 +212,8 @@ async function bringFilesIn(
 		return value;
 	}
 
-	const rewritten = await rewrite(kustomization);
-	if (isRewritten) await writeFile(kustomizationFile, dumpManifest(rewritten));
+	const result = await rewrite(kustomization);
+	if (isRewritten) await writeFile(kustomizationFile, dumpManifest(result));
 }
 
 /**

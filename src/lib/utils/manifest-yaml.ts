@@ -1,5 +1,6 @@
 import {
 	DUMP_SCHEMA,
+	EVENT_ID,
 	JSON_SCHEMA,
 	NOT_RESOLVED,
 	boolYaml11Tag,
@@ -13,6 +14,7 @@ import {
 	loadAll,
 	mapTag,
 	nullYaml11Tag,
+	parseEvents,
 	seqTag
 } from 'js-yaml';
 import {
@@ -153,24 +155,74 @@ const SAFE_DUMP_SCHEMA = DUMP_SCHEMA.withTags(
 	})
 );
 
+export class AliasLimitError extends Error {
+	constructor() {
+		super('Aliases (*name) stand for too many values in this YAML');
+	}
+}
+
+/**
+ * go-yaml refuses "excessive aliasing": aliases may add up to 99% of all values, and a smaller part
+ * when there are more than 400,000. Here a long text also counts as more than one value, because it
+ * is written out for every alias. js-yaml can only limit how many aliases there are.
+ */
+export function checkAliases(text: string): void {
+	if (!text.includes('*')) return;
+	const sizes = new Map<string, number>();
+	const open: Array<{ name: string; start: number }> = [];
+	let total = 0;
+	let added = 0;
+	for (const event of parseEvents(text, {})) {
+		if (event.type === EVENT_ID.POP) {
+			const { name, start } = open.pop()!;
+			sizes.set(name, total - start);
+			continue;
+		}
+
+		const start = total;
+		const name = 'anchorStart' in event ? text.slice(event.anchorStart, event.anchorEnd) : '';
+		total += 1;
+		if (event.type === EVENT_ID.ALIAS) {
+			const size = sizes.get(name) ?? 0;
+			total += size;
+			added += size;
+			const excess = Math.min(Math.max(total - 400_000, 0) / 3_600_000, 1);
+			if (added > 100 && total > 1000 && added > total * (0.99 - 0.89 * excess)) {
+				throw new AliasLimitError();
+			}
+		} else if (event.type === EVENT_ID.SCALAR) {
+			total += Math.floor((event.valueEnd - event.valueStart) / 100);
+			sizes.set(name, total - start);
+		} else {
+			open.push({ name, start });
+		}
+	}
+}
+
 /** Parse the YAML of a Kubernetes resource. Throws when it is not valid. */
 export function loadManifest(text: string): unknown {
+	checkAliases(text);
 	return load(text, { schema: createLoadSchema(toNumber) });
 }
 
 /** Parse a resource to save it. Check the result with `getInexactIntegerError`. */
 export function loadExactManifest(text: string): unknown {
+	checkAliases(text);
 	return load(text, { schema: createLoadSchema(toExactNumber) });
 }
 
 /** Parse YAML with any number of Kubernetes resources. */
 export function loadManifests(text: string): unknown[] {
+	checkAliases(text);
 	return loadAll(text, { schema: createLoadSchema(toNumber) });
 }
 
-/** Write a Kubernetes resource as YAML that `loadManifest` and kubectl read back unchanged. */
+/**
+ * Write a Kubernetes resource as YAML that `loadManifest` and kubectl read back unchanged. An object
+ * that is used several times becomes an alias.
+ */
 export function dumpManifest(resource: unknown): string {
-	return dump(resource, { noRefs: true, lineWidth: -1, schema: SAFE_DUMP_SCHEMA });
+	return dump(resource, { lineWidth: -1, schema: SAFE_DUMP_SCHEMA });
 }
 
 // Keep a value that is already in the document as it was written, such as 0644. A large number that

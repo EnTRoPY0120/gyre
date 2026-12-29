@@ -1,6 +1,7 @@
 import { logger } from '../logger.js';
 import * as k8s from '@kubernetes/client-node';
 import * as yaml from 'js-yaml';
+import { checkAliases } from '#lib/utils/manifest-yaml.js';
 
 type KubeconfigEntry = Record<string, Record<string, unknown> | undefined> & { name?: unknown };
 
@@ -53,6 +54,7 @@ export function getKubeconfigRefusal(kubeconfig: unknown): string | null {
  * can be older than the check at upload.
  */
 export function loadUploadedKubeconfig(kubeconfig: string): k8s.KubeConfig {
+	checkAliases(kubeconfig);
 	const selected = selectCurrentContext(yaml.load(kubeconfig));
 	const refusal = getKubeconfigRefusal(selected);
 	if (refusal) throw new Error(refusal);
@@ -70,6 +72,7 @@ export function parseKubeconfig(kubeconfig: string): {
 	currentContext: string | null;
 } {
 	try {
+		checkAliases(kubeconfig);
 		// Only the contexts are needed here.
 		const { contexts, 'current-context': current } = yaml.load(kubeconfig) as Record<
 			string,
