@@ -155,11 +155,11 @@ import { getMonacoWorker } from './monaco-workers';
 <div class="monaco-diff-editor-wrapper {className}" style="height: {height}">
 	{#if loading}
 		<div
-			class="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-zinc-950/50 backdrop-blur-[2px]"
+			class="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-sidebar/50 backdrop-blur-[2px]"
 		>
 			<div class="flex flex-col items-center gap-3">
 				<div
-					class="h-8 w-8 animate-spin rounded-full border-2 border-zinc-800 border-t-amber-500"
+					class="h-8 w-8 animate-spin rounded-full border-2 border-border border-t-amber-500"
 				></div>
 				<p class="text-xs font-medium tracking-widest text-zinc-500 uppercase">
 					Initialising Diff Editor
@@ -171,8 +171,8 @@ import { getMonacoWorker } from './monaco-workers';
 			class="flex h-full items-center justify-center rounded-lg border border-red-500/20 bg-red-500/5 p-8 text-center"
 		>
 			<div class="max-w-md space-y-2">
-				<p class="text-sm font-semibold text-red-400">Failed to load diff editor</p>
-				<p class="text-xs text-red-300/70">{error}</p>
+				<p class="text-sm font-semibold text-red-700 dark:text-red-400">Failed to load diff editor</p>
+				<p class="text-xs text-red-700 dark:text-red-300/70">{error}</p>
 			</div>
 		</div>
 	{/if}
