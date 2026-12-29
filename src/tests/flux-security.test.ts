@@ -220,7 +220,17 @@ describe('manifest YAML', () => {
 		['0x52908400098527886E0F7030069857D2E4169EE7', '0x52908400098527886E0F7030069857D2E4169EE7'],
 		['22:22', '22:22'],
 		['2024-01-01', '2024-01-01'],
-		['5m', '5m']
+		['5m', '5m'],
+		['<<', '<<']
+	];
+	// What stands in `use`, and what kubectl makes of it.
+	const merges: Array<[string, unknown]> = [
+		['{<<: *a, k: own, 1: own}', { k: 'own', 1: 'own', mode: 420, true: 'x' }],
+		['{k: own, <<: *a}', { k: 'a', 1: 'a', mode: 420, true: 'x' }],
+		['{k: own, !!merge <<: *a}', { k: 'a', 1: 'a', mode: 420, true: 'x' }],
+		['{<<: [*b, *a]}', { k: 'b', 1: 'a', mode: 420, true: 'x', in: { k: 0 } }],
+		['{<<: *b, <<: {k: last}}', { k: 'last', 1: 'a', mode: 420, true: 'x', in: { k: 0 } }],
+		['{"<<": *c, <<: *c}', { '<<': { k: 0 }, k: 0 }]
 	];
 	const readers: Array<[string, (text: string) => unknown, (value: unknown) => string]> = [
 		['the editor', loadManifest, dumpManifest],
@@ -236,10 +246,25 @@ describe('manifest YAML', () => {
 		expect(Object.values(read(text) as object)).toEqual(values.map(([, value]) => value));
 		expect(() => read('limit: .inf')).toThrow('.inf is not a valid value');
 		expect(() => read('a: 1\na: 2')).toThrow();
-		// Merge keys are not supported.
-		expect(read('base: &base\n  a: 1\nuse:\n  <<: *base')).toMatchObject({
-			use: { '<<': { a: 1 } }
-		});
+	});
+
+	test.each(readers)('%s merges maps as kubectl does', (_name, read) => {
+		const maps = `a: &a {k: a, 1: a, mode: 0644, yes: x}
+c: &c {k: 0}
+b: &b {<<: *a, k: b, in: {k: 1, <<: *c}}
+`;
+		for (const [source, value] of merges) {
+			expect((read(`${maps}use: ${source}`) as { use: unknown }).use).toEqual(value);
+		}
+
+		for (const source of ['5', '', '[*a, 5]', '*self', '{<<: *self}']) {
+			const text = `${maps}use: &self {k: 1, in: {<<: ${source}}}`;
+			expect(() => read(text), source).toThrow(/recursive|needs a map or a list of maps/);
+		}
+		expect(() => read(`${maps}use: {<<: *a, k: 1, k: 2}`)).toThrow();
+
+		const keys = Array.from({ length: 1000 }, (_, index) => `k${index}: 1`).join(', ');
+		expect(() => read(`- &a {${keys}}\n${'- <<: *a\n'.repeat(100)}`)).toThrow();
 	});
 
 	test.each(readers)('%s writes text that stays text', (_name, read, write) => {

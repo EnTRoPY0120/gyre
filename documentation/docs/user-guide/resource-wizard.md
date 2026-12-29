@@ -32,9 +32,10 @@ For power users, Gyre integrates a full **Monaco Editor** (the same editor power
 - **Live Sync**: Changes in the form reflect immediately in the YAML, and vice versa. If one side has something the other cannot take, such as invalid YAML, Gyre says so and does not switch.
 - **Syntax Highlighting**: Full YAML syntax highlighting and error detection.
 - **Same Rules as kubectl**: `yes`, `on`, `y`, `n` and `True` are booleans, also as keys, `0644` is an octal number (420) and an empty value is `null`. Put quotes around text that looks like one of these, such as `"yes"`. In maps of text, such as labels, the form keeps these values as you typed them.
-- **Not Supported**: Merge keys (`<<`) stay ordinary keys. Integers from 2^53 (about 9 × 10^15) to 2^63 are refused, because Gyre would round them. Put them in quotes if the field takes text, or use kubectl.
+- **Merge Keys**: `<<: *name` takes over the keys of another map. As in kubectl, these also replace the same keys above the `<<`, so write it first and your own values below it.
+- **Not Supported**: Integers from 2^53 (about 9 × 10^15) to 2^63 are refused, because Gyre would round them. Put them in quotes if the field takes text, or use kubectl.
 - **Existing Resources**: The editor for them follows the same YAML rules.
-- **Comments Preservation**: Gyre preserves your custom YAML comments when switching between modes. Comments in a part that you change in the form can be lost, and aliases (`*name`) are replaced by their values.
+- **Comments Preservation**: Gyre preserves your custom YAML comments when switching between modes. When you change something in the form, comments in that part can be lost. Aliases (`*name`) and merge keys are then replaced by their values in the whole document, without the comments beside them.
 - **Copy Manifest**: Easily copy the generated YAML to your clipboard for use elsewhere.
 
 ## Advanced Features

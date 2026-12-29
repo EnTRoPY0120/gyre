@@ -65,6 +65,30 @@ spec:
 		expect(result.join()).not.toContain('"wait"');
 	});
 
+	test('checks values that come from another part of the YAML', () => {
+		const yaml = (timeout: string) => `
+x-names: &names
+  name: app
+x-times: &times
+  interval: 5m
+  retry: { timeout: ${timeout} }
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  <<: *names
+spec:
+  <<: *times
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    <<: *names
+`;
+		expect(messages(yaml('5m'))).toEqual([]);
+		expect(validateFluxYaml(yaml('often'), severity)).toMatchObject([
+			{ message: expect.stringContaining('got: "often"'), startLineNumber: 12, startColumn: 3 }
+		]);
+	});
+
 	test('leaves chart values alone and only warns about unknown types', () => {
 		const release = `apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease

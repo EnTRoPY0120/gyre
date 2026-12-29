@@ -1,6 +1,7 @@
 import { isMap, isPair, isScalar, parseDocument } from 'yaml';
 import type { Pair, Scalar, YAMLMap } from 'yaml';
 import type * as Monaco from 'monaco-editor';
+import { replaceYamlAliases } from '#lib/components/wizards/wizard-yaml.js';
 import { MANIFEST_YAML_OPTIONS } from '#lib/utils/manifest-yaml.js';
 import {
 	DURATION_PATTERN,
@@ -386,11 +387,14 @@ export function validateFluxYaml(
 	let document;
 	try {
 		document = parseDocument(content, { ...MANIFEST_YAML_OPTIONS, logLevel: 'silent' });
+		if (document.errors.length > 0) return markers;
+		// Refuses aliases that would make the document too large.
+		document.toJS();
+		replaceYamlAliases(document);
 	} catch {
 		return markers;
 	}
 
-	if (document.errors && document.errors.length > 0) return markers;
 	if (!isMap(document.contents)) return markers;
 
 	const fields = collectManifestFields(document.contents);

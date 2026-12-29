@@ -3,15 +3,28 @@ import {
 	JSON_SCHEMA,
 	NOT_RESOLVED,
 	boolYaml11Tag,
+	defineMappingTag,
 	defineScalarTag,
+	defineSequenceTag,
 	dump,
 	floatYaml11Tag,
 	intYaml11Tag,
 	load,
 	loadAll,
-	nullYaml11Tag
+	mapTag,
+	nullYaml11Tag,
+	seqTag
 } from 'js-yaml';
-import type { ScalarTag, SchemaOptions } from 'yaml';
+import {
+	isAlias,
+	isMap,
+	isSeq,
+	Scalar,
+	YAMLParseError,
+	type ScalarTag,
+	type SchemaOptions,
+	type YAMLMap
+} from 'yaml';
 import { isInexactInteger } from './exact-integers.js';
 
 /*
@@ -61,21 +74,75 @@ function notFiniteMessage(source: string): string {
 	return `${source} is not a valid value in a Kubernetes resource`;
 }
 
+type JsonMap = Record<string, unknown>;
+
+/**
+ * Add the keys that `<<: *name` takes from other maps, and return why that is not possible or ''.
+ * kubectl works from top to bottom, so they also replace the keys above the `<<`. That is not what
+ * YAML says or what the merge tags of js-yaml and `yaml` do.
+ */
+function addMergedKeys(map: JsonMap, value: unknown, limit = { left: Infinity }): string {
+	// The first map in a list wins.
+	for (const source of Array.isArray(value) ? value.toReversed() : [value]) {
+		if (typeof source !== 'object' || source === null || Array.isArray(source)) {
+			return '"<<" needs a map or a list of maps';
+		}
+		const entries = Object.entries(source);
+		limit.left -= entries.length + 1;
+		if (limit.left < 0) return 'Too many keys come from "<<"';
+		for (const [key, child] of entries) mapTag.addPair(map, key, child);
+	}
+	return '';
+}
+
+/** An unquoted `<<`. It is only special as a key, and text everywhere else. */
+const MERGE = Symbol('<<');
+const resolveMerge = (source: string) => (source === '<<' ? MERGE : NOT_RESOLVED);
+const toValue = (value: unknown) => (value === MERGE ? '<<' : value);
+
+/** For one call only: the limit counts the keys of the whole text. */
 function createLoadSchema(parseNumber: typeof toExactNumber) {
 	const resolve = (source: string) => {
 		if (NOT_FINITE.test(source)) throw new Error(notFiniteMessage(source));
 		return parseNumber(source) ?? NOT_RESOLVED;
 	};
+	// Far more than a resource needs, and still quick to read.
+	const limit = { left: 100_000 };
 	return JSON_SCHEMA.withTags(
 		nullYaml11Tag,
 		boolYaml11Tag,
 		{ ...intYaml11Tag, resolve },
-		{ ...floatYaml11Tag, resolve }
+		{ ...floatYaml11Tag, resolve },
+		defineScalarTag('tag:yaml.org,2002:kubectl-merge', {
+			implicit: true,
+			resolve: resolveMerge,
+			identify: () => false
+		}),
+		// `!!merge <<`. js-yaml merges by its own rules when a tag has the full name `merge`.
+		defineScalarTag('tag:yaml.org,2002:merg', {
+			matchByTagPrefix: true,
+			resolve: resolveMerge,
+			identify: () => false
+		}),
+		defineSequenceTag('tag:yaml.org,2002:seq', {
+			...seqTag,
+			addItem: (list, item, index) => seqTag.addItem(list, toValue(item), index)
+		}),
+		defineMappingTag('tag:yaml.org,2002:map', {
+			...mapTag,
+			create: () => ({ map: {} as JsonMap, ownKeys: new Set<string>() }),
+			// A key can stand below a `<<` that also has it.
+			has: ({ map, ownKeys }, key) => mapTag.has(map, key) && ownKeys.has(String(key)),
+			addPair({ map, ownKeys }, key, value) {
+				if (key === MERGE) return addMergedKeys(map, value, limit);
+				const problem = mapTag.addPair(map, key, toValue(value));
+				if (!problem) ownKeys.add(String(key));
+				return problem;
+			},
+			finalize: ({ map }) => map
+		})
 	);
 }
-
-const LOAD_SCHEMA = createLoadSchema(toNumber);
-const EXACT_LOAD_SCHEMA = createLoadSchema(toExactNumber);
 
 // Quotes what js-yaml would leave bare but kubectl reads as a number, such as the text "0X1F".
 const SAFE_DUMP_SCHEMA = DUMP_SCHEMA.withTags(
@@ -88,17 +155,17 @@ const SAFE_DUMP_SCHEMA = DUMP_SCHEMA.withTags(
 
 /** Parse the YAML of a Kubernetes resource. Throws when it is not valid. */
 export function loadManifest(text: string): unknown {
-	return load(text, { schema: LOAD_SCHEMA });
+	return load(text, { schema: createLoadSchema(toNumber) });
 }
 
 /** Parse a resource to save it. Check the result with `getInexactIntegerError`. */
 export function loadExactManifest(text: string): unknown {
-	return load(text, { schema: EXACT_LOAD_SCHEMA });
+	return load(text, { schema: createLoadSchema(toExactNumber) });
 }
 
 /** Parse YAML with any number of Kubernetes resources. */
 export function loadManifests(text: string): unknown[] {
-	return loadAll(text, { schema: LOAD_SCHEMA });
+	return loadAll(text, { schema: createLoadSchema(toNumber) });
 }
 
 /** Write a Kubernetes resource as YAML that `loadManifest` and kubectl read back unchanged. */
@@ -136,11 +203,55 @@ const floatTag: ScalarTag = {
 	stringify
 };
 
+type ToJSContext = NonNullable<Parameters<YAMLMap['toJSON']>[1]>;
+
+function addToJSMap(ctx: ToJSContext, map: JsonMap, value: unknown): void {
+	const fail = (message: string) => new YAMLParseError([0, 0], 'BAD_ALIAS', message);
+	const toSource = (node: unknown): unknown => {
+		if (isSeq(node)) return node.items.map(toSource);
+		if (!isAlias(node)) return isMap(node) ? node.toJSON(null, ctx) : null;
+		const source = node.resolve(ctx.doc, ctx);
+		if (!source) throw fail(`There is no "&${node.source}" above "*${node.source}"`);
+		// A map is not complete yet when it merges itself.
+		const isInside = source.range && node.range && source.range[1] > node.range[0];
+		return isInside ? null : ctx.anchors.get(source)?.res;
+	};
+	const problem = addMergedKeys(map, toSource(value));
+	if (problem) throw fail(problem);
+}
+
+const mergeTag: ScalarTag = {
+	// With the name of its own merge tag, `yaml` would also merge a quoted "<<" that a form adds.
+	tag: 'tag:yaml.org,2002:kubectl-merge',
+	default: 'key',
+	test: /^<<$/,
+	resolve: (source) =>
+		// A new symbol each time: two of these keys in one map are not a duplicate.
+		source === '<<' ? Object.assign(new Scalar(Symbol('<<')), { addToJSMap }) : source
+};
+const MERGE_TAGS = [
+	mergeTag,
+	// `!!merge <<`
+	{ ...mergeTag, tag: 'tag:yaml.org,2002:merge', default: false }
+];
+
 /**
  * The rules of `loadExactManifest` for the `yaml` package, which the wizard uses because it keeps
  * comments.
  */
 export const MANIFEST_YAML_OPTIONS = {
 	schema: 'failsafe',
-	customTags: ['null', boolTag, { ...floatTag, tag: 'tag:yaml.org,2002:int' }, floatTag]
+	customTags: [
+		'null',
+		boolTag,
+		{ ...floatTag, tag: 'tag:yaml.org,2002:int' },
+		floatTag,
+		...MERGE_TAGS
+	]
+} satisfies SchemaOptions;
+
+/** The same for a map of text, such as labels, which keeps `yes` and `0644` as they were typed. */
+export const TEXT_YAML_OPTIONS = {
+	schema: 'failsafe',
+	customTags: MERGE_TAGS
 } satisfies SchemaOptions;
