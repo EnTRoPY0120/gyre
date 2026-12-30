@@ -346,6 +346,9 @@ async function runtimeAndBrowser(image, platform) {
 	} catch {
 		fail(`Native SQLite scratch read/write failed for ${platform}`);
 	}
+	// The preview only uses files of the source, so the image's Kustomize must refuse a remote one.
+	const remoteBuild = `mkdir /tmp/remote && echo 'resources: [https://example.com/a.yaml]' >/tmp/remote/kustomization.yaml && kustomize build /tmp/remote 2>&1 | grep 'Gyre does not fetch remote files'`;
+	run('docker', ['exec', owned.container, 'sh', '-c', remoteBuild]);
 	console.log(`Runtime health, UID 1001, and native SQLite passed for ${platform}.`);
 
 	browser = await chromium.launch({ headless: true });
