@@ -8,7 +8,7 @@ import {
 	prepareLocalBuild,
 	writeFluxKustomization
 } from '../lib/server/flux/use-cases/kustomize-source.js';
-import { dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
+import { AliasLimitError, dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
 
 let directory = '';
 
@@ -143,6 +143,24 @@ describe('prepareLocalBuild', () => {
 		expect(await readFile(join(directory, 'app', resources[0]), 'utf8')).toBe('kind: ConfigMap');
 	});
 
+	test('brings a file in once for all aliases, and leaves content alone', async () => {
+		await check({
+			'app/kustomization.yaml': `
+configMapGenerator:
+  - { name: a, files: &files [../common/app.conf] }
+  - { name: b, files: *files }
+  - { name: c, literals: *files }`,
+			'common/app.conf': 'a=b'
+		});
+		const built = await readFile(join(directory, 'app', 'kustomization.yaml'), 'utf8');
+		expect(built.match(/\S+\.conf/g)).toEqual([
+			expect.stringMatching(/^\.gyre-\w+\/app\.conf$/),
+			'../common/app.conf'
+		]);
+		const { configMapGenerator } = loadManifest(built) as Record<string, Array<{ files: unknown }>>;
+		expect(configMapGenerator[1].files).toEqual(configMapGenerator[0].files);
+	});
+
 	test.each<[string, Record<string, string>]>([
 		['a resource', { 'app/kustomization.yaml': 'resources: [HTTPS://host/a.yaml]' }],
 		[
@@ -168,6 +186,24 @@ describe('prepareLocalBuild', () => {
 		['a file outside the source', { 'app/kustomization.yaml': 'resources: [../../a.yaml]' }]
 	])('refuses %s that is not in the source', async (_label, files) => {
 		await expect(check(files)).rejects.toMatchObject({ status: 400 });
+	});
+
+	test('refuses files that need too much memory', async () => {
+		const aliases = `a: &a [${'1, '.repeat(300)}]\nuse: [${'*a, '.repeat(300)}]`;
+		const files = {
+			'app/kustomization.yaml': 'resources: [app.yaml]',
+			'app/app.yaml': aliases
+		};
+		await expect(check(files)).rejects.toThrow(AliasLimitError);
+
+		files['app/app.yaml'] = 'a,'.repeat(500_000);
+		await expect(check(files)).rejects.toMatchObject({ status: 400 });
+
+		const base = {
+			'app/kustomization.yaml': 'resources: [../base]',
+			'base/kustomization.yml': '#'.repeat(600_000)
+		};
+		await expect(check(base)).rejects.toMatchObject({ status: 400 });
 	});
 });
 
@@ -217,9 +253,10 @@ data:
 	});
 
 	test('reads the filled in values as Flux does', async () => {
-		const text = 'kind: Pod\nmode: ${MODE}\npaused: ${PAUSED}\ntext: "0X1F"\n';
+		const open = '${'.repeat(200_000);
+		const text = `kind: Pod\nmode: \${MODE}\npaused: \${PAUSED}\ntext: "0X1F"\nopen: ${open}\n`;
 		const [{ resource }] = await build({ substitute: { MODE: '0644', PAUSED: 'yes' } }, text);
-		expect(resource).toMatchObject({ mode: 420, paused: true, text: '0X1F' });
+		expect(resource).toMatchObject({ mode: 420, paused: true, text: '0X1F', open });
 
 		const address = '0x52908400098527886e0f7030069857d2e4169ee7';
 		const [plain] = await build({}, `kind: Pod\nmode: 0644\naddress: ${address}\n`);
@@ -256,5 +293,8 @@ data:
 	test('refuses what it cannot reproduce instead of showing false drift', async () => {
 		await expect(build({ substitute: { A: 'b' } }, 'data:\n  x: ${A^^}')).rejects.toBeDefined();
 		await expect(build({ substituteFrom: from('broken') })).rejects.toMatchObject({ status: 400 });
+		const text = 'data:\n  x: ${A}\n---\n'.repeat(2);
+		const substitute = { A: 'b'.repeat(600_000) };
+		await expect(build({ substitute }, text)).rejects.toMatchObject({ status: 400 });
 	});
 });

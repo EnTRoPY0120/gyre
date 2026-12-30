@@ -16,7 +16,7 @@ import { K8S_NAME_REGEX, validateK8sName, validateK8sNamespace } from '#lib/serv
 import * as k8s from '@kubernetes/client-node';
 import { setHeaderOptions } from '@kubernetes/client-node';
 import * as yaml from 'js-yaml';
-import { execFile } from 'node:child_process';
+import { execFile, type ExecFileException } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -92,6 +92,8 @@ export interface RunFluxResourceDiffParams {
 	namespace: string;
 	reqCache?: ReqCache;
 	resourceType: FluxResourceType;
+	/** Aborted when nobody waits for the result any more, for example after a change of tab. */
+	signal?: AbortSignal;
 }
 
 export function getDiffCacheControl(forceRefresh: boolean): string {
@@ -429,24 +431,51 @@ async function extractArtifact(tempDir: string, buffer: Buffer): Promise<void> {
 	logger.info('✓ Source artifact extracted successfully');
 }
 
+let lastBuild: Promise<void> = Promise.resolve();
+
+/** One source and its build at a time: each can need a large part of the memory of the pod. */
+function queueBuild<T>(build: () => Promise<T>): Promise<T> {
+	const result = lastBuild.then(build);
+	const ignore = () => {};
+	lastBuild = result.then(ignore, ignore);
+	return result;
+}
+
+function assertNotCancelled(signal: AbortSignal | undefined): void {
+	if (signal?.aborted) throw error(499, { message: 'The request was cancelled' });
+}
+
+/**
+ * Keeps the memory of a build well below that of the pod. 384 MiB are enough for 10 MB of resources,
+ * the most that Gyre reads. `ulimit -v` would also count what Go only reserves.
+ */
+const LIMITED_KUSTOMIZE = 'ulimit -d 393216 && exec kustomize build "$1"';
+
 async function buildKustomization(
 	tempDir: string,
 	spec: Record<string, unknown>,
-	variables: BuildVariables
+	variables: BuildVariables,
+	signal?: AbortSignal
 ): Promise<BuiltResource[]> {
 	const kustomizePath = resolveKustomizationPath(tempDir, spec.path);
 	await writeFluxKustomization(kustomizePath, spec);
 	await prepareLocalBuild(tempDir, kustomizePath);
 	logger.info({ path: kustomizePath }, 'Running kustomize build');
-	const { stdout } = await execFileAsync('kustomize', ['build', kustomizePath], {
+	const { stdout } = await execFileAsync('sh', ['-c', LIMITED_KUSTOMIZE, 'sh', kustomizePath], {
 		// A build needs no network and none of Gyre's settings: these proxies lead nowhere.
 		env: {
 			PATH: process.env.PATH,
 			HTTP_PROXY: 'http://127.0.0.1:9',
 			HTTPS_PROXY: 'http://127.0.0.1:9'
 		},
+		signal,
 		timeout: 30000,
 		maxBuffer: 10 * 1024 * 1024
+	}).catch((err: ExecFileException) => {
+		assertNotCancelled(signal);
+		// The original error repeats everything that kustomize wrote.
+		const reason = err.signal ?? err.code;
+		throw new Error(`kustomize build failed (${reason}): ${err.stderr?.slice(0, 2000)}`);
 	});
 	logger.info({ bytes: stdout.length }, 'Kustomize build completed');
 	return applyPostBuild(stdout, spec, variables);
@@ -781,7 +810,8 @@ export async function runFluxResourceDiff({
 	name,
 	namespace,
 	reqCache = new Map(),
-	resourceType
+	resourceType,
+	signal
 }: RunFluxResourceDiffParams): Promise<FluxResourceDiffResult> {
 	const kustomization = (await getFluxResource(
 		resourceType,
@@ -820,43 +850,45 @@ export async function runFluxResourceDiff({
 		spec,
 		createConfigMapReader(namespace, canRead, clusterId, reqCache)
 	);
-	const tempDir = await mkdtemp(join(tmpdir(), 'gyre-diff-'));
+	// For another cluster, the host name in the URL would lead to Gyre's own source-controller.
+	const isOwnCluster = normalizeClusterId(clusterId) === IN_CLUSTER_ID;
+	const fetchArtifact = isOwnCluster ? fetchArtifactWithFallback : fetchRemoteArtifact;
+	const built = await queueBuild(async () => {
+		assertNotCancelled(signal);
+		const tempDir = await mkdtemp(join(tmpdir(), 'gyre-diff-'));
+		try {
+			logger.info({ url: trustedArtifactUrl.url }, 'Fetching artifact');
+			const buffer = await fetchArtifact({
+				artifactUrl: trustedArtifactUrl.url,
+				clusterId,
+				fluxNamespace,
+				reqCache,
+				sourceNamespace,
+				sourceRef
+			});
+			await extractArtifact(tempDir, buffer);
+			return await buildKustomization(tempDir, spec, variables, signal);
+		} finally {
+			await rm(tempDir, { recursive: true, force: true }).catch((cleanupErr) => {
+				logger.warn({ error: String(cleanupErr) }, 'Failed to cleanup temp dir');
+			});
+		}
+	});
+	const desiredResources = built.filter(({ resource }) => !isSecret(resource));
+	const diffs = await compareDesiredResources({
+		desiredResources,
+		variableSecrets: variables.secrets,
+		assertReadable: createReadCheck(kustomization, canRead),
+		clusterId,
+		namespace,
+		reqCache,
+		spec
+	});
 
-	try {
-		logger.info({ url: trustedArtifactUrl.url }, 'Fetching artifact');
-		// For another cluster, the host name in the URL would lead to Gyre's own source-controller.
-		const isOwnCluster = normalizeClusterId(clusterId) === IN_CLUSTER_ID;
-		const fetchArtifact = isOwnCluster ? fetchArtifactWithFallback : fetchRemoteArtifact;
-		const buffer = await fetchArtifact({
-			artifactUrl: trustedArtifactUrl.url,
-			clusterId,
-			fluxNamespace,
-			reqCache,
-			sourceNamespace,
-			sourceRef
-		});
-		await extractArtifact(tempDir, buffer);
-		const built = await buildKustomization(tempDir, spec, variables);
-		const desiredResources = built.filter(({ resource }) => !isSecret(resource));
-		const diffs = await compareDesiredResources({
-			desiredResources,
-			variableSecrets: variables.secrets,
-			assertReadable: createReadCheck(kustomization, canRead),
-			clusterId,
-			namespace,
-			reqCache,
-			spec
-		});
-
-		return {
-			diffs,
-			skippedSecrets: built.length - desiredResources.length,
-			timestamp: Date.now(),
-			revision: currentRevision
-		};
-	} finally {
-		await rm(tempDir, { recursive: true, force: true }).catch((cleanupErr) => {
-			logger.warn({ error: String(cleanupErr) }, 'Failed to cleanup temp dir');
-		});
-	}
+	return {
+		diffs,
+		skippedSecrets: built.length - desiredResources.length,
+		timestamp: Date.now(),
+		revision: currentRevision
+	};
 }

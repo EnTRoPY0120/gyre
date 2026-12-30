@@ -7,7 +7,14 @@
  */
 import { describe, test, expect, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { MANIFEST_YAML_OPTIONS, dumpManifest, loadManifest } from '../lib/utils/manifest-yaml.js';
+import {
+	AliasLimitError,
+	MANIFEST_YAML_OPTIONS,
+	dumpManifest,
+	loadExactManifest,
+	loadManifest,
+	loadManifests
+} from '../lib/utils/manifest-yaml.js';
 
 vi.restoreAllMocks();
 vi.resetModules();
@@ -271,6 +278,18 @@ b: &b {<<: *a, k: b, in: {k: 1, <<: *c}}
 		const texts = [...values.map(([source]) => source), '.inf', 'a: b', '# c', 'two\nlines'];
 		const resource = { list: texts, map: Object.fromEntries(texts.map((text) => [text, text])) };
 		expect(read(write(resource))).toEqual(resource);
+	});
+
+	test.each([
+		// kubectl accepts and refuses the same.
+		['a list', `[${'1, '.repeat(200)}]`],
+		['a long text', 'a'.repeat(20_000)]
+	])('limits how often aliases can repeat %s', (_name, value) => {
+		const repeat = (count: number) => `a: &a ${value}\nuse: [${'*a, '.repeat(count)}]`;
+		for (const read of [loadManifest, loadExactManifest, loadManifests]) {
+			expect(() => read(repeat(199))).not.toThrow();
+			expect(() => read(repeat(200))).toThrow(AliasLimitError);
+		}
 	});
 
 	test('the editor refuses binary and timestamp tags', () => {

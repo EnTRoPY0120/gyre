@@ -1,6 +1,7 @@
 import * as yaml from 'js-yaml';
 import { getKubeconfigRefusal } from '#lib/server/clusters/kubeconfig.js';
 import { REQUEST_LIMITS, formatSize } from '#lib/server/request-limits.js';
+import { checkAliases } from '#lib/utils/manifest-yaml.js';
 
 export interface ClusterCreateInput {
 	name: string;
@@ -47,6 +48,7 @@ export function validateClusterCreateInput(
 	}
 
 	try {
+		checkAliases(kubeconfig);
 		const parsed = yaml.load(kubeconfig);
 		if (
 			parsed === null ||

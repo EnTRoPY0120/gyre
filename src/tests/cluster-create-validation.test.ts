@@ -60,9 +60,12 @@ describe('validateClusterCreateInput', () => {
 				input({ kubeconfig: 'kind: Config\napiVersion: v1\nclusters: one\ncontexts: []' })
 			)?.error
 		).toBe('Invalid kubeconfig: clusters and contexts must be arrays');
-		expect(validateClusterCreateInput(input({ kubeconfig: 'not: [valid' }))?.error).toBe(
-			'Invalid kubeconfig format: could not parse as YAML or JSON'
-		);
+		const aliases = `a: &a [${'1, '.repeat(300)}]\nuse: [${'*a, '.repeat(300)}]\n`;
+		for (const kubeconfig of ['not: [valid', validKubeconfig + aliases]) {
+			expect(validateClusterCreateInput(input({ kubeconfig }))?.error).toBe(
+				'Invalid kubeconfig format: could not parse as YAML or JSON'
+			);
+		}
 	});
 
 	// GH #286 / #411: kubeconfig structure checks, exercised against the real validator

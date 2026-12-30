@@ -96,7 +96,7 @@ export const _metadata = {
 	}
 };
 
-export const GET: RequestHandler = async ({ params, locals, url }) => {
+export const GET: RequestHandler = async ({ params, locals, request, url }) => {
 	const context = validateDiffRoute({
 		...params,
 		clusterId: locals.cluster,
@@ -111,7 +111,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 			fluxNamespace: context.fluxNamespace,
 			name: context.name,
 			namespace: context.namespace,
-			resourceType: context.resourceType
+			resourceType: context.resourceType,
+			signal: request.signal
 		});
 
 		return json(result, {

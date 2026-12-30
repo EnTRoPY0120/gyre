@@ -2,11 +2,26 @@ import { error } from '@sveltejs/kit';
 import * as yaml from 'js-yaml';
 import { access, copyFile, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { dumpManifest, loadManifest, loadManifests } from '#lib/utils/manifest-yaml.js';
+import {
+	AliasLimitError,
+	checkAliases,
+	dumpManifest,
+	loadManifest,
+	loadManifests
+} from '#lib/utils/manifest-yaml.js';
 
 type JsonMap = Record<string, unknown>;
 
 const KUSTOMIZATION_FILES = ['kustomization.yaml', 'kustomization.yml', 'Kustomization'];
+
+/*
+ * Parsed YAML takes far more memory than its text, most of all when it has many short values. A file
+ * with 4 MB of ordinary CRDs has 140,000 values.
+ */
+const MAX_KUSTOMIZATION_MIB = 0.5;
+const MAX_FILE_MIB = 10;
+const MAX_FILE_VALUES = 500_000;
+
 const SUBSTITUTE_KEY = 'kustomize.toolkit.fluxcd.io/substitute';
 
 function isMap(value: unknown): value is JsonMap {
@@ -34,6 +49,15 @@ async function findKustomizationFile(directory: string): Promise<string | undefi
 		if (await exists(join(directory, file))) return join(directory, file);
 	}
 	return undefined;
+}
+
+async function assertSize(path: string, maxMiB: number, root = dirname(path)): Promise<void> {
+	const file = await stat(path).catch(() => null);
+	if (file && file.size > maxMiB * 1024 * 1024) {
+		unsupported(
+			`"${relative(root, path)}" is larger than ${maxMiB} MiB, so Gyre cannot preview it.`
+		);
+	}
 }
 
 /** Every manifest below the directory. A folder with a kustomization of its own is one resource. */
@@ -77,6 +101,7 @@ function mergeImages(images: unknown[], overrides: unknown[]): unknown[] {
  */
 export async function writeFluxKustomization(directory: string, spec: JsonMap): Promise<void> {
 	const existing = await findKustomizationFile(directory);
+	if (existing) await assertSize(existing, MAX_KUSTOMIZATION_MIB);
 	const loaded = existing ? loadManifest(await readFile(existing, 'utf8')) : null;
 	const kustomization: JsonMap = isMap(loaded)
 		? loaded
@@ -127,20 +152,26 @@ const CONTENT_FIELDS = new Set([
 	'sourceValue'
 ]);
 
-function collectStrings(value: unknown): string[] {
+/** Each text once: YAML aliases can repeat the same value many times. */
+function collectStrings(value: unknown, seen = new Set<unknown>()): string[] {
+	if (seen.has(value)) return [];
+	seen.add(value);
 	if (typeof value === 'string') return [value];
-	if (Array.isArray(value)) return value.flatMap(collectStrings);
+	if (Array.isArray(value)) return value.flatMap((child) => collectStrings(child, seen));
 	if (!isMap(value)) return [];
 	return Object.entries(value).flatMap(([key, child]) =>
-		CONTENT_FIELDS.has(key) ? [] : collectStrings(child)
+		CONTENT_FIELDS.has(key) ? [] : collectStrings(child, seen)
 	);
 }
 
 function parseBuiltinConfigs(text: string): unknown[] {
-	if (!BUILTIN_CONFIG.test(text)) return [];
 	try {
+		checkAliases(text);
+		if (!BUILTIN_CONFIG.test(text)) return [];
 		return yaml.loadAll(text).filter((config) => isMap(config) && config.apiVersion === 'builtin');
-	} catch {
+	} catch (err) {
+		// Kustomize would still use the file, so do not skip it.
+		if (err instanceof AliasLimitError) throw err;
 		// Kustomize can only use it as plain content.
 		return [];
 	}
@@ -167,7 +198,15 @@ async function bringFilesIn(
 	const folder = dirname(kustomizationFile);
 	let isRewritten = false;
 
-	async function rewrite(value: unknown): Promise<unknown> {
+	// An alias is the same object as its anchor, and stays that way.
+	const rewritten = new Map<unknown, Promise<unknown>>();
+	function rewrite(value: unknown): Promise<unknown> {
+		const result = rewritten.get(value) ?? rewriteValue(value);
+		rewritten.set(value, result);
+		return result;
+	}
+
+	async function rewriteValue(value: unknown): Promise<unknown> {
 		if (Array.isArray(value)) return Promise.all(value.map(rewrite));
 		if (isMap(value)) {
 			const entries = Object.entries(value).map(async ([key, child]) => [
@@ -192,8 +231,8 @@ async function bringFilesIn(
 		return value;
 	}
 
-	const rewritten = await rewrite(kustomization);
-	if (isRewritten) await writeFile(kustomizationFile, dumpManifest(rewritten));
+	const result = await rewrite(kustomization);
+	if (isRewritten) await writeFile(kustomizationFile, dumpManifest(result));
 }
 
 /**
@@ -232,14 +271,22 @@ export async function prepareLocalBuild(root: string, directory: string): Promis
 		if (visited.has(key)) return;
 		visited.add(key);
 
+		await assertSize(path, MAX_FILE_MIB, root);
 		const text = await readText(path);
 		if (text === null) {
 			const file = await findKustomizationFile(path);
 			if (!file) return;
+			await assertSize(file, MAX_KUSTOMIZATION_MIB, root);
 			const configs = loadManifests(await readFile(file, 'utf8'));
 			await visitConfig(configs, path);
 			if (configs.length === 1) await bringFilesIn(root, file, configs[0]);
 		} else if (text !== undefined) {
+			// One of these characters stands before or after every value.
+			if (text.split(/[-,:?[{\n]/, MAX_FILE_VALUES + 1).length > MAX_FILE_VALUES) {
+				unsupported(
+					`"${relative(root, path)}" has more than ${MAX_FILE_VALUES.toLocaleString('en')} values, so Gyre cannot preview it.`
+				);
+			}
 			for (const config of parseBuiltinConfigs(text)) await visitConfig(config, base);
 		}
 	}
@@ -291,13 +338,19 @@ export async function loadBuildVariables(
 	return { values, secrets };
 }
 
+/** For all variables of one build together: as much as one ConfigMap can hold. */
+const MAX_INSERTED_TEXT = 1024 * 1024;
+
 /** Leaves the variables that a Secret can define too as they are, and returns their names. */
 function substitute(
 	text: string,
-	{ values, secrets }: BuildVariables
+	{ values, secrets }: BuildVariables,
+	limit: { left: number }
 ): { text: string; uncertain: string[] } {
 	const uncertain = new Set<string>();
-	const substituted = text.replace(/\$?\$\{([^}]*)\}/g, (match, expression: string) => {
+	// Behind the last `}`, every `${` would make the search read the rest of the text again.
+	const end = text.lastIndexOf('}') + 1;
+	const start = text.slice(0, end).replace(/\$?\$\{([^}]*)\}/g, (match, expression: string) => {
 		// `$${VAR}` is an escaped `${VAR}`.
 		if (match.startsWith('$$')) return match.slice(1);
 		const parts = /^([A-Za-z_]\w*)(?::?[-=]([^$]*))?$/.exec(expression);
@@ -309,9 +362,14 @@ function substitute(
 			uncertain.add(name);
 			return match;
 		}
-		return values.get(name) || fallback || '';
+		const value = values.get(name) || fallback || '';
+		limit.left -= value.length;
+		if (limit.left < 0) {
+			unsupported('The variables add too much text to this source, so Gyre cannot preview it.');
+		}
+		return value;
 	});
-	return { text: substituted, uncertain: [...uncertain] };
+	return { text: start + text.slice(end), uncertain: [...uncertain] };
 }
 
 function addCommonMetadata(resource: JsonMap, commonMetadata: unknown): void {
@@ -337,8 +395,12 @@ export function applyPostBuild(
 	variables: BuildVariables
 ): BuiltResource[] {
 	const hasVariables = variables.values.size > 0 || variables.secrets.length > 0;
-
+	const limit = { left: MAX_INSERTED_TEXT };
 	const resources = loadManifests(buildOutput).filter(isMap);
+	const metadataSize = JSON.stringify(spec.commonMetadata ?? '').length * resources.length;
+	if (metadataSize > 10 * 1024 * 1024) {
+		unsupported('commonMetadata adds too much text to this source, so Gyre cannot preview it.');
+	}
 	return resources.map((loaded) => {
 		let resource = loaded;
 		let uncertain: string[] = [];
@@ -347,7 +409,7 @@ export function applyPostBuild(
 			(values) => isMap(values) && values[SUBSTITUTE_KEY] === 'disabled'
 		);
 		if (hasVariables && !isDisabled) {
-			const substituted = substitute(dumpManifest(resource), variables);
+			const substituted = substitute(dumpManifest(resource), variables, limit);
 			resource = loadManifest(substituted.text) as JsonMap;
 			uncertain = substituted.uncertain;
 		}

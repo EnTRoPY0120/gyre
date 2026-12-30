@@ -97,10 +97,9 @@ beforeEach(async () => {
 	execFileSync('tar', ['-czf', tarPath, '-C', repositoryDir, '.']);
 	artifact = await readFile(tarPath);
 	const kustomizeScript = join(binDir, 'kustomize');
-	await writeFile(
-		kustomizeScript,
-		`#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify([desiredManifest, secretManifest, clusterRoleManifest].join('---\n'))});\n`
-	);
+	const builtPath = join(fixtureDir, 'built.yaml');
+	await writeFile(kustomizeScript, `#!/bin/sh\ncat ${builtPath}\n`);
+	await writeFile(builtPath, [desiredManifest, secretManifest, clusterRoleManifest].join('---\n'));
 	await chmod(kustomizeScript, 0o755);
 	previousPath = process.env.PATH ?? '';
 	process.env.PATH = `${binDir}${delimiter}${previousPath}`;
@@ -220,6 +219,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	vi.resetModules();
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 	process.env.PATH = previousPath;
 	if (previousFluxSourceControllerService === undefined) {
 		delete process.env.FLUX_SOURCE_CONTROLLER_SERVICE;
@@ -279,6 +279,21 @@ describe('runFluxResourceDiff SDK dry-run requests', () => {
 		}
 		expect(requests.some(({ url }) => url.includes('secrets'))).toBe(false);
 		expect(result.diffs[0].desired).toContain('live: state');
+	});
+
+	test('unpacks and builds one source after the other, also after a build that failed', async () => {
+		vi.stubEnv('TMPDIR', fixtureDir);
+		await writeFile(
+			join(fixtureDir, 'bin', 'kustomize'),
+			`#!/bin/sh\nsleep 0.1\nset -- ${fixtureDir}/gyre-diff-*\n[ $# = 1 ]\n`
+		);
+		const other = join(fixtureDir, 'gyre-diff-other');
+		await mkdir(other);
+		await expect(runDiff()).rejects.toThrow('kustomize build failed (1)');
+		await rm(other, { recursive: true });
+
+		const results = await Promise.all([runDiff(), runDiff()]);
+		expect(results.map(({ diffs }) => diffs)).toEqual([[], []]);
 	});
 
 	test('downloads the source of another cluster only through its API server', async () => {
